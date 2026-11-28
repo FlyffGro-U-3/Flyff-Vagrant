@@ -1,3 +1,4 @@
+import { type InviteTransfer, validInviteAsset, validTradeId } from './inviteTrade.ts';
 import type { AsyncDuelChallenge, AsyncDuelRecord, EventType, MuItem, RoomPeer, RoomState, SharedLedgerEntry, TransportMode } from '../types/game.ts';
 
 export interface RoomConnection {
@@ -9,6 +10,7 @@ export interface RoomConnection {
 
 interface ServerRoom {
   code: string;
+  manual?:boolean;
   eventType: EventType;
   hostPeerId: string;
   hostName: string;
@@ -36,9 +38,11 @@ function generateRoomCode(): string {
   return code;
 }
 
-function serializeRoom(room: ServerRoom): RoomState {
+function serializeRoom(room: ServerRoom, compact=false): RoomState {
   return {
     code: room.code,
+    manual:room.manual,
+    hostTime:compact?Date.now():undefined,
     eventType: room.eventType,
     hostPeerId: room.hostPeerId,
     hostName: room.hostName,
@@ -47,7 +51,11 @@ function serializeRoom(room: ServerRoom): RoomState {
     eventWave: room.eventWave,
     bossHp: room.bossHp,
     bossMaxHp: room.bossMaxHp,
-    peers: Array.from(room.peers.values()).map((entry) => entry.peer),
+    peers: Array.from(room.peers.values()).map(({peer})=>{
+      if(!compact) return peer;
+      const {equipment:_gear,nearby:_mobs,...base}=peer;
+      return base;
+    }),
     sharedFeed: room.sharedFeed.slice(-30),
   };
 }
@@ -64,10 +72,18 @@ function broadcastRoom(room: ServerRoom, payload: Record<string, unknown>, exclu
 
 export function createRoomHub(options: {
   transport?: TransportMode;
+  code?: string;
+  confirmedTrades?: boolean;
+  manual?:boolean;
+  lookupMob?: (peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number}|null;
   onChallenge?: (challenge: AsyncDuelChallenge) => void;
   onDuel?: (record: AsyncDuelRecord) => void;
 } = {}) {
   const rooms = new Map<string, ServerRoom>();
+  const deals = new Map<string,{ offer:InviteTransfer; phase:'offer'|'accepted'|'sent' }>();
+  const say = (conn:RoomConnection,msg:Record<string,unknown>)=>{
+    if(conn.isOpen()) conn.send(JSON.stringify(msg));
+  };
   function attach(ws: RoomConnection, allowCreate = true) {
     let currentRoomCode: string | null = null;
     let currentPeerId: string | null = null;
@@ -84,15 +100,22 @@ export function createRoomHub(options: {
           const peer = msg.peer as RoomPeer;
           if (currentRoomCode && currentPeerId && rooms.get(currentRoomCode)?.peers.get(currentPeerId)?.ws === ws) return;
           if (!peer || typeof peer.peerId !== 'string' || !peer.peerId || typeof peer.name !== 'string') return;
+          if (options.confirmedTrades && (peer.name.length>80 || peer.peerId.length>64 ||
+              ![peer.x,peer.z,peer.rotY].every(Number.isFinite) ||
+              !['DK','DW','ELF','DL','MG'].includes(peer.classType) ||
+              !['flaris','robledal','puerto_bruma','crater_ceniza'].includes(peer.currentMapId))) {
+            say(ws,{type:'room:error',message:'El personaje no puede entrar a esta sala.'}); return;
+          }
           const eventType = (msg.eventType as EventType) || 'blood_castle';
           const transport = options.transport || (msg.transport as TransportMode) || 'wifi';
-          let code = generateRoomCode();
+          let code = options.code ?? generateRoomCode();
           while (rooms.has(code)) {
             code = generateRoomCode();
           }
 
           const room: ServerRoom = {
             code,
+            manual:options.manual,
             eventType,
             hostPeerId: peer.peerId,
             hostName: peer.name,
@@ -114,7 +137,7 @@ export function createRoomHub(options: {
           currentRoomCode = code;
           currentPeerId = peer.peerId;
 
-          ws.send(JSON.stringify({ type: 'room:state', room: serializeRoom(room) }));
+          ws.send(JSON.stringify({ type: 'room:state', room: serializeRoom(room,options.confirmedTrades) }));
           return;
         }
 
@@ -123,24 +146,48 @@ export function createRoomHub(options: {
           const peer = msg.peer as RoomPeer;
           if (currentRoomCode && currentPeerId && rooms.get(currentRoomCode)?.peers.get(currentPeerId)?.ws === ws) return;
           if (!peer || typeof peer.peerId !== 'string' || !peer.peerId || typeof peer.name !== 'string') return;
+          if (options.confirmedTrades && (peer.name.length>80 || peer.peerId.length>64 ||
+              ![peer.x,peer.z,peer.rotY].every(Number.isFinite) ||
+              !['DK','DW','ELF','DL','MG'].includes(peer.classType) ||
+              !['flaris','robledal','puerto_bruma','crater_ceniza'].includes(peer.currentMapId))) {
+            say(ws,{type:'room:error',message:'El personaje no puede entrar a esta sala.'}); return;
+          }
           const transport = options.transport || (msg.transport as TransportMode) || 'wifi';
           const room = rooms.get(code);
           if (!room || room.peers.has(peer.peerId) || room.peers.size >= 32) {
             ws.send(
               JSON.stringify({
                 type: 'room:error',
-                message: `No se encontró la sala "${code}". Verifica el código con el patrocinador.`,
+                message: room?.peers.size===32 ? "El servidor ya tiene 32 jugadores." : "La sala no existe o tu personaje ya está conectado.",
               }),
             );
             return;
           }
 
+          const host=room.peers.get(room.hostPeerId)?.peer;
+          if (options.confirmedTrades && peer.worldRevision!==host?.worldRevision) {
+            say(ws,{type:'room:error',message:'Los mapas tienen revisiones distintas. Actualiza el juego y vuelve a intentarlo.'});return;
+          }
           const guestPeer: RoomPeer = { ...peer, role: 'guest', transport };
           room.peers.set(peer.peerId, { peer: guestPeer, ws });
           currentRoomCode = code;
           currentPeerId = peer.peerId;
 
-          broadcastRoom(room, { type: 'room:state', room: serializeRoom(room) });
+          broadcastRoom(room, { type: 'room:state', room: serializeRoom(room,options.confirmedTrades) });
+          if (options.confirmedTrades) {
+            // A full 32-player roster must fit one WebRTC message. Send equipment separately.
+            if (guestPeer.equipment?.length) broadcastRoom(room,{type:'peer:moved',peer:guestPeer},currentPeerId);
+            for (const [id,{peer}] of room.peers) {
+              if(id===currentPeerId || !peer.equipment?.length)continue;
+              const {nearby:_mobs,...appearance}=peer;
+              say(ws,{type:'peer:moved',peer:appearance});
+            }
+          }
+          for (const [id,state] of room.encounters) {
+            if (state.hp===0 && state.reset<=Date.now()) continue;
+            if (!host || (!id.startsWith('mob-'+host.currentMapId+'-') && !id.startsWith('event-'+host.currentMapId+'-'))) continue;
+            say(ws,{type:'mob:state',id,hp:state.hp,mapId:host.currentMapId,reward:false});
+          }
           return;
         }
 
@@ -156,34 +203,52 @@ export function createRoomHub(options: {
           if (!Number.isSafeInteger(max)||max<=0||!Number.isSafeInteger(damage)||damage<=0) return;
           const now = Date.now(), prev = room.encounters.get(id);
           if (prev?.hp===0 && prev.reset>now) return;
-          const hp = Math.max(0, (prev && prev.hp>0 ? prev.hp : max) - damage);
-          room.encounters.set(id,{hp,reset:hp===0 ? now+(event ? 4800000 : 4000) : 0});
-          broadcastRoom(room,{type:'mob:state',id,hp,mapId:peer.currentMapId});
+          const mob = options.lookupMob?.(peer,id);
+          if (options.lookupMob && !mob) return;
+          if (mob && mob.hp<=0) return;
+          const hp = Math.max(0, (mob?.hp ?? (prev && prev.hp>0 ? prev.hp : max)) - damage);
+          if (room.encounters.size>=4096) {
+            for (const [key,state] of room.encounters) if (state.reset && state.reset<=now) room.encounters.delete(key);
+            if (room.encounters.size>=4096) room.encounters.delete(room.encounters.keys().next().value!);
+          }
+          room.encounters.set(id,{hp,reset:hp===0 ? now+(mob?.respawnMs ?? (event ? 4800000 : 4000)) : 0});
+          broadcastRoom(room,{type:'mob:state',id,hp,mapId:peer.currentMapId,reward:true});
           return;
         }
         if (msg.type === 'peer:update') {
           const entry = room.peers.get(currentPeerId);
           if (!entry) return;
           const patch = msg.patch as Partial<RoomPeer>;
+          if (!patch || typeof patch!=='object') return;
+          if (options.confirmedTrades) {
+            if (![patch.x,patch.z,patch.rotY].every(Number.isFinite) || typeof patch.currentMapId!=='string' ||
+                !['flaris','robledal','puerto_bruma','crater_ceniza'].includes(patch.currentMapId)) return;
+            if (patch.equipment && (!Array.isArray(patch.equipment) || patch.equipment.length>16)) return;
+          }
           if (patch.nearby) patch.nearby = currentPeerId===room.hostPeerId && Array.isArray(patch.nearby) ?
             patch.nearby.slice(0,96).filter(p=>p && typeof p.id==='string' && [p.x,p.z,p.rot].every(Number.isFinite)) : undefined;
-          entry.peer = { ...entry.peer, ...patch, peerId: currentPeerId, role: entry.peer.role, transport: entry.peer.transport };
+          const {equipment,nearby}=patch;
+          entry.peer = { ...entry.peer, ...patch,
+            equipment: equipment ?? entry.peer.equipment, nearby:undefined, peerId: currentPeerId, role: entry.peer.role,
+            transport: entry.peer.transport, name:entry.peer.name, worldRevision:entry.peer.worldRevision };
+          const moved=options.confirmedTrades ? {...entry.peer,equipment,nearby} : {...entry.peer,nearby};
           broadcastRoom(
             room,
-            { type: 'peer:moved', peer: entry.peer },
+            { type: 'peer:moved', peer: moved },
             currentPeerId,
           );
           return;
         }
 
         if (msg.type === 'event:start') {
+          if (room.hostPeerId !== currentPeerId) return;
           const eventType = (msg.eventType as EventType) || room.eventType;
           room.eventType = eventType;
           room.activeEvent = true;
           room.eventWave = 1;
           room.bossMaxHp = eventType === 'kundun_boss' ? 2400 : 1400;
           room.bossHp = room.bossMaxHp;
-          broadcastRoom(room, { type: 'room:state', room: serializeRoom(room) });
+          broadcastRoom(room, { type: 'room:state', room: serializeRoom(room,options.confirmedTrades) });
           return;
         }
 
@@ -222,7 +287,7 @@ export function createRoomHub(options: {
             room.activeEvent = false;
             broadcastRoom(room, {
               type: 'event:completed',
-              room: serializeRoom(room),
+              room: serializeRoom(room,options.confirmedTrades),
               reward: {
                 itemName: rewardItemName,
                 zenBonus: 45000,
@@ -244,12 +309,56 @@ export function createRoomHub(options: {
           return;
         }
 
+        if (msg.type === 'room:chat' && options.confirmedTrades) {
+          const text=typeof msg.text==='string' ? msg.text.trim().slice(0,240) : '';
+          const name=room.peers.get(currentPeerId)!.peer.name;
+          if (text) broadcastRoom(room,{type:'room:chat',name,text});
+          return;
+        }
+
+        if (options.confirmedTrades && msg.type.startsWith('invite-trade:')) {
+          const id=msg.tradeId;
+          if (!validTradeId(id)) return;
+          const from=room.peers.get(currentPeerId)!;
+          const deal=deals.get(id);
+          if (msg.type==='invite-trade:offer' && typeof msg.targetPeerId==='string' &&
+              msg.targetPeerId!==currentPeerId && validInviteAsset(msg)) {
+            const other=room.peers.get(msg.targetPeerId);
+            if (!other?.ws.isOpen() || (!deal && deals.size>=64)) return;
+            if (deal && (deal.offer.fromPeerId!==currentPeerId || deal.offer.targetPeerId!==msg.targetPeerId)) return;
+            const offer:InviteTransfer=deal?.offer ?? {tradeId:id,fromPeerId:currentPeerId,
+              fromPeerName:from.peer.name,targetPeerId:msg.targetPeerId,...(msg.item ? {item:msg.item} : {zen:msg.zen!})};
+            if (!deal) deals.set(id,{offer,phase:'offer'});
+            const type=deal?.phase==='sent' ? 'invite-trade:deliver' : 'invite-trade:offer';
+            say(other.ws,{type,offer});
+          } else if (deal) {
+            const {offer}=deal;
+            const sender=room.peers.get(offer.fromPeerId), recipient=room.peers.get(offer.targetPeerId);
+            if (msg.type==='invite-trade:accept' && currentPeerId===offer.targetPeerId && deal.phase!=='sent' && sender?.ws.isOpen()) {
+              deal.phase='accepted';say(sender.ws,{type:'invite-trade:accepted',offer});
+            } else if (msg.type==='invite-trade:reject' && currentPeerId===offer.targetPeerId && deal.phase==='offer') {
+              deals.delete(id);
+              if (sender) say(sender.ws,{type:'invite-trade:rejected'});
+            } else if (msg.type==='invite-trade:commit' && currentPeerId===offer.fromPeerId &&
+                deal.phase==='accepted' && recipient?.ws.isOpen() && validInviteAsset(msg) &&
+                (offer.item ? msg.item?.id===offer.item.id : msg.zen===offer.zen)) {
+              deal.phase='sent';
+              deal.offer={...offer,...(msg.item ? {item:msg.item} : {zen:msg.zen!})} as InviteTransfer;
+              say(recipient.ws,{type:'invite-trade:deliver',offer:deal.offer});
+            } else if (msg.type==='invite-trade:saved' && currentPeerId===offer.targetPeerId && deal.phase==='sent') {
+              deals.delete(id);
+              if (sender) say(sender.ws,{type:'invite-trade:done',offer});
+            }
+          }
+          return;
+        }
+
         if (msg.type === 'trade:send_item') {
           const item = msg.item as MuItem;
           const targetPeerId = String(msg.targetPeerId || '');
           const fromPeer = room.peers.get(currentPeerId)?.peer;
           const targetEntry = room.peers.get(targetPeerId);
-          if (!fromPeer || !targetEntry || !item?.id || targetPeerId === currentPeerId) return;
+          if (options.confirmedTrades || !fromPeer || !targetEntry || !item?.id || targetPeerId === currentPeerId) return;
           if (!targetEntry.ws.isOpen()) {
             ws.send(JSON.stringify({ type:'room:error',message:'El invitado se desconectó. El ítem sigue en tu inventario.' }));
             return;
@@ -282,7 +391,7 @@ export function createRoomHub(options: {
         if (msg.type === 'trade:saved') {
           const tradeId = String(msg.tradeId ?? '');
           const offer = room.pendingTrades.get(tradeId);
-          if (!offer || offer.recipient !== currentPeerId) return;
+          if (options.confirmedTrades || !offer || offer.recipient !== currentPeerId) return;
           const from = room.peers.get(offer.sender), to = room.peers.get(offer.recipient);
           if (!from || !to || !from.ws.isOpen()) return;
           room.pendingTrades.delete(tradeId);
@@ -292,7 +401,7 @@ export function createRoomHub(options: {
             type:'trade:confirmed',tradeId,toPeerName:to.peer.name,toRole:to.peer.role,
             transport:room.transport,sessionCode:room.code,item:offer.item,timestamp:offer.entry.createdAt,
           }));
-          broadcastRoom(room, { type:'room:state',room:serializeRoom(room) });
+          broadcastRoom(room, { type:'room:state',room:serializeRoom(room,options.confirmedTrades) });
           return;
         }
 
@@ -330,18 +439,21 @@ export function createRoomHub(options: {
         }
 
         if (msg.type === 'room:end') {
+          for (const [id,{offer}] of deals) if (offer.fromPeerId===currentPeerId || offer.targetPeerId===currentPeerId) deals.delete(id);
           if (room.hostPeerId === currentPeerId) {
-            broadcastRoom(room, {
+            const end = {
               type: 'room:ended',
               code: room.code,
               message:
-                'Invitación finalizada con éxito. Todos los ítems intercambiados, duelos y recompensas permanecen guardados de forma segura en tu IndexedDB local y listos para sincronizarse.',
-            });
+                'El anfitrión cerró la invitación. Puedes seguir en tu partida local.',
+            };
+            broadcastRoom(room,end,currentPeerId);
             rooms.delete(room.code);
+            say(ws,end);
           } else {
             room.peers.delete(currentPeerId);
             ws.send(JSON.stringify({type:"room:ended",message:"Has salido del grupo."}));
-            broadcastRoom(room, { type: 'room:state', room: serializeRoom(room) });
+            broadcastRoom(room, { type: 'room:state', room: serializeRoom(room,options.confirmedTrades) });
           }
           currentRoomCode = null;
         }
@@ -355,6 +467,7 @@ export function createRoomHub(options: {
       const room = rooms.get(currentRoomCode);
       if (!room || room.peers.get(currentPeerId)?.ws !== ws) return;
       room.peers.delete(currentPeerId);
+      for (const [id,{offer}] of deals) if (offer.fromPeerId===currentPeerId || offer.targetPeerId===currentPeerId) deals.delete(id);
       if (room.peers.size === 0) {
         rooms.delete(currentRoomCode);
       } else {
@@ -362,7 +475,7 @@ export function createRoomHub(options: {
           broadcastRoom(room,{type:'room:ended',message:'El anfitrión se ha desconectado.'});
           rooms.delete(currentRoomCode); return;
         }
-        broadcastRoom(room, { type: 'room:state', room: serializeRoom(room) });
+        broadcastRoom(room, { type: 'room:state', room: serializeRoom(room,options.confirmedTrades) });
       }
     });
   }

@@ -1,3 +1,4 @@
+import { CODE, MAX_BODY, signal } from './signaling/protocol.mjs';
 import otaManifest from './public/ota-manifest.json' with { type: 'json' };
 import 'dotenv/config';
 import express from 'express';
@@ -82,6 +83,27 @@ async function startServer() {
   if (process.env.MU_TRUST_PROXY) app.set('trust proxy',process.env.MU_TRUST_PROXY);
   app.use(express.json({ limit: '2mb' }));
 
+  // Optional same-origin signaling in local development or on a shared LAN.
+  const inviteRegistry = new Map<string, NonNullable<ReturnType<typeof signal>['room']>>();
+  const cleanupInvites = () => {
+    for (const [code, entry] of inviteRegistry) if (entry.expires <= Date.now()) inviteRegistry.delete(code);
+  };
+  app.post('/api/invite/signal', (req, res) => {
+    res.set('Cache-Control','no-store');
+    if (typeof req.body?.code !== 'string' || !CODE.test(req.body.code) ||
+        Buffer.byteLength(JSON.stringify(req.body)) > MAX_BODY) {
+      res.status(400).json({ error:'Mensaje inválido.' }); return;
+    }
+    cleanupInvites();
+    const code = req.body.code;
+    if (!inviteRegistry.has(code) && inviteRegistry.size >= 512) {
+      res.status(503).json({error:'El puente alcanzó su capacidad.'}); return;
+    }
+    const result = signal(inviteRegistry.get(code),req.body);
+    if (result.room) inviteRegistry.set(code,result.room);
+    else inviteRegistry.delete(code);
+    res.status(result.status).json(result.data);
+  });
   const httpServer = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });
 

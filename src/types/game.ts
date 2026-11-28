@@ -124,6 +124,7 @@ export interface MuItem extends FlyffItemRules {
 }
 
 export interface MuCharacter {
+  inviteTransferReceipts?:string[];
   id: string;
   accountId: string;
   name: string;
@@ -376,6 +377,9 @@ export interface BuildAnalysisResult {
 }
 
 export interface RoomPeer {
+  worldRevision?:string;
+  appearanceId?:string;
+  y?:number;
   altitude?:number;
   nearby?: {id:string;x:number;z:number;rot:number}[];
   peerId: string;
@@ -397,6 +401,8 @@ export interface RoomPeer {
 }
 
 export interface RoomState {
+  manual?:boolean;
+  hostTime?:number;
   code: string;
   eventType: EventType;
   hostPeerId: string;

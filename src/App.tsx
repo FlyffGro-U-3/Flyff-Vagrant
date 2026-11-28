@@ -1,3 +1,5 @@
+import { setInviteClock } from './services/inviteClock';
+import { assetName, validInviteAsset, type InviteOffer, type InviteTransfer } from './services/inviteTrade';
 import {isBeltSupply} from './data/supplyBelt';
 import { equippedGearBonuses } from './data/flyffEconomy';
 import { watchWebUpdates } from './services/githubOtaService';
@@ -13,6 +15,7 @@ import { ITEM_BY_ID } from './data/itemCatalog';
 import { getMapById } from './data/muWorldData';
 import {
   addItemToCharacter,
+  approveInviteTransfer, completeInviteTransfer, pendingInviteTransfers, receiveInviteTransfer, reserveInviteTransfer,
   db,
   allocateStatPoint,
   buyJewelFromNpc,
@@ -94,7 +97,7 @@ import { ApkSyncDrawer } from './components/ApkSyncDrawer';
 import { CharacterStatsModal } from './components/CharacterStatsModal';
 import { WorldAdminPanel } from './components/WorldAdminPanel';
 import { isStandaloneApp } from './components/PWAInstallButton';
-import { ADMIN_USERNAME, closeWorldAdmin, openWorldAdmin, refreshLiveWorld } from './services/liveWorldService';
+import { ADMIN_USERNAME, closeWorldAdmin, openWorldAdmin, getLiveWorld, refreshLiveWorld } from './services/liveWorldService';
 import { ClassicLoginFlow } from './components/ClassicLoginFlow';
 import { MapWarpModal } from './components/MapWarpModal';
 import { MuHudOverlay, type WorldTelemetryInfo } from './components/MuHudOverlay';
@@ -202,7 +205,14 @@ export default function App() {
   const [npcStatusMessage, setNpcStatusMessage] = useState<string | null>(null);
   const [forgeMessage, setForgeMessage] = useState<string | null>(null);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
-  const [wsConnected, setWsConnected] = useState(false);
+  const [inviteOffers,setInviteOffers]=useState<InviteTransfer[]>([]);
+  const [invitePending,setInvitePending]=useState<InviteOffer[]>([]);
+  const [roomChat,setRoomChat]=useState<Array<{name:string;text:string}>>([]);
+  const issuedTrades=useRef(new Map<string,InviteOffer>());
+  const roomCharacter=useRef<string|null>(null);
+  const roomMapLoad=useRef<string|null>(null);
+  const lastRoomPose=useRef({sentAt:0,gear:""});
+  const pendingRoomHealth=useRef<Array<{id:string;hp:number;map:string;reward:boolean}>>([]);
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [banners, setBanners] = useState<FloatingBanner[]>([]);
   const [activeEffects, setActiveEffects] = useState<ActiveEffect[]>([]);
@@ -253,7 +263,6 @@ export default function App() {
   const pressAttackRef = useRef<(useCombo?: boolean, helper?: boolean) => void>(() => {});
   charRef.current = character;
   itemsRef.current = items;
-  roomRef.current = roomState;
   settingsRef.current = gameSettings;
   screenStageRef.current = screenStage;
   currentAccRef.current = currentAccount;
@@ -367,7 +376,7 @@ export default function App() {
         bless: charObj.bless + bonusBless,
         skillPoints: (charObj.skillPoints ?? 0) + bonusSkillPts,
         unlockedAchievements: Array.from(unlockedIds),
-      });
+      },bonusZen);
       const norm = normalizeCharacterRecord(saved);
       setCharacter(norm);
       return norm;
@@ -472,7 +481,9 @@ export default function App() {
   }, [character, currentAccount, screenStage]);
 
   const applyPublishedWorld = useCallback(async () => {
+    const revision=getLiveWorld().revision;
     await refreshLiveWorld();
+    if (revision!==getLiveWorld().revision && roomRef.current) syncRef.current?.endRoom();
     if (worldLoadRef.current || (screenStageRef.current !== 'playing' && screenStageRef.current !== 'paused')) return;
     const engine = engineRef.current;
     if (!engine) return;
@@ -505,11 +516,6 @@ export default function App() {
         loadAllFromDexie(currentAccRef.current?.id, charRef.current?.id);
       });
     });
-
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('sala')) {
-      setActiveDrawer('sync');
-    }
 
     return () => {
       unsubStatus();
@@ -584,7 +590,8 @@ export default function App() {
       if (!movedEnough) return;
       const next = { ...c, currentMapId:pose.mapId,lastX: Number(pose.x.toFixed(2)), lastZ: Number(pose.z.toFixed(2)), lastRotY: Number(pose.rotY.toFixed(3)) };
       charRef.current = next;
-      void updateCharacter(next);
+      void db.characters.update(c.id,{currentMapId:next.currentMapId,lastX:next.lastX,lastZ:next.lastZ,lastRotY:next.lastRotY,
+        updatedAt:Date.now(),isSynced:false});
     };
     const timer = window.setInterval(saveCurrentPose, 2400);
     window.addEventListener('beforeunload', saveCurrentPose);
@@ -617,15 +624,32 @@ export default function App() {
 
   useEffect(() => {
     const manager = new LocalSyncManager({
-      onConnectionChange: (connected) => setWsConnected(connected),
       onRoomState: (room) => {
+        setInviteClock(room.hostPeerId===syncRef.current?.peerId ? undefined : room.hostTime);
+        const prev=roomRef.current;
+        if (prev?.code===room.code) room={...room,peers:room.peers.map(peer=>({
+          ...peer,equipment:peer.equipment ?? prev.peers.find(old=>old.peerId===peer.peerId)?.equipment,
+        }))};
         if (!roomRef.current && room.hostPeerId !== syncRef.current?.peerId) {
           const host=room.peers.find(p=>p.peerId===room.hostPeerId);
           if(host && charRef.current) {
-            void engineRef.current?.loadMap(host.currentMapId,true,{x:host.x+1,z:host.z,rotY:host.rotY});
-            setCharacter(c=>c && {...c,currentMapId:host.currentMapId,lastX:host.x+1,lastZ:host.z});
+            const code=room.code;
+            roomMapLoad.current=code;
+            pendingRoomHealth.current=[];
+            void engineRef.current?.loadMap(host.currentMapId,true,{x:host.x+1,z:host.z,rotY:host.rotY}).then(()=>{
+              if(roomRef.current?.code!==code) return;
+              roomMapLoad.current=null;
+              setCharacter(c=>c && {...c,currentMapId:host.currentMapId,lastX:host.x+1,lastZ:host.z});
+              for(const state of pendingRoomHealth.current) engineRef.current?.applyGroupHealth(state.id,state.hp,state.map,false);
+              pendingRoomHealth.current=[];
+              void engineRef.current?.syncRemotePeers(roomRef.current.peers,syncRef.current?.peerId ?? '').catch(console.error);
+            }).catch(()=>{
+              setSyncMessage('No se pudo cargar el mapa del anfitrión.');
+              syncRef.current?.endRoom();
+            });
           }
         }
+        roomRef.current=room;
         setRoomState(room);
         engineRef.current?.setEventActive(room.activeEvent, room.eventType);
         if (syncRef.current) {
@@ -644,22 +668,28 @@ export default function App() {
           lootSummary: `En curso (${room.peers.length} jugadores)`,
         }).then(async () => setEventHistory(await getEventSessions()));
       },
-      onMobState:(id,hp,map)=>engineRef.current?.applyGroupHealth(id,hp,map),
+      lookupMob:(peer,id)=>engineRef.current?.groupMobHealth(peer,id) ?? null,
+      onMobState:(id,hp,map,reward)=>{
+        if(roomMapLoad.current) {
+          if(pendingRoomHealth.current.length<4096)pendingRoomHealth.current.push({id,hp,map,reward});
+          return;
+        }
+        engineRef.current?.applyGroupHealth(id,hp,map,reward);
+      },
       onPeerMoved: (peer) => {
-        if (peer.peerId===roomRef.current?.hostPeerId) engineRef.current?.applyGroupPositions(peer);
-        setRoomState((prev) => {
-          if (!prev) return prev;
-          const peers = prev.peers.map((p) => (p.peerId === peer.peerId ? peer : p));
-          if (syncRef.current) {
-            engineRef.current?.syncRemotePeers(peers, syncRef.current.peerId).catch(console.error);
-          }
-          return { ...prev, peers };
-        });
+        const room=roomRef.current, manager=syncRef.current;
+        if (!room || !manager || !room.peers.some(p=>p.peerId===peer.peerId)) return;
+        if (peer.peerId===room.hostPeerId) engineRef.current?.applyGroupPositions(peer);
+        const peers=room.peers.map(p=>p.peerId===peer.peerId ? {...peer,equipment:peer.equipment ?? p.equipment} : p);
+        roomRef.current={...room,peers};
+        // Pose packets do not need to re-render the HUD at the network update rate.
+        if(!roomMapLoad.current) void engineRef.current?.syncRemotePeers(peers,manager.peerId).catch(console.error);
       },
       onBossHp: (bossHp, bossMaxHp) => {
         setRoomState((prev) => (prev ? { ...prev, bossHp, bossMaxHp } : prev));
       },
       onEventCompleted: async (room, reward) => {
+        roomRef.current=room;
         setRoomState(room);
         engineRef.current?.setEventActive(false);
         soundSynth.playTradeSync();
@@ -728,75 +758,48 @@ export default function App() {
         }
         pushBanner(`¡Evento completado! Recibido ${reward.itemName} +7`, '#34d399');
       },
-      onTradeReceived: async (payload) => {
-        const activeChar = charRef.current;
-        if (!activeChar) return;
-        const incomingItem: MuItem = {
-          ...payload.item,
-          id: `${activeChar.id}-trade-${payload.tradeId}`,
-          charId: activeChar.id,
-          isEquipped: false,
-          sharedFromSession: payload.sessionCode,
-          acquiredAt: payload.timestamp,
-        };
-        if (await db.items.get(incomingItem.id)) {
-          syncRef.current?.acknowledgeTrade(payload.tradeId);
+      onChat:(name,text)=>setRoomChat(rows=>[...rows.slice(-49),{name,text}]),
+      onInviteTrade:(phase,offer)=>{
+        const c=charRef.current;
+        if (!c || c.id!==roomCharacter.current || !validInviteAsset(offer) || !roomRef.current) return;
+        const manager=syncRef.current;
+        const code=roomRef.current.code;
+        if (!manager || (phase==='offer' || phase==='deliver' ? offer.targetPeerId!==manager.peerId : offer.fromPeerId!==manager.peerId)) return;
+        if (phase==='offer') {
+          setInviteOffers(rows=>[...rows.filter(r=>r.tradeId!==offer.tradeId).slice(-63),offer]);
+          pushBanner(`${offer.fromPeerName} propone una transferencia · INVITAR`, '#fbbf24');
           return;
         }
-        const nextItems = await addItemToCharacter(activeChar.id, incomingItem);
-        setItems(nextItems);
-
-        await recordSharedLedger({
-          id: payload.tradeId,
-          sessionId: payload.sessionCode,
-          transportMode: payload.transport,
-          partnerName: payload.fromPeerName,
-          role: 'guest',
-          direction: 'received',
-          itemId: incomingItem.id,
-          itemName: `${incomingItem.name} +${incomingItem.enhanceLevel}`,
-          itemSnapshotJson: JSON.stringify(incomingItem),
-          status: 'committed',
-          createdAt: payload.timestamp,
-        });
-        syncRef.current?.acknowledgeTrade(payload.tradeId);
-        setLedger(await getSharedLedger());
-        soundSynth.playTradeSync();
-        setSyncMessage(
-          `Recibiste ${incomingItem.name} +${incomingItem.enhanceLevel} de ${payload.fromPeerName}. Guardado en IndexedDB.`,
-        );
-        pushBanner(`Recibido: ${incomingItem.name} +${incomingItem.enhanceLevel}`, '#38bdf8');
-      },
-      onTradeConfirmed: async (payload) => {
-        const activeChar = charRef.current;
-        if (!activeChar) return;
-        const nextItems = await removeItemFromCharacter(activeChar.id, payload.item.id);
-        setItems(nextItems);
-        engineRef.current?.syncHeroAppearance(
-          activeChar.classType,
-          nextItems.filter((i) => i.isEquipped),
-          activeChar.sex,
-          activeChar.appearanceId,
-        ).catch(console.error);
-
-        await recordSharedLedger({
-          id: payload.tradeId,
-          sessionId: payload.sessionCode,
-          transportMode: payload.transport,
-          partnerName: payload.toPeerName,
-          role: payload.toRole === 'host' ? 'guest' : 'host',
-          direction: 'sent',
-          itemId: payload.item.id,
-          itemName: `${payload.item.name} +${payload.item.enhanceLevel}`,
-          itemSnapshotJson: JSON.stringify(payload.item),
-          status: 'committed',
-          createdAt: payload.timestamp,
-        });
-        setLedger(await getSharedLedger());
-        soundSynth.playTradeSync();
-        setSyncMessage(
-          `Transferido ${payload.item.name} +${payload.item.enhanceLevel} a ${payload.toPeerName}. Guardado en IndexedDB.`,
-        );
+        void (async()=>{
+          if (phase==='accepted') {
+            const sent=issuedTrades.current.get(offer.tradeId);
+            if (!sent || sent.targetPeerId!==offer.targetPeerId || assetName(sent)!==assetName(offer)) return;
+            const saved=await reserveInviteTransfer(c.id,sent);
+            setSyncMessage('Transferencia apartada. Esperando el recibo del destinatario…');
+            if(roomRef.current?.code===code) manager.inviteTrade('commit',saved);
+          } else if (phase==='deliver') {
+            if (!await receiveInviteTransfer(c.id,offer)) {
+              setSyncMessage('La entrega no coincide con una propuesta aceptada.');
+              return;
+            }
+            if(roomRef.current?.code===code) manager.inviteTrade('saved',{tradeId:offer.tradeId});
+            setSyncMessage('Recibido y guardado: '+assetName(offer));
+          } else {
+            const pending=(await pendingInviteTransfers(c.id)).find(row=>row.tradeId===offer.tradeId && row.targetPeerId===offer.targetPeerId);
+            if (!pending) return;
+            await completeInviteTransfer(c.id,offer.tradeId);
+            issuedTrades.current.delete(offer.tradeId);
+            setSyncMessage('Transferencia confirmada: '+assetName(offer));
+          }
+          if(charRef.current?.id!==c.id) return;
+          const [saved,rows,pending]=await Promise.all([db.characters.get(c.id),getItemsForCharacter(c.id),pendingInviteTransfers(c.id)]);
+          if(charRef.current?.id!==c.id) return;
+          if(saved) {
+            const next={...charRef.current,zen:saved.zen,inventory:saved.inventory,equipment:saved.equipment};
+            charRef.current=next;setCharacter(next);
+          }
+          itemsRef.current=rows;setItems(rows);setInvitePending(pending);
+        })().catch(e=>setSyncMessage(e instanceof Error ? e.message : 'No se pudo guardar la transferencia.'));
       },
       onDuelChallenge: ({ fromPeerName, challenge }) => {
         setServerChallenges((prev) => [challenge, ...prev.filter((c) => c.id !== challenge.id)].slice(0, 24));
@@ -806,11 +809,13 @@ export default function App() {
         pushBanner(`Duelo en sala: ${record.summary}`, '#fbbf24');
       },
       onRoomEnded: async (message) => {
+        setInviteClock();
         setRoomState(null);
+        roomRef.current=null; roomMapLoad.current=null; pendingRoomHealth.current=[]; issuedTrades.current.clear(); lastRoomPose.current={sentAt:0,gear:""}; setRoomChat([]); setInviteOffers([]);
         engineRef.current?.setEventActive(false);
         engineRef.current?.syncRemotePeers([], syncRef.current?.peerId || '');
         setSyncMessage(message);
-        pushBanner('Invitación finalizada · Ítems y duelos asegurados en IndexedDB', '#fbbf24');
+        pushBanner('Invitación finalizada · Puedes seguir en tu partida local', '#fbbf24');
       },
       onError: setSyncMessage,
       onStatus: setSyncMessage,
@@ -818,6 +823,7 @@ export default function App() {
     syncRef.current = manager;
     return () => {
       manager.disconnect();
+      setInviteClock();
     };
   }, [pushBanner]);
 
@@ -835,7 +841,9 @@ export default function App() {
         void wearEquipment(char.id, slot, durability, next.find(i => i.isEquipped && i.slot === slot)?.id).catch(error => pushBanner(String(error), '#f87171'));
       },
       onGroupHit:(id,damage,maxHp)=>{
-        if (!roomRef.current || roomRef.current.peers.length<2 || !syncRef.current) return false;
+        const room=roomRef.current;
+        const map=engineRef.current?.getHeroPose().mapId;
+        if (roomMapLoad.current || !room || room.peers.length<2 || !syncRef.current || map!==room.peers.find(p=>p.peerId===room.hostPeerId)?.currentMapId) return false;
         syncRef.current.hitMob(id,damage,maxHp);return true;
       },
       onKillMonster: async (xp, zen, invasion) => {
@@ -900,7 +908,7 @@ export default function App() {
         if (invasion) pushBanner(`${invasion.name}: +${zen.toLocaleString()} Zen · +${nextLevel-c.level} niveles · +${invasion.points} puntos`, '#fbcf69');
         charRef.current = updated;
         setCharacter(updated);
-        const saved = normalizeCharacterRecord(await updateCharacter(updated));
+        const saved = normalizeCharacterRecord(await updateCharacter(updated,zen));
         if (charRef.current === updated) setCharacter(saved);
         await checkAndGrantAchievements(saved, itemsRef.current, ledgerRef.current.length, eventsRef.current.length);
       },
@@ -928,7 +936,7 @@ export default function App() {
         };
         charRef.current = updated;
         setCharacter(updated);
-        const saved = await updateCharacter(updated);
+        const saved = await updateCharacter(updated,drop.kind==='zen'?drop.amount:0);
         if (charRef.current === updated) setCharacter(saved);
         pushBanner(
           `+${drop.label}`,
@@ -997,8 +1005,22 @@ export default function App() {
         setTargetMonster(target);
       },
       onHeroMoveSync: (x, z, rotY, action) => {
-        if (roomRef.current && syncRef.current) {
-          syncRef.current.sendPeerUpdate({ x, z, rotY, action, altitude:engineRef.current?.getHeroPose().altitude, nearby:roomRef.current.hostPeerId===syncRef.current.peerId && roomRef.current.peers.length>1 ? engineRef.current?.groupPositions() : undefined, currentMapId: charRef.current?.currentMapId, sex: charRef.current?.sex, equipment: itemsRef.current.filter(i => i.isEquipped) });
+        if (roomRef.current && !roomMapLoad.current && syncRef.current) {
+          const room=roomRef.current, me=syncRef.current.peerId, pose=engineRef.current?.getHeroPose();
+          const now=performance.now();
+          const equipment=itemsRef.current.filter(i=>i.isEquipped);
+          const gearStamp=JSON.stringify(equipment);
+          const gearChanged=lastRoomPose.current.gear!==gearStamp;
+          const shareMobs=room.hostPeerId===me && room.peers.length>1 && now-lastRoomPose.current.sentAt>420;
+          const patch={x,z,rotY,action,altitude:pose?.altitude,y:pose?.y,currentMapId:pose?.mapId,level:charRef.current?.level,
+            sex:charRef.current?.sex,...(gearChanged ? {equipment} : {}),
+            nearby:shareMobs ? engineRef.current?.groupPositions() : undefined};
+          if(shareMobs)lastRoomPose.current.sentAt=now;
+          if(gearChanged)lastRoomPose.current.gear=gearStamp;
+          syncRef.current.sendPeerUpdate(patch);
+          const local=room.peers.find(p=>p.peerId===me);
+          if(local && pose && local.currentMapId!==pose.mapId) roomRef.current={...room,peers:room.peers.map(p=>p.peerId===me?{...p,currentMapId:pose.mapId}:p)};
+
         }
       },
       onBossHitInEvent: (damage) => {
@@ -1698,15 +1720,40 @@ export default function App() {
     soundSynth.playForge(res.ok);
   };
 
+  const invitePeerId = (charId:string) => {
+    const key='flyff:invite-peer:'+charId;
+    const previous=localStorage.getItem(key);
+    if(previous) return previous;
+    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+    localStorage.setItem(key,id);return id;
+  };
+  const openedInviteLink=useRef(false);
+  useEffect(()=>{
+    if(screenStage==='playing' && !openedInviteLink.current && /^\d{24}$/.test(new URLSearchParams(location.search).get('sala') ?? '')) {
+      openedInviteLink.current=true;setActiveDrawer('sync');
+    }
+    if(screenStage!=='playing' && screenStage!=='paused') syncRef.current?.endRoom();
+  },[screenStage]);
+  useEffect(()=>{
+    if(activeDrawer!=='sync' || !character?.id) return;
+    let live=true;
+    void pendingInviteTransfers(character.id).then(rows=>{if(live)setInvitePending(rows);}).catch(()=>{});
+    return ()=>{live=false;};
+  },[activeDrawer,character?.id]);
+
   const buildPeerSnapshot = (): RoomPeer => {
     const c = character!;
     const eqWeapon = items.find((i) => i.slot === 'weapon' && i.isEquipped);
     const eqArmor = items.find((i) => i.slot === 'armor' && i.isEquipped);
     return {
-      peerId: syncRef.current?.peerId || 'peer-local',
+      peerId: invitePeerId(c.id),
       name: c.name,
+      worldRevision:getLiveWorld().revision,
       classType: c.classType,
       sex: c.sex ?? 'male',
+      appearanceId:c.appearanceId,
+      y:engineRef.current?.getHeroPose().y,
+      altitude:engineRef.current?.getHeroPose().altitude,
       currentMapId: c.currentMapId,
       equipment: items.filter(i => i.isEquipped),
       level: c.level,
@@ -1992,42 +2039,53 @@ export default function App() {
           />
 
           <SyncLinkDrawer
-            open={activeDrawer === 'sync'}
-            character={character}
-            items={items}
-            localPeerId={syncRef.current?.peerId || 'peer-local'}
-            wsConnected={wsConnected}
-            roomState={roomState}
-            ledger={ledger}
-            eventHistory={eventHistory}
-            duelRecords={duelRecords}
-            serverChallenges={serverChallenges}
-            lastDuelResult={lastDuelResult}
-            statusMessage={syncMessage}
-            onClose={() => setActiveDrawer('none')}
-            onCreateRoom={async (evType, trans) => {
-              if (!syncRef.current) return;
-              await syncRef.current.createRoom(buildPeerSnapshot(), evType, trans);
+            open={activeDrawer==='sync'} items={items} localPeerId={syncRef.current?.peerId ?? ''}
+            roomState={roomState} statusMessage={syncMessage} offers={inviteOffers} pending={invitePending} messages={roomChat}
+            onClose={()=>setActiveDrawer('none')}
+            onCreateRoom={async offline=>{
+              roomCharacter.current=character.id;
+              try {await syncRef.current?.createRoom(buildPeerSnapshot(),offline);} catch {setSyncMessage('No se pudo iniciar la invitación.');}
             }}
-            onJoinRoom={async (code, trans) => {
-              if (!syncRef.current) return;
-              await syncRef.current.joinRoom(code, buildPeerSnapshot(), trans);
+            onJoinRoom={async code=>{
+              roomCharacter.current=character.id;
+              try {await syncRef.current?.joinRoom(code,buildPeerSnapshot());} catch {setSyncMessage('No se pudo iniciar la invitación.');}
             }}
-            onStartEvent={(evType) => {
-              syncRef.current?.startEvent(evType);
-              setActiveDrawer('none');
+            onOffer={async code=>{
+              if(!syncRef.current) throw Error('El juego todavía se está cargando.');
+              roomCharacter.current=character.id;
+              return syncRef.current.manualOffer(code,buildPeerSnapshot());
             }}
-            onSendItemToPeer={(targetPeerId, item) => {
-              syncRef.current?.sendTradeItem(targetPeerId, item);
+            onAnswer={async request=>{
+              if(!syncRef.current) throw Error('El juego todavía se está cargando.');
+              return syncRef.current.manualAnswer(request);
             }}
-            onEndRoom={() => {
-              syncRef.current?.endRoom();
+            onConnect={async reply=>{await syncRef.current?.manualConnect(reply);}}
+            onEndRoom={()=>syncRef.current?.endRoom()}
+            onChat={text=>syncRef.current?.chat(text)}
+            onTrade={(targetPeerId,item,zen)=>{
+              void (async()=>{
+                const tradeId=crypto.randomUUID();
+                const stock=item ? await db.items.get(item.id) : undefined;
+                if(charRef.current?.id!==character.id || (item && (!stock || stock.charId!==character.id || stock.isEquipped))) return;
+                const offer:InviteOffer=stock ? {tradeId,targetPeerId,item:stock} : {tradeId,targetPeerId,zen:zen ?? 0};
+                if (!validInviteAsset(offer) || (offer.zen && offer.zen>charRef.current.zen)) {setSyncMessage('Selecciona un objeto válido o un importe que tengas.');return;}
+                if(issuedTrades.current.size>=64) issuedTrades.current.delete(issuedTrades.current.keys().next().value!);
+                issuedTrades.current.set(tradeId,offer);
+                syncRef.current?.inviteTrade('offer',offer);
+                setSyncMessage('Propuesta enviada. El destinatario debe aceptarla.');
+              })().catch(()=>setSyncMessage('No se pudo preparar la propuesta.'));
             }}
-            onGenerateDuelToken={handleGenerateDuelToken}
-            onPublishDuelChallenge={handlePublishDuelChallenge}
-            onRefreshDuelChallenges={handleRefreshDuelChallenges}
-            onFightAsyncDuelToken={handleFightAsyncDuelToken}
-            onFightChallenge={executeDuelAgainstChallenge}
+            onRetry={offer=>{
+              issuedTrades.current.set(offer.tradeId,offer); syncRef.current?.inviteTrade('offer',offer);
+              setSyncMessage('Se volvió a enviar la propuesta.');
+            }}
+            onDecide={(offer,accept)=>{
+              void (async()=>{
+                if(accept) await approveInviteTransfer(character.id,offer);
+                setInviteOffers(rows=>rows.filter(o=>o.tradeId!==offer.tradeId));
+                syncRef.current?.inviteTrade(accept?'accept':'reject',{tradeId:offer.tradeId});
+              })().catch(()=>setSyncMessage('No se pudo guardar tu confirmación.'));
+            }}
           />
 
           <OracleChatDrawer

@@ -47,6 +47,7 @@ jobs:
       - name: Build
         env:
           PUBLISH_RELEASE: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
+          VITE_INVITE_SIGNAL_URL: ${{ vars.VITE_INVITE_SIGNAL_URL }}
           VITE_WORLD_SERVER_URL: ${{ vars.VITE_WORLD_SERVER_URL || secrets.VITE_WORLD_SERVER_URL }}
           VITE_BACKUP_URL: ${{ inputs.account_origin || vars.VITE_BACKUP_URL || secrets.VITE_BACKUP_URL }}
         run: |

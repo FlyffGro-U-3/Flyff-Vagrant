@@ -1,3 +1,4 @@
+import { inviteNow } from '../services/inviteClock';
 import { itemAssets, itemModelFile, armorModelFile } from '../data/itemVisualAssets';
 import { flightAltitude, type FlightMode } from './flight';
 import { equippedGearBonuses, rollFlyffDrops } from '../data/flyffEconomy';
@@ -32,7 +33,8 @@ import {
 } from '@babylonjs/core';
 import '@babylonjs/loaders';
 import { ITEM_BY_ID } from '../data/itemCatalog';
-import { WorldContentManager } from './WorldContent';
+import { actorConfig, FlyffActor, WorldContentManager } from './WorldContent';
+import { EquipmentAppearance } from './content/EquipmentAppearance';
 import { computeHeroDamageStats, getEffectiveSkillMultiplier } from './combatAndProgression';
 import { damageAgainstMonster, MONSTER_POWER_ENERGY, monsterCombatStats } from './monsterCombat';
 import { MU_SKILLS, skillPresentation } from '../data/muSkillsAndClasses';
@@ -161,8 +163,16 @@ interface ActiveLoot {
 }
 
 interface ActiveRemotePeer {
-  peer: RoomPeer;
-  node: Mesh;
+  peer:RoomPeer;
+  root:TransformNode;
+  marker:Mesh;
+  material:StandardMaterial;
+  actor?:FlyffActor;
+  appearance?:EquipmentAppearance;
+  loading:boolean;
+  retryAt:number;
+  gear?:MuItem[];
+  clip:string;
 }
 
 const AVAILABLE_MONSTER_GLBS = [
@@ -302,6 +312,7 @@ export class MuWorldEngine {
   private npcs: ActiveNpc[] = [];
   private loots: ActiveLoot[] = [];
   private remotePeers = new Map<string, ActiveRemotePeer>();
+  private remoteLoads=0;
   private entityContainerCache = new Map<string, AssetContainer>();
   private lootMatCache = new Map<string, StandardMaterial>();
   private weatherParticles: ParticleSystem | null = null;
@@ -326,6 +337,7 @@ export class MuWorldEngine {
   private fpsAccum = 0;
   private fpsFrames = 0;
   private attackSwingTimer = 0;
+  private attackClip = 'attack';
   private comboUntil = 0;
   private mapVersion = 0;
   private lastFrameTime = performance.now();
@@ -663,8 +675,8 @@ export class MuWorldEngine {
     soundSynth.playJump(this.heroStats?.sex);
   }
 
-  public getHeroPose(): { x: number; z: number; rotY: number; mapId: MapId; altitude:number } {
-    return { altitude:this.hoverOffset, x: this.heroX, z: this.heroZ, rotY: this.heroRotY, mapId: nearestRegion(MU_MAPS,this.heroX,this.heroZ).id };
+  public getHeroPose(): { x: number; z: number; rotY: number; mapId: MapId; altitude:number; y:number } {
+    return { altitude:this.hoverOffset, y:this.heroY+this.hoverOffset, x: this.heroX, z: this.heroZ, rotY: this.heroRotY, mapId: nearestRegion(MU_MAPS,this.heroX,this.heroZ).id };
   }
 
   public getEffectiveCityRadius(): number {
@@ -704,33 +716,89 @@ export class MuWorldEngine {
     this.currentEventType = active ? (eventType ?? 'blood_castle') : null;
   }
 
-  public async syncRemotePeers(peers: RoomPeer[], localPeerId: string): Promise<void> {
-    const keepIds = new Set<string>();
-    for (const peer of peers) {
-      if (peer.peerId === localPeerId) continue;
-      keepIds.add(peer.peerId);
-      let entry = this.remotePeers.get(peer.peerId);
-      if (!entry) {
-        const node = MeshBuilder.CreateCapsule(`peer_${peer.peerId}`, { radius: 0.35, height: 1.75 }, this.scene);
-        const mat = new StandardMaterial(`peer_mat_${peer.peerId}`, this.scene);
-        mat.diffuseColor = Color3.FromHexString('#34d399');
-        mat.emissiveColor = new Color3(0.08, 0.35, 0.22);
-        node.material = mat;
-        node.isPickable = false;
-        entry = { peer, node };
-        this.remotePeers.set(peer.peerId, entry);
+  public async syncRemotePeers(peers:RoomPeer[],localPeerId:string):Promise<void> {
+    if(this.disposed) return;
+    const keep=new Set<string>();
+    for(const peer of peers) {
+      if(peer.peerId===localPeerId || ![peer.x,peer.z].every(Number.isFinite))continue;
+      keep.add(peer.peerId);
+      const old=this.remotePeers.get(peer.peerId);
+      if(old && old.peer.classType===peer.classType && old.peer.sex===peer.sex && old.peer.appearanceId===peer.appearanceId) {
+        old.peer=peer;
+        continue;
       }
-      entry.peer = peer;
-      const py = this.flyff.world.getGroundHeight(peer.x, peer.z);
-      entry.node.position.set(peer.x, py + .9 + (peer.altitude ?? 0), peer.z);
-      entry.node.rotation.y = peer.rotY || 0;
+      if(old)this.dropRemote(old);
+      const root=new TransformNode('remote-'+peer.peerId,this.scene);
+      root.position.set(peer.x,peer.y??this.flyff.world.getGroundHeight(peer.x,peer.z),peer.z);
+      root.rotation.y=peer.rotY || 0;
+      const marker=MeshBuilder.CreateCapsule('remote-marker',{radius:.34,height:1.7},this.scene);
+      marker.parent=root;marker.position.y=.87;marker.isPickable=false;
+      const material=new StandardMaterial('remote-marker-mat',this.scene);
+      material.diffuseColor=Color3.FromHexString('#34d399');marker.material=material;
+      this.remotePeers.set(peer.peerId,{peer,root,marker,material,loading:false,retryAt:0,clip:''});
     }
+    for(const [id,entry] of this.remotePeers) if(!keep.has(id)) {
+      this.remotePeers.delete(id);this.dropRemote(entry);
+    }
+  }
 
-    for (const [id, entry] of [...this.remotePeers.entries()]) {
-      if (!keepIds.has(id)) {
-        entry.node.dispose();
-        this.remotePeers.delete(id);
+  private dropRemote(entry:ActiveRemotePeer) {
+    entry.actor?.dispose(entry.appearance);
+    entry.root.dispose();
+    entry.material.dispose();
+  }
+
+  private async loadRemote(entry:ActiveRemotePeer) {
+    this.remoteLoads++;entry.loading=true;
+    let actor:FlyffActor | undefined;
+    const {peer,root}=entry;
+    try {
+      const config=await actorConfig(peer.classType,peer.sex==='female'?'female':'male',peer.appearanceId);
+      if(!config || this.disposed || root.isDisposed())return;
+      actor=new FlyffActor(this.scene,config);
+      actor.root.parent=root;
+      await actor.load();
+      if(this.disposed || root.isDisposed())return;
+      entry.appearance=new EquipmentAppearance(this.scene);
+      entry.actor=actor;
+      entry.marker.setEnabled(false);
+    } catch { entry.retryAt=performance.now()+10000; }
+    finally {
+      if(!entry.actor)actor?.dispose();
+      entry.loading=false;this.remoteLoads--;
+    }
+  }
+
+  private updateRemotes(dt:number) {
+    const t=1-Math.exp(-dt*14);
+    const now=performance.now();
+    for(const entry of this.remotePeers.values()) {
+      const {peer,root,actor}=entry;
+      const visible=peer.currentMapId===this.currentMap.id && Math.hypot(peer.x-this.heroX,peer.z-this.heroZ)<145;
+      if(root.isEnabled()!==visible)root.setEnabled(visible);
+      if(!visible)continue;
+      const y=typeof peer.y==='number' && Number.isFinite(peer.y) ? peer.y :
+        this.flyff.world.getGroundHeight(peer.x,peer.z)+(peer.altitude??0);
+      root.position.x+=(peer.x-root.position.x)*t;
+      root.position.y+=(y-root.position.y)*t;
+      root.position.z+=(peer.z-root.position.z)*t;
+      const angle=(peer.rotY || 0)-root.rotation.y;
+      root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*t;
+      if(!actor) {
+        if(!entry.loading && this.remoteLoads<3 && now>=entry.retryAt)void this.loadRemote(entry);
+        continue;
       }
+      if(entry.gear!==peer.equipment) {
+        entry.gear=peer.equipment;
+        const gear=entry.gear?.filter(i=>i && i.isEquipped && typeof i.name==='string' && typeof i.setName==='string') ?? [];
+        void entry.appearance?.apply(actor,gear).catch(()=>{});
+      }
+      const flying=(peer.altitude??0)>.65, power=/^(attack|cast_release|power_(?:[0-9]|1[01]))$/.test(peer.action);
+      const clip=power?peer.action:flying?'flight':peer.action==='run'?'run':'idle';
+      if(clip!==entry.clip) {actor.playClip(clip,!power);entry.clip=clip;}
+      actor.wingPhase=(this.flyff.worldClock*1.2)%1;
+      actor.playWingAnimation(flying?'walk':'stand');
+      actor.update(dt,{height:y});
     }
   }
 
@@ -750,7 +818,7 @@ export class MuWorldEngine {
     if (this.mode !== 'playing') return;
     if (!skill.isBuff && this.isInSafeCity()) return;
     const skillIndex = Math.max(0, Number(skill.keyHint) - 1);
-    const clipName = this.resolveHeroSkillClip(skill);
+    const clipName = this.attackClip = this.resolveHeroSkillClip(skill);
     this.attackSwingTimer = this.flyff.actor?.playClip(clipName, false) || 0.48;
     if (!clipName.startsWith('power_')) this.flyff.actor?.setCombatMotion(this.attackSwingTimer, skillIndex, !!skill.isBuff);
 
@@ -936,23 +1004,36 @@ export class MuWorldEngine {
       if (p && m.alive) {m.x=p.x;m.z=p.z;m.rotY=p.rot;if(m.root)m.root.rotation.y=p.rot;}
     }
   }
-  public applyGroupHealth(id:string,hp:number,mapId:string) {
-    if (this.mode!=='playing' || this.currentMap.id!==mapId) return;
-    const mob=id.startsWith("event-") ? this.eventMobs.find(m=>this.groupMobId(m)===id) : this.monsters.find(m=>m.id===id);
-    if (!mob?.alive) return;
-    mob.hp=Math.min(mob.maxHp,hp);
-    if (mob.hp===0) this.handleMonsterDefeated(mob);
+  private sharedMob(id:string) {
+    return id.startsWith('event-') ? this.eventMobs.find(m=>this.groupMobId(m)===id) : this.monsters.find(m=>m.id===id);
   }
 
-  private handleMonsterDefeated(mob: ActiveMonster): void {
+  public groupMobHealth(peer:RoomPeer,id:string) {
+    if (this.mode!=='playing' || peer.currentMapId!==this.currentMap.id) return null;
+    const mob=this.sharedMob(id);
+    if (!mob?.alive || this.isSafePoint(mob.x,mob.z) || !Number.isFinite(peer.x) || !Number.isFinite(peer.z) || Math.hypot(peer.x-mob.x,peer.z-mob.z)>45) return null;
+    return {hp:mob.hp,maxHp:mob.maxHp,respawnMs:mob.invasion ? 4800000 :
+      (mob.def.respawnSeconds ?? (Number(getAdminConfigSync().monsters?.respawnSeconds)||CAMP_RESPAWN_SECONDS))*1000};
+  }
+
+  public applyGroupHealth(id:string,hp:number,mapId:string,reward:boolean) {
+    if (this.mode!=='playing' || this.currentMap.id!==mapId || !Number.isFinite(hp) || hp<0) return;
+    const mob=this.sharedMob(id);
+    if (!mob?.alive) return;
+    mob.hp=Math.min(mob.maxHp,hp);
+    if (mob.hp===0) this.handleMonsterDefeated(mob,reward && Math.hypot(this.heroX-mob.x,this.heroZ-mob.z)<=70);
+  }
+
+  private handleMonsterDefeated(mob: ActiveMonster, reward=true): void {
     if (!mob.alive) return;
     mob.alive = false;
     this.playMonsterAnim(mob, 'death', false);
     this.playMonsterSound(mob, 'die1');
     if (mob.invasion) {
       const e = mob.invasion;
-      localStorage.setItem(mob.id,String(mob.respawnAt));
+      if (reward) localStorage.setItem(mob.id,String(mob.respawnAt));
       mob.respawnAt = Infinity; mob.strike = undefined;
+      if (!reward) return;
       void this.callbacks.onKillMonster?.(0,e.zen,e);
       const pool = [...ITEM_BY_ID.values()].filter(i => !i.dropExclusive).filter(i =>
         ['helm','armor','pants','boots','gloves'].includes(i.slot) || (e.id !== 'red' && i.slot === 'weapon') ||
@@ -965,6 +1046,7 @@ export class MuWorldEngine {
     mob.strike = undefined;
     mob.respawnAt = performance.now() + (mob.def.respawnSeconds ?? adminRespawn) * 1000;
 
+    if (!reward) return;
     const zen =
       mob.def.zenMin + Math.floor(Math.random() * Math.max(1, mob.def.zenMax - mob.def.zenMin));
     void this.callbacks.onKillMonster?.(mob.def.xpReward, 0);
@@ -1773,6 +1855,7 @@ export class MuWorldEngine {
 
     const wingMode = this.flightMode === 'landing' ? 'landing' : flying ? 'walk' : 'stand';
     this.flyff.update(dt, this.heroY, wingMode, this.heroX, this.heroZ);
+    this.updateRemotes(dt);
 
     this.streamAccum += dt;
     if (this.streamAccum >= 0.25 && !this.streamingDetails && (moving || this.streamAccum > 2)) {
@@ -1795,9 +1878,9 @@ export class MuWorldEngine {
     }
 
     this.syncMoveAccum += dt;
-    if (this.syncMoveAccum >= 0.45) {
+    if (this.syncMoveAccum >= 0.12) {
       this.syncMoveAccum = 0;
-      this.callbacks.onHeroMoveSync?.(this.heroX, this.heroZ, this.heroRotY, moving ? 'run' : 'idle');
+      this.callbacks.onHeroMoveSync?.(this.heroX,this.heroZ,this.heroRotY,this.attackSwingTimer>0?this.attackClip:moving?'run':'idle');
     }
 
     this.uiTickAccum += dt;
@@ -1820,7 +1903,7 @@ export class MuWorldEngine {
     const radius = Math.min(100, this.flyff.world.detailRadius);
     this.monsterScan -= dt;
     if (this.monsterScan <= 0) {
-      this.syncInvasions(Date.now());
+      this.syncInvasions(inviteNow());
       this.streamMonsters(radius + 16);
       this.monsterScan = 0.2;
     }
@@ -2148,7 +2231,7 @@ export class MuWorldEngine {
       n.root.dispose();
     }
     for (const l of this.loots) l.mesh.dispose();
-    for (const r of this.remotePeers.values()) r.node.dispose();
+    for (const r of this.remotePeers.values()) this.dropRemote(r);
     for (const c of this.entityContainerCache.values()) {
       try {
         c.dispose();

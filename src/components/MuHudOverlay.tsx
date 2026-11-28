@@ -666,7 +666,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
           className="min-h-[38px] lg:min-h-[42px] px-2 lg:px-2.5 rounded-lg bg-[#0f1522]/92 border border-sky-600/50 hover:border-sky-400 text-sky-200 text-[11px] lg:text-xs font-semibold inline-flex items-center gap-1 lg:gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
         >
           <Wifi className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-sky-400" />
-          Wi-Fi / BT
+          INVITAR
         </button>,
       )}
 

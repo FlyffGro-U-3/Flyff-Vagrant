@@ -105,6 +105,15 @@ export async function loadPersonajesManifest(): Promise<PersonajeConfig[]> {
   return cachedPersonajes;
 }
 
+export async function actorConfig(classType:HeroClass,sex:'male'|'female',appearanceId?:string) {
+  const list=await loadPersonajesManifest();
+  const base=list.find(p=>p.classId===classType && p.sex===sex) ?? list.find(p=>p.classId===classType);
+  if(!base) return undefined;
+  const look=findHeroAppearance(appearanceId,classType);
+  return look ? {...base,id:`${look.id}_${sex}`,name:heroAppearanceName(look,sex),color:look.color,
+    costume:true,model:`${heroAppearancePath(look.id,sex)}.glb`} : base;
+}
+
 export class FlyffActor {
   public config: PersonajeConfig;
   public scene: Scene;
@@ -180,10 +189,16 @@ export class FlyffActor {
     const oPath = splitPath(this.config.model);
     const bPath = splitPath(this.config.body);
 
-    const [outfitContainer, bodyContainer] = await Promise.all([
-      SceneLoader.LoadAssetContainerAsync(oPath.rootUrl, oPath.fileName, this.scene),
-      this.config.costume ? null : SceneLoader.LoadAssetContainerAsync(bPath.rootUrl, bPath.fileName, this.scene),
+    const [outfit,body] = await Promise.allSettled([
+      SceneLoader.LoadAssetContainerAsync(oPath.rootUrl,oPath.fileName,this.scene),
+      this.config.costume ? null : SceneLoader.LoadAssetContainerAsync(bPath.rootUrl,bPath.fileName,this.scene),
     ]);
+    if(outfit.status==='rejected' || body.status==='rejected' || this.root.isDisposed() || this.scene.isDisposed) {
+      if(outfit.status==='fulfilled') outfit.value.dispose();
+      if(body.status==='fulfilled') body.value?.dispose();
+      throw Error('No se pudo cargar el modelo del personaje.');
+    }
+    const outfitContainer=outfit.value, bodyContainer=body.value;
 
     outfitContainer.addAllToScene();
     bodyContainer?.addAllToScene();
@@ -824,17 +839,8 @@ export class WorldContentManager {
 
   public async setActor(classType: HeroClass, sex: 'male' | 'female', equippedItems: MuItem[], appearanceId?: string): Promise<FlyffActor | null> {
     const token = ++this.actorRequestToken;
-    const list = await loadPersonajesManifest();
-    const base =
-      list.find((p) => p.classId === classType && p.sex === sex) ||
-      list.find((p) => p.classId === classType) ||
-      list[0];
-    if (!base || token !== this.actorRequestToken || this.scene.isDisposed) return null;
-    const appearance = findHeroAppearance(appearanceId, classType);
-    const cfg: PersonajeConfig = appearance ? {
-      ...base, id: `${appearance.id}_${sex}`, name: heroAppearanceName(appearance, sex), color: appearance.color,
-      costume: true, model: `${heroAppearancePath(appearance.id, sex)}.glb`,
-    } : base;
+    const cfg=await actorConfig(classType,sex,appearanceId);
+    if(!cfg || token!==this.actorRequestToken || this.scene.isDisposed) return null;
 
     if (this.actor && this.actor.config.id === cfg.id) {
       await this.equipment(equippedItems);

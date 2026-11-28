@@ -282,7 +282,7 @@ export class EquipmentAppearance {
 
   public async apply(actor: FlyffActorLike, equippedItems: MuItem[]): Promise<void> {
     const token = ++this.reqCounter;
-    if (token !== this.reqCounter || this.scene.isDisposed) return;
+    if (token !== this.reqCounter || this.scene.isDisposed || actor.root.isDisposed()) return;
 
     const sex = actor.config.sex || 'male';
 
@@ -347,7 +347,7 @@ export class EquipmentAppearance {
       ...setLoadTasks,
     ]);
 
-    if (token !== this.reqCounter || this.scene.isDisposed) {
+    if (token !== this.reqCounter || this.scene.isDisposed || actor.root.isDisposed()) {
       for (const c of setContainers.values()) c.dispose();
       weaponContainer?.dispose();
       offhandContainer?.dispose();

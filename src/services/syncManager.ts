@@ -1,3 +1,5 @@
+import { PeerRoom } from './peerRoom';
+import type { InviteOffer, InviteTransfer } from './inviteTrade';
 import type {
   AsyncDuelChallenge,
   AsyncDuelRecord,
@@ -32,7 +34,8 @@ export interface EventRewardPayload {
 export interface LocalSyncCallbacks {
   onConnectionChange?: (connected: boolean) => void;
   onRoomState?: (room: RoomState) => void;
-  onMobState?: (id:string,hp:number,mapId:string)=>void;
+  onMobState?: (id:string,hp:number,mapId:string,reward:boolean)=>void;
+  lookupMob?:(peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number}|null;
   onPeerMoved?: (peer: RoomPeer) => void;
   onBossHp?: (bossHp: number, bossMaxHp: number) => void;
   onEventCompleted?: (room: RoomState, reward: EventRewardPayload) => void;
@@ -43,83 +46,36 @@ export interface LocalSyncCallbacks {
   onRoomEnded?: (message: string) => void;
   onError?: (message: string) => void;
   onStatus?: (message: string) => void;
+  onChat?: (name:string,text:string)=>void;
+  onInviteTrade?: (phase:'offer'|'accepted'|'deliver'|'done',offer:InviteTransfer)=>void;
+
 }
 
 export class LocalSyncManager {
-  public readonly peerId: string;
-  private callbacks: LocalSyncCallbacks;
-  private ws: WebSocket | null = null;
-  private connectPromise: Promise<boolean> | null = null;
+  public peerId = '';
+  private transport: PeerRoom | null = null;
+  private connected=false;
 
-  constructor(callbacks: LocalSyncCallbacks) {
-    this.callbacks = callbacks;
-    this.peerId = `peer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  }
+  constructor(private callbacks:LocalSyncCallbacks) {}
 
-  private getWsUrl(): string {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${window.location.host}/ws`;
-  }
-
-  private ensureConnected(): Promise<boolean> {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      return Promise.resolve(true);
-    }
-    if (this.connectPromise) {
-      return this.connectPromise;
-    }
-
-    this.connectPromise = new Promise<boolean>((resolve) => {
-      try {
-        const ws = new WebSocket(this.getWsUrl());
-        const timeout = window.setTimeout(() => {
-          resolve(false);
-          this.connectPromise = null;
-        }, 3500);
-
-        ws.onopen = () => {
-          window.clearTimeout(timeout);
-          this.ws = ws;
-          this.callbacks.onConnectionChange?.(true);
-          this.connectPromise = null;
-          resolve(true);
-        };
-
-        ws.onmessage = (event) => {
-          this.handleMessage(String(event.data));
-        };
-
-        ws.onerror = () => {
-          window.clearTimeout(timeout);
-          this.callbacks.onConnectionChange?.(false);
-          this.connectPromise = null;
-          resolve(false);
-        };
-
-        ws.onclose = () => {
-          if (this.ws === ws) {
-            this.ws = null;
-            this.callbacks.onRoomEnded?.("Conexión local cerrada.");
-          }
-          this.callbacks.onConnectionChange?.(false);
-          this.connectPromise = null;
-        };
-      } catch {
-        this.connectPromise = null;
-        resolve(false);
-      }
-    });
-
-    return this.connectPromise;
+  private close(message?:string) {
+    const transport=this.transport;
+    this.transport=null;
+    this.connected=false;
+    transport?.close(Boolean(message));
+    this.callbacks.onConnectionChange?.(false);
+    if (message) this.callbacks.onRoomEnded?.(message);
   }
 
   private handleMessage(raw: string): void {
     try {
       const msg = JSON.parse(raw) as { type: string; [key: string]: unknown };
       if (msg.type === 'room:state' && msg.room) {
+        this.connected=true;
+        this.callbacks.onConnectionChange?.(true);
         this.callbacks.onRoomState?.(msg.room as RoomState);
       } else if (msg.type === 'mob:state') {
-        this.callbacks.onMobState?.(String(msg.id),Number(msg.hp),String(msg.mapId));
+        this.callbacks.onMobState?.(String(msg.id),Number(msg.hp),String(msg.mapId),msg.reward!==false);
       } else if (msg.type === 'peer:moved' && msg.peer) {
         this.callbacks.onPeerMoved?.(msg.peer as RoomPeer);
       } else if (msg.type === 'event:boss_hp') {
@@ -138,48 +94,76 @@ export class LocalSyncManager {
       } else if (msg.type === 'duel:completed' && msg.record) {
         this.callbacks.onDuelCompleted?.({ record: msg.record as AsyncDuelRecord });
       } else if (msg.type === 'room:ended') {
-        this.callbacks.onRoomEnded?.(String(msg.message || 'Sala finalizada.'));
+        this.close(String(msg.message || 'Sala finalizada.'));
       } else if (msg.type === 'room:error') {
-        this.callbacks.onError?.(String(msg.message || 'Error en la sala local.'));
+        this.callbacks.onError?.(String(msg.message || 'Error en la sala.'));
+        if (!this.connected) this.close();
+      } else if (msg.type==='room:chat') {
+        this.callbacks.onChat?.(String(msg.name),String(msg.text));
+      } else if (msg.type==='invite-trade:rejected') {
+        this.callbacks.onStatus?.('La otra persona rechazó la propuesta.');
+      } else if (msg.type.startsWith('invite-trade:') && msg.offer) {
+        const phase=msg.type.slice('invite-trade:'.length);
+        if (phase==='offer'||phase==='accepted'||phase==='deliver'||phase==='done')
+          this.callbacks.onInviteTrade?.(phase,msg.offer as InviteTransfer);
       }
     } catch {
       // ignore malformed messages
     }
   }
 
-  private send(payload: Record<string, unknown>): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(payload));
+  private send(payload: {type:string;[key:string]:unknown}): void { this.transport?.send(payload); }
+
+  private start(peer:RoomPeer) {
+    this.peerId=peer.peerId;
+    const manager=this.transport=new PeerRoom(raw=>{if(this.transport===manager)this.handleMessage(raw);},
+      message=>{if(this.transport===manager)this.close(message);},this.callbacks.lookupMob);
+    return manager;
+  }
+
+  private async connect(peer:RoomPeer, code?:string, offline=false) {
+    if (this.transport) return;
+    const manager=this.start(peer);
+    this.callbacks.onStatus?.(code?'Conectando con el anfitrión…':'Creando servidor en tu dispositivo…');
+    try {
+      if (code) await manager.join(code,{type:'room:join',peer,code});
+      else await manager.create({type:'room:create',peer,eventType:'free_trade'},offline);
+      if (this.transport!==manager) return;
+      if (!code) this.callbacks.onStatus?.('Comparte el código o el enlace.');
+      else if(!this.connected) {
+        this.callbacks.onStatus?.('Esperando confirmación del anfitrión…');
+        setTimeout(()=>{
+          if(this.transport===manager && !this.connected) {
+            this.close();this.callbacks.onError?.('El anfitrión no aceptó la conexión. Vuelve a intentarlo.');
+          }
+        },6500);
+      }
+    } catch(e) {
+      if(this.transport!==manager)return;
+      this.close();
+      this.callbacks.onError?.(e instanceof Error ? e.message : 'No se pudo abrir la invitación.');
     }
   }
 
-  public async createRoom(peer: RoomPeer, eventType: EventType, transport: TransportMode): Promise<void> {
-    const message = { type: 'room:create', peer: { ...peer, peerId: this.peerId }, eventType, transport };
-    if (transport !== 'wifi') {
-      this.callbacks.onError?.('Las salas web requieren Wi-Fi.');
-      return;
-    }
-    const ok = await this.ensureConnected();
-    if (!ok) {
-      this.callbacks.onError?.('No hay servidor WebSocket local activo (/ws).');
-      return;
-    }
-    this.send(message);
-    this.callbacks.onStatus?.('Cuando aparezca el código, compártelo con los invitados.');
+  public createRoom(peer:RoomPeer,offline=false) { return this.connect(peer,undefined,offline); }
+  public async manualOffer(code:string,peer:RoomPeer) {
+    if(this.transport) throw Error('Cierra la conexión anterior primero.');
+    const manager=this.start(peer);
+    try {return await manager.prepareManual(code,{type:'room:join',peer,code});}
+    catch(e) {if(this.transport===manager)this.close();throw e;}
   }
-
-  public async joinRoom(code: string, peer: RoomPeer, transport: TransportMode): Promise<void> {
-    const message = { type: 'room:join', code: code.trim().toUpperCase(), peer: { ...peer, peerId: this.peerId }, transport };
-    if (transport !== 'wifi') {
-      this.callbacks.onError?.('Las salas web requieren Wi-Fi.');
-      return;
-    }
-    const ok = await this.ensureConnected();
-    if (!ok) {
-      this.callbacks.onError?.('No se pudo conectar al servidor WebSocket local.');
-      return;
-    }
-    this.send(message);
+  public manualAnswer(input:string) {
+    if(!this.transport) throw Error('Crea primero tu sala sin Internet.');
+    return this.transport.answerManual(input);
+  }
+  public async manualConnect(input:string) {
+    if(!this.transport) throw Error('Genera primero tus datos de conexión.');
+    return this.transport.completeManual(input);
+  }
+  public joinRoom(code:string,peer:RoomPeer) { return this.connect(peer,code); }
+  public chat(text:string) { this.send({type:'room:chat',text}); }
+  public inviteTrade(phase:'offer'|'accept'|'reject'|'commit'|'saved', message:Partial<InviteOffer>) {
+    this.send({...message,type:'invite-trade:'+phase});
   }
 
   public hitMob(id:string, damage:number,maxHp:number) { this.send({type:"mob:hit",id,damage,maxHp}); }
@@ -213,14 +197,10 @@ export class LocalSyncManager {
   }
 
   public endRoom(): void {
-    this.send({ type: 'room:end' });
+    if (this.connected) this.send({ type: 'room:end' });
+    // Clear the local state even if the link was already lost.
+    if (this.transport) this.close('Invitación cerrada. Tu partida sigue en este dispositivo.');
   }
 
-  public disconnect(): void {
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
-    }
-    this.callbacks.onConnectionChange?.(false);
-  }
+  public disconnect(): void { this.close(); }
 }

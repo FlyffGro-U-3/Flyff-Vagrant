@@ -1,69 +1,109 @@
-import React, { useState } from 'react';
-import {
-  Copy,
-  Flame,
-  History,
-  LogOut,
-  PlusCircle,
-  RefreshCw,
-  Send,
-  Swords,
-  Users,
-  Wifi,
-  X,
-} from 'lucide-react';
-import type {
-  AsyncDuelChallenge,
-  AsyncDuelRecord,
-  EventSessionRecord,
-  EventType,
-  MuCharacter,
-  MuItem,
-  RoomState,
-  SharedLedgerEntry,
-  TransportMode,
-} from '../types/game';
+import { useState } from 'react';
+import { X } from 'lucide-react';
+import type { MuItem, RoomState } from '../types/game';
+import { assetName, type InviteTransfer, type InviteOffer } from '../services/inviteTrade';
 
-interface SyncLinkDrawerProps {
-  open: boolean;
-  character: MuCharacter;
-  items: MuItem[];
-  localPeerId: string;
-  wsConnected: boolean;
-  roomState: RoomState | null;
-  ledger: SharedLedgerEntry[];
-  eventHistory: EventSessionRecord[];
-  duelRecords: AsyncDuelRecord[];
-  serverChallenges: AsyncDuelChallenge[];
-  lastDuelResult: AsyncDuelRecord | null;
-  statusMessage: string | null;
-  onClose: () => void;
-  onCreateRoom: (eventType: EventType, transport: TransportMode) => Promise<void>;
-  onJoinRoom: (code: string, transport: TransportMode) => Promise<void>;
-  onStartEvent: (eventType: EventType) => void;
-  onSendItemToPeer: (targetPeerId: string, item: MuItem) => void;
-  onEndRoom: () => void;
-  onGenerateDuelToken: (transport: TransportMode) => string;
-  onPublishDuelChallenge: (transport: TransportMode) => Promise<void>;
-  onRefreshDuelChallenges: () => Promise<void>;
-  onFightAsyncDuelToken: (token: string, transport: TransportMode) => Promise<void>;
-  onFightChallenge: (opponent: AsyncDuelChallenge, transport: TransportMode) => Promise<void>;
+interface Props {
+  open:boolean; items:MuItem[]; localPeerId:string; roomState:RoomState|null; statusMessage:string|null;
+  offers:InviteTransfer[]; pending:InviteOffer[]; messages:{name:string;text:string}[];
+  onClose:()=>void; onCreateRoom:(offline:boolean)=>Promise<void>; onJoinRoom:(code:string)=>Promise<void>;
+  onOffer:(code:string)=>Promise<string>; onAnswer:(offer:string)=>Promise<string>; onConnect:(answer:string)=>Promise<void>;
+  onTrade:(peerId:string,item?:MuItem,zen?:number)=>void; onRetry:(offer:InviteOffer)=>void;
+  onDecide:(offer:InviteTransfer,accept:boolean)=>void; onChat:(text:string)=>void; onEndRoom:()=>void;
 }
 
-export function SyncLinkDrawer({open,items,character,roomState,localPeerId,statusMessage,onClose,onCreateRoom,onJoinRoom,onEndRoom,onSendItemToPeer}:SyncLinkDrawerProps) {
-  const [code,setCode]=useState(''), [itemId,setItemId]=useState('');
-  if (!open) return null;
-  const bag=items.filter(i=>!i.isEquipped), item=bag.find(i=>i.id===itemId) ?? bag[0];
-  return <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4"><section role="dialog" aria-label="Invitación local" className="w-full max-w-md max-h-[90vh] overflow-auto space-y-4 rounded-xl border border-amber-700 bg-stone-900 p-5 text-stone-100">
-    <header className="flex justify-between"><h2>Invitación local</h2><button aria-label="Cerrar" onClick={onClose}><X/></button></header>
-    {!roomState ? <>
-      <p>Abre el mismo servidor en ambos dispositivos por Wi-Fi o por una red compartida mediante Bluetooth.</p>
-      <button className="rounded bg-amber-700 p-2" onClick={()=>void onCreateRoom('free_trade','wifi')}>Generar invitación</button>
-      <label className="block">Código de 32 dígitos<input className="block w-full bg-stone-800 p-2" inputMode="numeric" maxLength={32} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></label>
-      <button disabled={code.length!==32} className="rounded bg-sky-700 p-2 disabled:opacity-40" onClick={()=>void onJoinRoom(code,'wifi')}>Unirse con código</button>
-    </> : <><p>{roomState.hostName} · {roomState.peers.length}/32 {roomState.peers.length>1 && '· EXP ×2'}</p><code className="block break-all select-all">{roomState.code}</code>
-      <button onClick={onEndRoom}>{roomState.hostPeerId===localPeerId?'Cerrar invitación':'Salir del grupo'}</button>
-      {roomState.peers.length>1 && <><label className="block">Intercambiar objeto<select className="block bg-stone-800" value={item?.id||''} onChange={e=>setItemId(e.target.value)}>{bag.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
-      {roomState.peers.filter(p=>p.peerId!==localPeerId).map(p=><button key={p.peerId} disabled={!item} onClick={()=>item && onSendItemToPeer(p.peerId,item)}>Enviar a {p.name}</button>)}</>}
-    </>}{statusMessage && <p role="status">{statusMessage}</p>}</section></div>;
+export function SyncLinkDrawer(props:Props) {
+  const {open,items,roomState,localPeerId,statusMessage,onClose,onCreateRoom,onJoinRoom,onEndRoom}=props;
+  const [code,setCode]=useState(()=>new URLSearchParams(location.search).get('sala')?.replace(/\D/g,'').slice(0,24) ?? '');
+  const [itemId,setItemId]=useState(''), [zen,setZen]=useState(''), [target,setTarget]=useState(''),[chat,setChat]=useState('');
+  const [offline,setOffline]=useState(false), [signalIn,setSignalIn]=useState(''),[signalOut,setSignalOut]=useState('');
+  const [manualError,setManualError]=useState('');
+  const [copied,setCopied]=useState(''), [busy,setBusy]=useState(false);
+  if(!open) return null;
+  const bag=items.filter(i=>!i.isEquipped), item=bag.find(i=>i.id===itemId);
+  const players=roomState?.peers.filter(p=>p.peerId!==localPeerId) ?? [];
+  const liveTarget=players.some(p=>p.peerId===target) ? target : players[0]?.peerId;
+  const fields='block w-full rounded bg-stone-800 p-2';
+  const submit=async (action:()=>Promise<void>)=>{
+    setBusy(true);setManualError('');
+    try{await action();}catch(e){setManualError(e instanceof Error?e.message:'No se pudo conectar.');}finally{setBusy(false);}
+  };
+  const end=()=>{onEndRoom();setSignalIn('');setSignalOut('');setCopied('');};
+  const connect=(event:React.FormEvent)=>{
+    event.preventDefault();
+    if(code.length!==24)return;
+    void submit(async()=>{if(offline)setSignalOut(await props.onOffer(code));else await onJoinRoom(code);});
+  };
+  const copy=async(value:string)=>{
+    try {await navigator.clipboard.writeText(value);setCopied('Copiado.');}
+    catch {setCopied('Selecciona el código para copiarlo manualmente.');}
+  };
+  const url=new URL(location.origin+location.pathname);
+  if(roomState)url.searchParams.set('sala',roomState.code);
+  return <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4">
+    <section role="dialog" aria-label="Invitar" className="w-full max-w-md max-h-[90dvh] overflow-auto space-y-4 rounded-xl border border-amber-700 bg-stone-900 p-5 text-stone-100">
+      <header className="flex justify-between"><h2 className="font-bold text-amber-200">INVITAR</h2><button aria-label="Cerrar" onClick={onClose}><X/></button></header>
+      {!roomState ? <>
+        <p>Tu dispositivo aloja la partida para hasta 31 invitados. Déjala abierta mientras juegan.</p>
+        <label className="block"><input type="checkbox" checked={offline} disabled={busy||!!signalOut} onChange={e=>setOffline(e.target.checked)} /> Sin Internet (misma red)</label>
+        <button disabled={busy||!!signalOut} className="realm-button p-2" onClick={()=>void submit(()=>onCreateRoom(offline))}>Crear servidor (OFF)</button>
+        <form onSubmit={connect} className="space-y-2">
+          <label className="block">Código de servidor (24 dígitos)<input className={fields} inputMode="numeric" maxLength={24} disabled={busy||!!signalOut} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></label>
+          <button className="realm-button p-2 disabled:opacity-40" disabled={busy||!!signalOut||code.length!==24}>{offline?'Generar solicitud sin Internet':'Unirse con código'}</button>
+          {(busy||!!signalOut) && <button type="button" className="ml-3" onClick={end}>Cancelar conexión</button>}
+        </form>
+        {offline && signalOut && <div className="space-y-2">
+          <p>Comparte estos datos con el anfitrión y espera su respuesta. Ambos deben usar la misma red Wi-Fi.</p>
+          <textarea readOnly aria-label="Solicitud del invitado" className={fields} value={signalOut}/>
+          <button className="realm-button px-2" onClick={()=>void copy(signalOut)}>Copiar solicitud</button>
+          <label className="block">Respuesta del anfitrión<textarea className={fields} maxLength={64000} value={signalIn} onChange={e=>setSignalIn(e.target.value)}/></label>
+          <button disabled={busy||!signalIn.trim()} className="realm-button px-2" onClick={()=>void submit(()=>props.onConnect(signalIn))}>Conectar sin Internet</button>
+        </div>}
+      </> : <>
+        <p>{roomState.hostName} · {roomState.peers.length}/32 {players.length>0 && '· EXP ×2'}</p>
+        <code className="block break-all select-all text-lg text-amber-200">{roomState.code}</code>
+        <div className="flex flex-wrap gap-2">
+          <button className="realm-button px-2" onClick={()=>void copy(roomState.code)}>Copiar código</button>
+          <button className="realm-button px-2" onClick={()=>void copy(url.href)}>Copiar enlace</button>
+          <button className="realm-button px-2" onClick={end}>{roomState.hostPeerId===localPeerId?'Apagar servidor (ON)':'Salir del grupo'}</button>
+        </div>
+        {roomState.manual && roomState.hostPeerId===localPeerId && <div className="space-y-2">
+          <p>Envía el código. Pega la solicitud de cada invitado y compártele su propia respuesta.</p>
+          <label className="block">Solicitud del invitado<textarea className={fields} maxLength={64000} value={signalIn} onChange={e=>{setSignalIn(e.target.value);setSignalOut('');}}/></label>
+          <button disabled={busy||!signalIn.trim()||!!signalOut} className="realm-button px-2" onClick={()=>void submit(async()=>setSignalOut(await props.onAnswer(signalIn)))}>Generar respuesta</button>
+          {signalOut && <><textarea readOnly aria-label="Respuesta para el invitado" className={fields} value={signalOut}/><button className="realm-button px-2" onClick={()=>void copy(signalOut)}>Copiar respuesta</button></>}
+        </div>}
+        {players.length>0 && <>
+          <form className="space-y-2 border-t border-amber-800 py-2" onSubmit={e=>{e.preventDefault();if(liveTarget) props.onTrade(liveTarget,item,item?undefined:Number(zen));}}>
+            <label className="block">Invitado<select className={fields} value={liveTarget} onChange={e=>setTarget(e.target.value)}>
+              {players.map(p=><option key={p.peerId} value={p.peerId}>{p.name}</option>)}
+            </select></label>
+            <label className="block">Objeto o Zen<select className={fields} value={item?.id||''} onChange={e=>setItemId(e.target.value)}>
+              <option value="">Zen</option>{bag.map(i=><option key={i.id} value={i.id}>{assetName({item:i})}</option>)}
+            </select></label>
+            {!item && <label className="block">Cantidad de Zen<input className={fields} type="number" min="1" max="1000000000000" value={zen} onChange={e=>setZen(e.target.value)} required/></label>}
+            <button className="realm-button px-2">Proponer transferencia</button>
+          </form>
+          <ul className="space-y-2">{props.offers.map(o=><li key={o.tradeId} className="border border-amber-800 rounded p-2">
+            <p>{o.fromPeerName} ofrece {assetName(o)}</p>
+            <button className="realm-button px-2" onClick={()=>props.onDecide(o,true)}>Aceptar</button>{' '}
+            <button onClick={()=>props.onDecide(o,false)}>Rechazar</button>
+          </li>)}</ul>
+          <form className="space-y-2 border-t border-amber-800 py-2" onSubmit={e=>{e.preventDefault();if(chat.trim()){props.onChat(chat);setChat('');}}}>
+            <ol className="max-h-28 overflow-auto" aria-live="polite">{props.messages.map((m,i)=><li key={i}><strong>{m.name}</strong>: {m.text}</li>)}</ol>
+            <label className="block">Chat de sala<input className={fields} maxLength={240} value={chat} onChange={e=>setChat(e.target.value)}/></label>
+            <button className="realm-button px-2" disabled={!chat.trim()}>Enviar mensaje</button>
+          </form>
+        </>}
+      </>}
+      {props.pending.length>0 && <section className="space-y-2 border-t border-amber-800 pt-3"><h3>Transferencias pendientes de recibo</h3>
+        <p>Los bienes quedan apartados hasta que el destinatario confirma el guardado. Si se perdió la conexión, vuelvan a entrar y reintenta.</p>
+        {props.pending.map(o=><div key={o.tradeId}>{assetName(o)}{' '}
+          <button className="realm-button px-2 disabled:opacity-40" disabled={!players.some(p=>p.peerId===o.targetPeerId)} onClick={()=>props.onRetry(o)}>Reintentar</button>
+        </div>)}</section>}
+      {copied && <p role="status">{copied}</p>}
+      {manualError && <p role="alert">{manualError}</p>}
+      {statusMessage && <p role="status">{statusMessage}</p>}
+    </section>
+  </div>;
 }

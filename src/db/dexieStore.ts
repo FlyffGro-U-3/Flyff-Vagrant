@@ -1,3 +1,4 @@
+import { assetName, validInviteAsset, type InviteOffer, type InviteTransfer } from '../services/inviteTrade';
 import { restoreEquipment } from '../data/madrigalEquipment';
 import { canEquip } from '../data/equipmentRules';
 import type { WalletKey } from '../types/game';
@@ -481,15 +482,20 @@ export async function createCharacterForAccount(
   return created;
 }
 
-export async function updateCharacter(charObj: MuCharacter): Promise<MuCharacter> {
+export async function updateCharacter(charObj: MuCharacter, zenEarned?:number): Promise<MuCharacter> {
   await initDexie();
-  const next = normalizeCharacterRecord({
-    ...charObj,
-    updatedAt: Date.now(),
-    isSynced: false,
+  return db.transaction('rw', db.characters, async () => {
+    const current=await db.characters.get(charObj.id);
+    const next = normalizeCharacterRecord({
+      ...charObj,
+      ...(current && zenEarned!==undefined ? {zen:Math.min(Number.MAX_SAFE_INTEGER,current.zen+zenEarned)} : {}),
+      inviteTransferReceipts:current?.inviteTransferReceipts ?? charObj.inviteTransferReceipts,
+      updatedAt: Math.max(Date.now(),(current?.updatedAt ?? 0)+1),
+      isSynced: false,
+    });
+    await db.characters.put(next);
+    return next;
   });
-  await db.characters.put(next);
-  return next;
 }
 
 async function touchCharacterWithItems(charId: string): Promise<MuCharacter | null> {
@@ -1190,4 +1196,66 @@ export async function importDatabaseFile(file: File): Promise<void> {
       if (Array.isArray(t.kvMeta)) await db.kvMeta.bulkPut(t.kvMeta.filter(row => !row.key.startsWith('privateBackup:')));
     },
   );
+}
+
+// An outgoing transfer is held outside the usable inventory before delivery.
+// Never return it on a timeout: the recipient may already have saved it.
+const sentKey=(charId:string,id:string)=>'invite:out:'+charId+':'+id;
+const acceptKey=(charId:string,id:string)=>'invite:accept:'+charId+':'+id;
+export async function approveInviteTransfer(charId:string,offer:InviteTransfer) {
+  if (!validInviteAsset(offer)) throw Error('La propuesta no es válida.');
+  await setKvSetting(acceptKey(charId,offer.tradeId),offer);
+}
+export async function reserveInviteTransfer(charId:string,offer:InviteOffer) {
+  return db.transaction('rw',db.characters,db.items,db.kvMeta,async()=>{
+    const key=sentKey(charId,offer.tradeId);
+    const pending=await db.kvMeta.get(key);
+    if(pending) return pending.value as InviteOffer;
+    const c=await db.characters.get(charId);
+    if(!c || !validInviteAsset(offer)) throw Error('La propuesta no es válida.');
+    let saved:InviteOffer;
+    if(offer.item) {
+      const item=await db.items.get(offer.item.id);
+      if(!item || item.charId!==charId || item.isEquipped || JSON.stringify(item)!==JSON.stringify(offer.item))
+        throw Error('El objeto cambió o ya no está en tu mochila. Envía una nueva propuesta.');
+      saved={...offer,item};
+      await db.items.delete(item.id);
+    } else {
+      if(c.zen<offer.zen) throw Error('No tienes suficiente Zen.');
+      await db.characters.update(charId,{zen:c.zen-offer.zen});
+      saved=offer;
+    }
+    await db.kvMeta.put({key,value:saved});
+    await touchCharacterWithItems(charId);
+    return saved;
+  });
+}
+export async function pendingInviteTransfers(charId:string) {
+  return (await db.kvMeta.where('key').startsWith('invite:out:'+charId+':').toArray()).map(row=>row.value as InviteOffer);
+}
+export async function receiveInviteTransfer(charId:string,offer:InviteTransfer) {
+  return db.transaction('rw',db.characters,db.items,db.kvMeta,async()=>{
+    const key=acceptKey(charId,offer.tradeId), receipt=key+':saved';
+    if(await db.kvMeta.get(receipt)) return true;
+    const row=await db.kvMeta.get(key), accepted=row?.value as InviteTransfer|undefined;
+    if(!accepted || accepted.fromPeerId!==offer.fromPeerId || accepted.targetPeerId!==offer.targetPeerId ||
+        !validInviteAsset(offer) || accepted.zen!==offer.zen || JSON.stringify(accepted.item)!==JSON.stringify(offer.item)) return false;
+    const c=await db.characters.get(charId);
+    if(!c) return false;
+    if(c.inviteTransferReceipts?.includes(offer.tradeId)) return true;
+    if(offer.item) await storeStack({...offer.item,id:charId+'-invite-'+offer.tradeId,charId,
+      originalOwner:offer.fromPeerName,isEquipped:false,acquiredAt:new Date().toISOString()});
+    else {
+      if (!Number.isSafeInteger(c.zen+offer.zen)) return false;
+      await db.characters.update(charId,{zen:c.zen+offer.zen});
+    }
+    await db.characters.update(charId,{inviteTransferReceipts:[...(c.inviteTransferReceipts??[]),offer.tradeId]});
+    await touchCharacterWithItems(charId);
+    await db.kvMeta.delete(key);
+    await db.kvMeta.put({key:receipt,value:assetName(offer)});
+    return true;
+  });
+}
+export async function completeInviteTransfer(charId:string,id:string) {
+  await db.kvMeta.delete(sentKey(charId,id));
 }

@@ -4,7 +4,15 @@
 
 <!-- coderabbit-ai-generated-section:v1:f5bd1837fe274a15d10059730f94c8741693cf9ad5d899da7a6f94a87ea12f59 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:685cd2801738de3b7bcf378ee1e424ab6a0c0fd2cc4354ad5fbe3a0fc981ebca -->
+
 # Flyff Vagrant
+
+[Guía de INVITAR: salas WebRTC, configuración de Cloudflare y respaldo](GUIA-INVITAR.md)
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

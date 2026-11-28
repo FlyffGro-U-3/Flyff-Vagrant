@@ -1,3 +1,4 @@
+import { inviteNow } from '../services/inviteClock';
 import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
 import { worldInvasions } from '../services/liveWorldService';
@@ -7,11 +8,11 @@ import { getMapById } from '../data/muWorldData';
 import { ShopModel } from './ShopModel';
 
 export function InvasionBoard() {
-  const [open,setOpen] = useState(false), [now,setNow] = useState(Date.now);
+  const [open,setOpen] = useState(false), [now,setNow] = useState(inviteNow);
   const [selected,select] = useState<string>();
   useEffect(() => {
     if (!open) return;
-    setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 1000);
+    setNow(inviteNow()); const timer = setInterval(() => setNow(inviteNow()), 1000);
     return () => clearInterval(timer);
   },[open]);
   const base=getAdminConfigSync().monsters.extraCatalog?.find((m:{level:number})=>m.level===99);
