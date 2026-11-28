@@ -12,6 +12,12 @@ function getSignalUrl() {
     return new URL('/api/invite/signal',origin);
   } catch { throw Error('Configura el origen HTTPS completo del puente de invitaciones.'); }
 }
+export async function publicRooms(): Promise<string[]> {
+  const response=await fetch(new URL('/api/invite/rooms',getSignalUrl()),{cache:'no-store',signal:AbortSignal.timeout(8500)});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok || !Array.isArray(data?.rooms)) throw Error('El puente no ofrece un directorio de salas.');
+  return data.rooms.filter((code:unknown)=>typeof code==='string' && CODE.test(code));
+}
 type Packet = { type: string; [key: string]: unknown };
 type SignalReply = { host?:string; ticket?:string; answer?:RTCSessionDescriptionInit; iceServers?:RTCIceServer[];
   offers?:Array<{ticket:string;offer:RTCSessionDescriptionInit}>;
@@ -59,12 +65,12 @@ export class PeerRoom {
     return data;
   }
 
-  async create(packet:Packet, offline=false) {
+  async create(packet:Packet, offline=false, listed=false) {
     if (!globalThis.RTCPeerConnection) throw Error('Tu navegador no permite salas WebRTC.');
     this.code=roomCode();
     if (offline) this.iceServers=[];
     else {
-      const created=await this.signal('create');
+      const created=await this.signal('create',{listed});
       if (!created.host) throw Error('El puente no confirmó la sala.');
       this.host=created.host;
       if (this.stop.signal.aborted) {

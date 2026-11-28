@@ -1209,6 +1209,7 @@ export async function approveInviteTransfer(charId:string,offer:InviteTransfer) 
 export async function reserveInviteTransfer(charId:string,offer:InviteOffer) {
   return db.transaction('rw',db.characters,db.items,db.kvMeta,async()=>{
     const key=sentKey(charId,offer.tradeId);
+    if (await db.kvMeta.get('invite:done:'+charId+':'+offer.tradeId)) throw Error('Esta transferencia ya fue confirmada.');
     const pending=await db.kvMeta.get(key);
     if(pending) return pending.value as InviteOffer;
     const c=await db.characters.get(charId);
@@ -1257,5 +1258,9 @@ export async function receiveInviteTransfer(charId:string,offer:InviteTransfer) 
   });
 }
 export async function completeInviteTransfer(charId:string,id:string) {
-  await db.kvMeta.delete(sentKey(charId,id));
+  await db.transaction('rw',db.kvMeta,async()=>{
+    if(!await db.kvMeta.get(sentKey(charId,id))) return;
+    await db.kvMeta.put({key:'invite:done:'+charId+':'+id,value:true});
+    await db.kvMeta.delete(sentKey(charId,id));
+  });
 }

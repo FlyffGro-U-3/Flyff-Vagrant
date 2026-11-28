@@ -381,7 +381,7 @@ export interface RoomPeer {
   appearanceId?:string;
   y?:number;
   altitude?:number;
-  nearby?: {id:string;x:number;z:number;rot:number}[];
+  nearby?: {id:string;x:number;z:number;rot:number;hp?:number}[];
   peerId: string;
   name: string;
   classType: HeroClass;

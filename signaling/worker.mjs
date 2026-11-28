@@ -3,24 +3,57 @@ import { CODE, MAX_BODY, signal } from './protocol.mjs';
 
 export class FlyffSignal extends DurableObject {
   async fetch(request) {
+    // Only the Worker can route to this internal directory object.
+    if (new URL(request.url).pathname === '/directory') {
+      const update=request.method==='POST' ? await request.json() : null;
+      const rooms=await this.ctx.storage.transaction(async tx=>{
+        const entries=(await tx.get('entries') ?? []).filter(e=>e.expires>Date.now() && e.code!==update?.code);
+        if(update?.expires>Date.now()) entries.unshift(update);
+        const live=entries.slice(0,512);
+        if(update) await tx.put('entries',live);
+        return live.map(e=>e.code);
+      });
+      return Response.json({rooms});
+    }
     const body = await request.json();
     const result = await this.ctx.storage.transaction(async tx => {
-      const result = signal(await tx.get('room'), body);
+      const meta = await tx.get('room');
+      // Keep each SDP pair in its own value (31 negotiations can exceed 128 KiB).
+      const rows = meta ? await tx.list({prefix:'ticket:'}) : new Map();
+      const pending = meta?.pending ?? [...rows.values()];
+      const result = signal(meta ? {...meta,pending} : null, body);
       if (result.changed) {
-        if (result.room) await tx.put('room', result.room);
+        const keep=new Set(result.room?.pending.map(p=>'ticket:'+p.id));
+        for (const key of rows.keys()) if(!keep.has(key)) await tx.delete(key);
+        if (result.room) {
+          const {pending,...metadata}=result.room;
+          await tx.put('room',metadata);
+          for (const p of pending) {
+            const key='ticket:'+p.id;
+            if (!rows.has(key) || p.id===body.ticket) await tx.put(key,p);
+          }
+        }
         else await tx.delete('room');
       }
       return result;
     });
     if (result.room && await this.ctx.storage.getAlarm() === null)
       await this.ctx.storage.setAlarm(result.room.expires);
+    if (result.status<300 && (result.room?.listed && result.changed && ['poll','create'].includes(body.action) || body.action==='close')) {
+      await this.env.ROOMS.get(this.env.ROOMS.idFromName('directory')).fetch('https://internal/directory',{
+        method:'POST',body:JSON.stringify({code:body.code,expires:result.room?.expires ?? 0})
+      });
+    }
     return Response.json(result.data, { status:result.status });
   }
   async alarm() {
     await this.ctx.storage.transaction(async tx => {
       const room = await tx.get('room');
       if (room?.expires > Date.now()) await tx.setAlarm(room.expires);
-      else await tx.delete('room');
+      else {
+        await tx.delete('room');
+        for (const key of (await tx.list({prefix:'ticket:'})).keys()) await tx.delete(key);
+      }
     });
   }
 }
@@ -30,8 +63,13 @@ export default {
     const origin = request.headers.get('Origin');
     const allowed = String(env.GAME_ORIGINS ?? '').split(',').map(x=>x.trim());
     if (origin && !allowed.includes(origin)) return new Response(null,{status:403});
-    const cors = { 'Vary':'Origin', 'Cache-Control':'no-store', 'Access-Control-Allow-Methods':'POST, OPTIONS',
+    const cors = { 'Vary':'Origin', 'Cache-Control':'no-store', 'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers':'Content-Type', ...(origin ? { 'Access-Control-Allow-Origin':origin } : {}) };
+    if (new URL(request.url).pathname === '/api/invite/rooms' && request.method==='GET') {
+      const dir=env.ROOMS.get(env.ROOMS.idFromName('directory'));
+      const response=await dir.fetch('https://internal/directory');
+      return new Response(response.body,{status:response.status,headers:{...cors,'Content-Type':'application/json'}});
+    }
     if (new URL(request.url).pathname !== '/api/invite/signal') return new Response(null,{status:404,headers:cors});
     if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:cors});
     if (request.method !== 'POST') return new Response(null,{status:405,headers:cors});

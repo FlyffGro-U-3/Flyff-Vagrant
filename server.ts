@@ -88,6 +88,10 @@ async function startServer() {
   const cleanupInvites = () => {
     for (const [code, entry] of inviteRegistry) if (entry.expires <= Date.now()) inviteRegistry.delete(code);
   };
+  app.get('/api/invite/rooms', (_req,res)=>{
+    cleanupInvites();
+    res.set('Cache-Control','no-store').json({rooms:[...inviteRegistry].filter(([,v])=>v.listed).map(([code])=>code)});
+  });
   app.post('/api/invite/signal', (req, res) => {
     res.set('Cache-Control','no-store');
     if (typeof req.body?.code !== 'string' || !CODE.test(req.body.code) ||

@@ -773,7 +773,7 @@ export default function App() {
         void (async()=>{
           if (phase==='accepted') {
             const sent=issuedTrades.current.get(offer.tradeId);
-            if (!sent || sent.targetPeerId!==offer.targetPeerId || assetName(sent)!==assetName(offer)) return;
+            if (!sent || sent.targetPeerId!==offer.targetPeerId || sent.zen!==offer.zen || JSON.stringify(sent.item)!==JSON.stringify(offer.item)) return;
             const saved=await reserveInviteTransfer(c.id,sent);
             setSyncMessage('Transferencia apartada. Esperando el recibo del destinatario…');
             if(roomRef.current?.code===code) manager.inviteTrade('commit',saved);
@@ -2042,9 +2042,9 @@ export default function App() {
             open={activeDrawer==='sync'} items={items} localPeerId={syncRef.current?.peerId ?? ''}
             roomState={roomState} statusMessage={syncMessage} offers={inviteOffers} pending={invitePending} messages={roomChat}
             onClose={()=>setActiveDrawer('none')}
-            onCreateRoom={async offline=>{
+            onCreateRoom={async (offline,listed)=>{
               roomCharacter.current=character.id;
-              try {await syncRef.current?.createRoom(buildPeerSnapshot(),offline);} catch {setSyncMessage('No se pudo iniciar la invitación.');}
+              try {await syncRef.current?.createRoom(buildPeerSnapshot(),offline,listed);} catch {setSyncMessage('No se pudo iniciar la invitación.');}
             }}
             onJoinRoom={async code=>{
               roomCharacter.current=character.id;

@@ -334,14 +334,14 @@ export function createRoomHub(options: {
           } else if (deal) {
             const {offer}=deal;
             const sender=room.peers.get(offer.fromPeerId), recipient=room.peers.get(offer.targetPeerId);
-            if (msg.type==='invite-trade:accept' && currentPeerId===offer.targetPeerId && deal.phase!=='sent' && sender?.ws.isOpen()) {
+            if (msg.type==='invite-trade:accept' && currentPeerId===offer.targetPeerId && deal.phase==='offer' && sender?.ws.isOpen()) {
               deal.phase='accepted';say(sender.ws,{type:'invite-trade:accepted',offer});
             } else if (msg.type==='invite-trade:reject' && currentPeerId===offer.targetPeerId && deal.phase==='offer') {
               deals.delete(id);
               if (sender) say(sender.ws,{type:'invite-trade:rejected'});
             } else if (msg.type==='invite-trade:commit' && currentPeerId===offer.fromPeerId &&
                 deal.phase==='accepted' && recipient?.ws.isOpen() && validInviteAsset(msg) &&
-                (offer.item ? msg.item?.id===offer.item.id : msg.zen===offer.zen)) {
+                (offer.item ? JSON.stringify(msg.item)===JSON.stringify(offer.item) : msg.zen===offer.zen)) {
               deal.phase='sent';
               deal.offer={...offer,...(msg.item ? {item:msg.item} : {zen:msg.zen!})} as InviteTransfer;
               say(recipient.ws,{type:'invite-trade:deliver',offer:deal.offer});

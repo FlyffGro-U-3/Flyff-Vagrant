@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { publicRooms } from '../services/peerRoom';
 import { X } from 'lucide-react';
 import type { MuItem, RoomState } from '../types/game';
 import { assetName, type InviteTransfer, type InviteOffer } from '../services/inviteTrade';
@@ -6,7 +7,7 @@ import { assetName, type InviteTransfer, type InviteOffer } from '../services/in
 interface Props {
   open:boolean; items:MuItem[]; localPeerId:string; roomState:RoomState|null; statusMessage:string|null;
   offers:InviteTransfer[]; pending:InviteOffer[]; messages:{name:string;text:string}[];
-  onClose:()=>void; onCreateRoom:(offline:boolean)=>Promise<void>; onJoinRoom:(code:string)=>Promise<void>;
+  onClose:()=>void; onCreateRoom:(offline:boolean,listed:boolean)=>Promise<void>; onJoinRoom:(code:string)=>Promise<void>;
   onOffer:(code:string)=>Promise<string>; onAnswer:(offer:string)=>Promise<string>; onConnect:(answer:string)=>Promise<void>;
   onTrade:(peerId:string,item?:MuItem,zen?:number)=>void; onRetry:(offer:InviteOffer)=>void;
   onDecide:(offer:InviteTransfer,accept:boolean)=>void; onChat:(text:string)=>void; onEndRoom:()=>void;
@@ -17,6 +18,7 @@ export function SyncLinkDrawer(props:Props) {
   const [code,setCode]=useState(()=>new URLSearchParams(location.search).get('sala')?.replace(/\D/g,'').slice(0,24) ?? '');
   const [itemId,setItemId]=useState(''), [zen,setZen]=useState(''), [target,setTarget]=useState(''),[chat,setChat]=useState('');
   const [offline,setOffline]=useState(false), [signalIn,setSignalIn]=useState(''),[signalOut,setSignalOut]=useState('');
+  const [listed,setListed]=useState(false), [rooms,setRooms]=useState<string[]|null>(null);
   const [manualError,setManualError]=useState('');
   const [copied,setCopied]=useState(''), [busy,setBusy]=useState(false);
   if(!open) return null;
@@ -38,6 +40,12 @@ export function SyncLinkDrawer(props:Props) {
     try {await navigator.clipboard.writeText(value);setCopied('Copiado.');}
     catch {setCopied('Selecciona el código para copiarlo manualmente.');}
   };
+  const shareSignal=async(text:string)=>{
+    try {
+      if (navigator.share) await navigator.share({title:'Flyff · conexión Wi-Fi',text});
+      else await copy(text);
+    } catch(e) { if (!(e instanceof DOMException && e.name==='AbortError')) await copy(text); }
+  };
   const url=new URL(location.origin+location.pathname);
   if(roomState)url.searchParams.set('sala',roomState.code);
   return <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4">
@@ -46,7 +54,14 @@ export function SyncLinkDrawer(props:Props) {
       {!roomState ? <>
         <p>Tu dispositivo aloja la partida para hasta 31 invitados. Déjala abierta mientras juegan.</p>
         <label className="block"><input type="checkbox" checked={offline} disabled={busy||!!signalOut} onChange={e=>setOffline(e.target.checked)} /> Sin Internet (misma red)</label>
-        <button disabled={busy||!!signalOut} className="realm-button p-2" onClick={()=>void submit(()=>onCreateRoom(offline))}>Crear servidor (OFF)</button>
+        <button disabled={busy||!!signalOut} className="realm-button p-2" onClick={()=>void submit(()=>onCreateRoom(offline,!offline && listed))}>Crear servidor (OFF)</button>
+        {!offline && <div className="space-y-2">
+          <label className="block"><input type="checkbox" checked={listed} onChange={e=>setListed(e.target.checked)}/> Mostrar mi sala al público (cualquiera puede entrar)</label>
+          <button disabled={busy} onClick={()=>void submit(async()=>setRooms(await publicRooms()))}>Buscar salas públicas</button>
+          {rooms?.length===0 && <p>No hay salas públicas activas.</p>}
+          {rooms?.map(c=><button key={c} className="block" disabled={busy} onClick={()=>void submit(()=>onJoinRoom(c))}>Entrar · {c}</button>)}
+        </div>}
+        {offline && <p>1. Conéctense a la misma Wi-Fi. 2. Genera y envía tu solicitud. 3. Pega la respuesta del anfitrión. Puedes pasar el texto por Bluetooth; el juego usa Wi-Fi.</p>}
         <form onSubmit={connect} className="space-y-2">
           <label className="block">Código de servidor (24 dígitos)<input className={fields} inputMode="numeric" maxLength={24} disabled={busy||!!signalOut} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></label>
           <button className="realm-button p-2 disabled:opacity-40" disabled={busy||!!signalOut||code.length!==24}>{offline?'Generar solicitud sin Internet':'Unirse con código'}</button>
@@ -55,7 +70,7 @@ export function SyncLinkDrawer(props:Props) {
         {offline && signalOut && <div className="space-y-2">
           <p>Comparte estos datos con el anfitrión y espera su respuesta. Ambos deben usar la misma red Wi-Fi.</p>
           <textarea readOnly aria-label="Solicitud del invitado" className={fields} value={signalOut}/>
-          <button className="realm-button px-2" onClick={()=>void copy(signalOut)}>Copiar solicitud</button>
+          <button className="realm-button px-2" onClick={()=>void copy(signalOut)}>Copiar solicitud</button> <button onClick={()=>void shareSignal(signalOut)}>Compartir solicitud</button>
           <label className="block">Respuesta del anfitrión<textarea className={fields} maxLength={64000} value={signalIn} onChange={e=>setSignalIn(e.target.value)}/></label>
           <button disabled={busy||!signalIn.trim()} className="realm-button px-2" onClick={()=>void submit(()=>props.onConnect(signalIn))}>Conectar sin Internet</button>
         </div>}
@@ -71,7 +86,7 @@ export function SyncLinkDrawer(props:Props) {
           <p>Envía el código. Pega la solicitud de cada invitado y compártele su propia respuesta.</p>
           <label className="block">Solicitud del invitado<textarea className={fields} maxLength={64000} value={signalIn} onChange={e=>{setSignalIn(e.target.value);setSignalOut('');}}/></label>
           <button disabled={busy||!signalIn.trim()||!!signalOut} className="realm-button px-2" onClick={()=>void submit(async()=>setSignalOut(await props.onAnswer(signalIn)))}>Generar respuesta</button>
-          {signalOut && <><textarea readOnly aria-label="Respuesta para el invitado" className={fields} value={signalOut}/><button className="realm-button px-2" onClick={()=>void copy(signalOut)}>Copiar respuesta</button></>}
+          {signalOut && <><textarea readOnly aria-label="Respuesta para el invitado" className={fields} value={signalOut}/><button className="realm-button px-2" onClick={()=>void copy(signalOut)}>Copiar respuesta</button> <button onClick={()=>void shareSignal(signalOut)}>Compartir respuesta</button></>}
         </div>}
         {players.length>0 && <>
           <form className="space-y-2 border-t border-amber-800 py-2" onSubmit={e=>{e.preventDefault();if(liveTarget) props.onTrade(liveTarget,item,item?undefined:Number(zen));}}>

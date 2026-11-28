@@ -19,9 +19,9 @@ services:
       - key: MU_BACKUP_DIR
         value: /var/data/flyff-vagrant/accounts
       - key: MU_WORLD_ORIGINS
-        value: https://jesusalejando725.github.io
+        value: https://flyffgro-u-3.github.io
       - key: MU_BACKUP_ORIGINS
-        value: https://jesusalejando725.github.io
+        value: https://flyffgro-u-3.github.io
       - key: MU_RECOVERY_KEY
         sync: false
       - key: MU_ADMIN_PASSWORD

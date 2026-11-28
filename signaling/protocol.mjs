@@ -27,7 +27,7 @@ export function signal(state, body, now = Date.now()) {
   }
   if (body.action === 'create') {
     if (room) return fail(409, 'El código ya existe.');
-    changed=true;room = { host: token(), expires: now + HOST_TTL, pending: [] };
+    changed=true;room = { listed: body.listed === true, host: token(), expires: now + HOST_TTL, pending: [] };
     return reply(201, { host: room.host });
   }
   if (!room) return fail(404, 'La invitación no existe o el anfitrión se desconectó.');

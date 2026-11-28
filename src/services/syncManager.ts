@@ -121,13 +121,13 @@ export class LocalSyncManager {
     return manager;
   }
 
-  private async connect(peer:RoomPeer, code?:string, offline=false) {
+  private async connect(peer:RoomPeer, code?:string, offline=false,listed=false) {
     if (this.transport) return;
     const manager=this.start(peer);
     this.callbacks.onStatus?.(code?'Conectando con el anfitrión…':'Creando servidor en tu dispositivo…');
     try {
       if (code) await manager.join(code,{type:'room:join',peer,code});
-      else await manager.create({type:'room:create',peer,eventType:'free_trade'},offline);
+      else await manager.create({type:'room:create',peer,eventType:'free_trade'},offline,listed);
       if (this.transport!==manager) return;
       if (!code) this.callbacks.onStatus?.('Comparte el código o el enlace.');
       else if(!this.connected) {
@@ -145,7 +145,7 @@ export class LocalSyncManager {
     }
   }
 
-  public createRoom(peer:RoomPeer,offline=false) { return this.connect(peer,undefined,offline); }
+  public createRoom(peer:RoomPeer,offline=false,listed=false) { return this.connect(peer,undefined,offline,listed); }
   public async manualOffer(code:string,peer:RoomPeer) {
     if(this.transport) throw Error('Cierra la conexión anterior primero.');
     const manager=this.start(peer);

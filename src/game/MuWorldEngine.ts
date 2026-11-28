@@ -145,6 +145,7 @@ interface ActiveMonster {
   attackFx: string;
   hitCooldown: number;
   respawnAt: number;
+  invasionStart?: number;
   camp?: number;
   strike?: { remaining: number; power?: MonsterPower; range: number; element: MonsterElement; style: AttackStyle };
   alive: boolean;
@@ -991,16 +992,21 @@ export class MuWorldEngine {
   }
 
   private groupMobId(m: ActiveMonster) {
-    return m.invasion ? `event-${m.invasion.map}-${m.invasion.id}-${m.id.split(':').pop()}-${m.respawnAt}` : m.id;
+    return m.invasion ? `event-${m.invasion.map}-${m.invasion.id}-${m.id.split(':').pop()}-${m.invasionStart}` : m.id;
   }
   public groupPositions(): NonNullable<RoomPeer['nearby']> {
-    return [...this.loadedMonsters].filter(m=>m.alive).slice(0,96).map(m=>({id:this.groupMobId(m),x:m.x,z:m.z,rot:m.rotY}));
+    return [...this.loadedMonsters].slice(0,96).map(m=>({id:this.groupMobId(m),x:m.x,z:m.z,rot:m.rotY,hp:m.alive?m.hp:0}));
   }
   public applyGroupPositions(peer:RoomPeer) {
     if (peer.currentMapId!==this.currentMap.id || !peer.nearby?.length) return;
     const poses=new Map(peer.nearby.map(p=>[p.id,p]));
     for (const m of this.loadedMonsters) {
       const p=poses.get(this.groupMobId(m));
+      if (p && typeof p.hp==='number' && Number.isFinite(p.hp) && p.hp>=0) {
+        if (p.hp===0 && m.alive) this.handleMonsterDefeated(m,false);
+        if (p.hp>0 && !m.alive && !m.invasion) this.reviveMonster(m,Infinity);
+        m.hp=Math.min(m.maxHp,p.hp);
+      }
       if (p && m.alive) {m.x=p.x;m.z=p.z;m.rotY=p.rot;if(m.root)m.root.rotation.y=p.rot;}
     }
   }
@@ -1031,7 +1037,7 @@ export class MuWorldEngine {
     this.playMonsterSound(mob, 'die1');
     if (mob.invasion) {
       const e = mob.invasion;
-      if (reward) localStorage.setItem(mob.id,String(mob.respawnAt));
+      localStorage.setItem(mob.id,String(mob.invasionStart));
       mob.respawnAt = Infinity; mob.strike = undefined;
       if (!reward) return;
       void this.callbacks.onKillMonster?.(0,e.zen,e);
@@ -1603,11 +1609,11 @@ export class MuWorldEngine {
         const id = ['invasion',this.heroStats!.id,e.id,i].join(':');
         if (localStorage.getItem(id) === String(w.start)) return;
         const old = retained.get(id);
-        if (old?.respawnAt === w.start) { this.eventMobs.push(old); retained.delete(id); return; }
+        if (old && old.invasionStart === w.start) { this.eventMobs.push(old); retained.delete(id); return; }
         this.eventMobs.push({id, invasion:e, def:{id,name:e.name,type:'boss',level:0,maxHp:hp,attack,defense:99,
           xpReward:0,zenMin:e.zen,zenMax:e.zen,scale:2,colorHex:e.color,isBoss:true,roamRadius:rule?.roamRadius ?? 40},
           glbFile:e.model,attackFx:'sfx_sklmerfury01',scaledLevel:0,maxHp:hp,hp,attack,defense:99,maxEnergy,energy:maxEnergy,
-          x,z,homeX:x,homeZ:z,rotY:0,animations:[],activeAnim:'',hitCooldown:1,powerCooldown:3,actionTime:0,respawnAt:w.start,alive:true});
+          x,z,homeX:x,homeZ:z,rotY:0,animations:[],activeAnim:'',hitCooldown:1,powerCooldown:3,actionTime:0,invasionStart:w.start,respawnAt:w.start,alive:true});
       });
     }
     for (const m of retained.values()) this.unloadMonster(m);
