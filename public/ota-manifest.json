@@ -1,0 +1,9 @@
+{
+  "appName": "Flyff Vagrant",
+  "version": "2.18.0",
+  "repo": "jesusalejando725/FlyffGroup-OnOff",
+  "pagesUrl": "https://jesusalejando725.github.io/FlyffGroup-OnOff/",
+  "apkwebUrl": "https://jesusalejando725.github.io/FlyffGroup-OnOff/",
+  "buildTimestamp": "2026-11-28T22:12:00.000Z",
+  "offlineEngine": "Dexie.js (IndexedDB Offline-First) + Service Worker + Babylon.js GLB"
+}
