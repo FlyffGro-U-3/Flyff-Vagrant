@@ -13,9 +13,9 @@ export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:Ite
   const armor = armorModelFile(item,sex);
   const key=(file || armor)?.split('/').pop()?.replace(/\.glb$/,'') || artisanWeapon(item.name)?.key;
   const original = itemAssets(item.name)?.icon;
-  const src = original ? './mugroup/' + original :
-    ['ring1','ring2','pendant'].includes(slot) ? `./mugroup/ui/items/${slot}.webp` :
-    key && `./mugroup/ui/items/${key}${armor && !file?'-'+slot:''}.webp`;
+  const src = original ? './flyff-vagrant/' + original :
+    ['ring1','ring2','pendant'].includes(slot) ? `./flyff-vagrant/ui/items/${slot}.webp` :
+    key && `./flyff-vagrant/ui/items/${key}${armor && !file?'-'+slot:''}.webp`;
   const [missing,setMissing] = useState<string>();
   const size = large ? 'w-20 h-20' : 'w-9 h-9';
   const level=item.enhanceLevel ?? 0;
@@ -24,7 +24,7 @@ export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:Ite
   const Icon=slot==='weapon'?Sword:slot==='shield'?Shield:slot==='helm'?HardHat:
     slot==='armor'||slot==='pants'?Shirt:slot==='gloves'?Hand:slot==='boots'?Footprints:Gem;
   return <span role="img" aria-label={item.name} style={{'--shine':tier?.color,'--finish':color,
-      '--sparkle':`url("./mugroup/${level>=9?config['item-options'].itemParticleTexture:config['item-options'].itemSparkleTexture}")`,
+      '--sparkle':`url("./flyff-vagrant/${level>=9?config['item-options'].itemParticleTexture:config['item-options'].itemSparkleTexture}")`,
       '--sparkle-period':`${Math.max(1,4-(tier?.sparkleRate ?? 0)/10)}s`} as CSSProperties}
     className={size+' item-portrait '+(level>=6?'item-upgraded':'')}>
     {src && missing!==src ? <><img loading="lazy" alt="" onError={()=>setMissing(src)} src={src}/>

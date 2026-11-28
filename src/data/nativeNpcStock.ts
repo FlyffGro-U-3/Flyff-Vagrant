@@ -1,4 +1,4 @@
-import source from '../../public/mugroup/market-assets.json' with { type: 'json' };
+import source from '../../public/flyff-vagrant/market-assets.json' with { type: 'json' };
 import type { HeroClass, ItemSlot, ShopItemDef } from '../types/game.ts';
 
 const rows = source.stock as Array<{

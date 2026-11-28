@@ -148,7 +148,7 @@ export const OracleChatDrawer: React.FC<OracleChatDrawerProps> = ({
             <Bot className="w-5 h-5 text-amber-400" />
             <div>
               <h2 className="font-display text-lg font-bold text-amber-300">
-                Oráculo de MuGro-up&apos; (IA + Offline)
+                Oráculo de Flyff Vagrant (IA + Offline)
               </h2>
               <p className="text-xs text-slate-400">
                 Asesor táctico de builds, forja +15 y estrategia cooperativa · Funciona Offline e Online

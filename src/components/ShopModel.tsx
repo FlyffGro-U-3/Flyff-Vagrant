@@ -24,7 +24,7 @@ export function ShopModel({item,file}:{item:Pick<MuItem, 'id' | 'name' | 'slot' 
     new DirectionalLight('shop-key', new Vector3(2,-4,5).normalize(), scene).intensity = 1.6;
     const setup=async()=>{
       if (file) {
-        const path='./mugroup/'+file, i=path.lastIndexOf('/')+1;
+        const path='./flyff-vagrant/'+file, i=path.lastIndexOf('/')+1;
         const container=await SceneLoader.LoadAssetContainerAsync(path.slice(0,i),path.slice(i),scene);
         if (scene.isDisposed) { container.dispose(); return; }
         container.addAllToScene();

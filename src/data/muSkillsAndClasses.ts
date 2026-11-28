@@ -1,3 +1,4 @@
+import finalSkills from './finalJobSkills.json' with {type:'json'};
 import { madrigalPiece } from './madrigalEquipment.ts';
 import type { AttackStyle, MonsterElement } from './bestiary';
 import { RECIPES } from '../game/content/recipes.ts';
@@ -28,8 +29,8 @@ export interface MuClassMeta {
 export const MU_CLASSES: MuClassMeta[] = [
   {
     id: 'DK',
-    name: 'Mercenario',
-    role: 'Guerrero cuerpo a cuerpo · Combo de Espada y Escudo',
+    name: 'Slayer',
+    role: 'Especialista en espadas: encadena golpes cercanos y refuerza su ataque.',
     color: '#d96b53',
     baseStr: 28,
     baseAgi: 20,
@@ -41,8 +42,8 @@ export const MU_CLASSES: MuClassMeta[] = [
   },
   {
     id: 'DW',
-    name: 'Mago elemental',
-    role: 'Archimago elemental · Meteoro, Tormenta de Rayos y Hielo',
+    name: 'Mentalist',
+    role: 'Lanza magia psíquica a distancia; usa PM para controlar el combate y protegerse.',
     color: '#60a5fa',
     baseStr: 18,
     baseAgi: 18,
@@ -54,8 +55,8 @@ export const MU_CLASSES: MuClassMeta[] = [
   },
   {
     id: 'ELF',
-    name: 'Acróbata',
-    role: 'Arquera ágil y soporte · Flecha de Hielo y Curación',
+    name: 'Crackshooter',
+    role: 'Arquero a distancia con flechas elementales, disparos rápidos y apoyo.',
     color: '#4ade80',
     baseStr: 20,
     baseAgi: 32,
@@ -67,8 +68,8 @@ export const MU_CLASSES: MuClassMeta[] = [
   },
   {
     id: 'DL',
-    name: 'Asistente',
-    role: 'Combate con puños, curación y refuerzo del grupo',
+    name: 'Force Master',
+    role: 'Combate con puños a corta distancia; combina fuerza, refuerzos y curación.',
     color: '#c084fc',
     baseStr: 26,
     baseAgi: 20,
@@ -80,8 +81,8 @@ export const MU_CLASSES: MuClassMeta[] = [
   },
   {
     id: 'MG',
-    name: 'Espadachín arcano',
-    role: 'Híbrido físico/arcano · Espada Rúnica y Magia Oscura',
+    name: 'Arcanist',
+    role: 'Alterna golpes cercanos con hechizos elementales a distancia que consumen PM.',
     color: '#fbbf24',
     baseStr: 26,
     baseAgi: 24,
@@ -93,7 +94,6 @@ export const MU_CLASSES: MuClassMeta[] = [
   },
 ];
 
-// 6 skills per class -> 30 total associations matching src/game/content/recipes.ts (check-flyff-assets.mjs)
 const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badgeColor?: string }>> = {
   DK: [
     {
@@ -108,8 +108,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#f87171',
       keyHint: '1',
       cooldownSec: 0.2,
-      flyffEffect: 'sfx_hitsword01',
-      flyffSound: 'dk_slash',
     },
     {
       id: 'dk_twisting',
@@ -123,8 +121,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#fb923c',
       keyHint: '2',
       cooldownSec: 1.0,
-      flyffEffect: 'mercenary_keenwheel',
-      flyffSound: 'dk_twisting',
     },
     {
       id: 'dk_death_stab',
@@ -138,8 +134,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#ef4444',
       keyHint: '3',
       cooldownSec: 1.4,
-      flyffEffect: 'mercenary_splmash',
-      flyffSound: 'flyff_sword_thrust',
     },
     {
       id: 'dk_rageful_blow',
@@ -153,8 +147,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#f59e0b',
       keyHint: '4',
       cooldownSec: 2.0,
-      flyffEffect: 'sfx_sklknttwopwswng02',
-      flyffSound: 'flyff_sword_sweep',
     },
     {
       id: 'dk_swell_life',
@@ -169,8 +161,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       keyHint: '5',
       isBuff: true,
       cooldownSec: 4.5,
-      flyffEffect: 'mercenary_protection',
-      flyffSound: 'dk_swell',
     },
     {
       id: 'dk_bloody_strike',
@@ -184,14 +174,11 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#dc2626',
       keyHint: '6',
       cooldownSec: 2.8,
-      flyffEffect: 'sfx_sklmeroneguillo01',
-      flyffSound: 'dk_stab',
     },
     {
       id: 'dk_swordwind', name: 'Swordwind', shortName: 'Swordwind',
-      description: 'Ataque de viento a media distancia.', keyHint:'7', mpCost:24, agCost:5, range:8,
+      description: 'Tajo de espada a corta distancia.', keyHint:'7', mpCost:24, agCost:5, range:8,
       isBuff:false, damageMultiplier:1.65, cooldownSec:2.8, colorHex:'#75c7db',
-      flyffEffect:'sfx_sklmagswordwind01', flyffSound:'pcskillm-swordwind1',
     },
   ],
   DW: [
@@ -207,8 +194,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#60a5fa',
       keyHint: '1',
       cooldownSec: 0.2,
-      flyffEffect: 'sfx_sklpsypsychicbomb01',
-      flyffSound: 'dw_orb',
     },
     {
       id: 'dw_evil_spirit',
@@ -222,8 +207,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#818cf8',
       keyHint: '2',
       cooldownSec: 1.1,
-      flyffEffect: 'sfx_sklpsydemonolgy01',
-      flyffSound: 'dw_spirit',
     },
     {
       id: 'dw_hellfire',
@@ -237,8 +220,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#f97316',
       keyHint: '3',
       cooldownSec: 1.6,
-      flyffEffect: 'sfx_sklpsysatanolgy01',
-      flyffSound: 'cast_fire',
     },
     {
       id: 'dw_ice_storm',
@@ -252,8 +233,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#38bdf8',
       keyHint: '4',
       cooldownSec: 1.7,
-      flyffEffect: 'sfx_sklmagmaglgtref01',
-      flyffSound: 'dw_ice',
     },
     {
       id: 'dw_soul_barrier',
@@ -268,8 +247,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       keyHint: '5',
       isBuff: true,
       cooldownSec: 4.5,
-      flyffEffect: 'sfx_sklacrdefsupport01',
-      flyffSound: 'buff',
     },
     {
       id: 'dw_meteor',
@@ -283,14 +260,11 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#a78bfa',
       keyHint: '6',
       cooldownSec: 2.6,
-      flyffEffect: 'sfx_sklpsymaximumcrisis01',
-      flyffSound: 'dw_meteor',
     },
     {
       id: 'dw_ice_missile', name: 'Ice Missile', shortName: 'Ice Missile',
       description: 'Proyectil de hielo a distancia.', keyHint:'7', mpCost:24, agCost:5, range:16,
       isBuff:false, damageMultiplier:1.65, cooldownSec:2.8, colorHex:'#75c7db',
-      flyffEffect:'sfx_sklmagwaticemis01', flyffSound:'pcskilll-icemissile1',
     },
   ],
   ELF: [
@@ -389,7 +363,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       id: 'elf_fast_shot', name: 'Fast Shot', shortName: 'Fast Shot',
       description: 'Aumenta la velocidad de movimiento.', keyHint:'7', mpCost:24, agCost:5, range:1,
       isBuff:true, damageMultiplier:1.65, cooldownSec:2.8, colorHex:'#75c7db',
-      flyffEffect:'guardian-rain', flyffSound:'arrow',
     },
   ],
   DL: [
@@ -405,14 +378,12 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#c084fc',
       keyHint: '1',
       cooldownSec: 0.2,
-      flyffEffect: 'sfx_sklmerimpowe01',
-      flyffSound: 'hit_bow',
     },
     {
       id: 'dl_fire_burst',
       name: "Power Fist",
       shortName: "Power Fist",
-      description: 'Cadenas oscuras proyectadas hacia el frente.',
+      description: 'Puñetazo concentrado a corta distancia.',
       mpCost: 18,
       agCost: 10,
       damageMultiplier: 1.8,
@@ -420,8 +391,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#e879f9',
       keyHint: '2',
       cooldownSec: 1.0,
-      flyffEffect: 'harlequin-rebound',
-      flyffSound: 'pcskilld-springatk',
     },
     {
       id: 'dl_earthshake',
@@ -435,8 +404,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#a855f7',
       keyHint: '3',
       cooldownSec: 1.5,
-      flyffEffect: 'sfx_sklmerfury01',
-      flyffSound: 'dl_fireburst',
     },
     {
       id: 'dl_chaotic_diseier',
@@ -450,8 +417,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#f43f5e',
       keyHint: '4',
       cooldownSec: 2.0,
-      flyffEffect: 'harlequin-shadow',
-      flyffSound: 'dl_chaotic',
     },
     {
       id: 'dl_critical_damage',
@@ -466,14 +431,12 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       keyHint: '5',
       isBuff: true,
       cooldownSec: 4.5,
-      flyffEffect: 'sfx_sklmerbloody01',
-      flyffSound: 'rage',
     },
     {
       id: 'dl_dark_phoenix',
       name: "Spirit Bomb",
       shortName: "Spirit Bomb",
-      description: 'Emboscada sombría de alcance largo y daño masivo.',
+      description: 'Descarga de energía a corta distancia.',
       mpCost: 40,
       agCost: 20,
       damageMultiplier: 3.15,
@@ -481,14 +444,11 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#fb7185',
       keyHint: '6',
       cooldownSec: 2.7,
-      flyffEffect: 'harlequin-fire',
-      flyffSound: 'dl_firebird',
     },
     {
       id: 'dl_heal', name: 'Heal', shortName: 'Heal',
       description: 'Recupera vida y refuerza el escudo.', keyHint:'7', mpCost:24, agCost:5, range:1,
       isBuff:true, damageMultiplier:1.65, cooldownSec:2.8, colorHex:'#75c7db',
-      flyffEffect:'sfx_sklassheahealing01', flyffSound:'pcskillm-healing',
     },
   ],
   MG: [
@@ -504,8 +464,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#fbbf24',
       keyHint: '1',
       cooldownSec: 0.2,
-      flyffEffect: 'sfx_hitwand01',
-      flyffSound: 'mg_swordwind',
     },
     {
       id: 'mg_power_slash',
@@ -519,8 +477,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#f59e0b',
       keyHint: '2',
       cooldownSec: 1.0,
-      flyffEffect: 'sfx_sklmagfireboomerang01',
-      flyffSound: 'mg_powerslash',
     },
     {
       id: 'mg_flame_strike',
@@ -534,8 +490,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#fb923c',
       keyHint: '3',
       cooldownSec: 1.5,
-      flyffEffect: 'magician_firebomb',
-      flyffSound: 'mg_flame',
     },
     {
       id: 'mg_lightning_slash',
@@ -549,8 +503,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#38bdf8',
       keyHint: '4',
       cooldownSec: 1.9,
-      flyffEffect: 'sfx_sklelemullgtstm01',
-      flyffSound: 'mg_eleshock',
     },
     {
       id: 'mg_blood_attack',
@@ -565,8 +517,6 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       keyHint: '5',
       isBuff: true,
       cooldownSec: 4.5,
-      flyffEffect: 'sfx_sklelewatcasting01',
-      flyffSound: 'ice',
     },
     {
       id: 'mg_chaos_blade',
@@ -580,24 +530,40 @@ const RAW_SKILLS: Record<HeroClass, Array<Omit<SkillDef, 'badgeColor'> & { badge
       colorHex: '#eab308',
       keyHint: '6',
       cooldownSec: 2.6,
-      flyffEffect: 'sfx_sklelefirfirbrd01',
-      flyffSound: 'firebird',
     },
     {
       id: 'mg_iceshark', name: 'Iceshark', shortName: 'Iceshark',
       description: 'Impacto de agua y hielo a distancia.', keyHint:'7', mpCost:24, agCost:5, range:14,
       isBuff:false, damageMultiplier:1.65, cooldownSec:2.8, colorHex:'#75c7db',
-      flyffEffect:'sfx_sklelewaticeshk01', flyffSound:'pcskilld-iceshark',
     },
   ],
 };
 
+// Native media is indexed by the same slot as the actor's power animation.
+const FINAL_TECHNIQUES: Record<HeroClass, [MonsterElement, AttackStyle, number, boolean?][]> = {
+  DK:[['stone','cleave',4],['stone','cleave',4],['void','cleave',5],['storm','cleave',6],['ember','pulse',0,true]],
+  DW:[['void','pulse',15],['void','pulse',0,true],['storm','bolt',19],['stone','bolt',17],['storm','bolt',18]],
+  ELF:[['ember','bolt',21],['light','bolt',24],['venom','bolt',20],['void','bolt',22],['light','bolt',23]],
+  DL:[['stone','cleave',4],['venom','cleave',6],['ember','cleave',4],['storm','cleave',5],['light','pulse',6]],
+  MG:[['storm','bolt',18],['stone','pulse',10],['storm','bolt',18],['ember','pulse',0,true],['stone','cleave',5]],
+};
+for (const cls of Object.keys(finalSkills) as HeroClass[]) {
+  finalSkills[cls].slice(7).forEach(({name,effect,sound},i)=>{
+    const [element,style,range,isBuff]=FINAL_TECHNIQUES[cls][i];
+    const colors:Record<MonsterElement,string>={stone:'#ddaf76',storm:'#a8ceff',ember:'#ff925d',light:'#fff4ad',void:'#bf8aef',frost:'#89ddff',venom:'#b0de55',tide:'#64cddd'};
+    RAW_SKILLS[cls].push({id:cls.toLowerCase()+'_tech_'+name.toLowerCase().replaceAll(' ','_'), name,shortName:name,
+      description:isBuff?'Refuerzo personal':style==='cleave'?'Ataque cuerpo a cuerpo':style==='pulse'?'Impacto de área':'Ataque a distancia',
+      keyHint:String(i+8), range, isBuff, colorHex:colors[element], mpCost:isBuff?30:18+i*4, agCost:style==='cleave'?10+i:4,
+      cooldownSec:isBuff?8:1.6+i*.35, damageMultiplier:isBuff?1:1.85+i*.23,flyffEffect:effect,flyffSound:sound});
+  });
+}
 export const MU_SKILLS: Record<HeroClass, SkillDef[]> = Object.fromEntries(
   (Object.keys(RAW_SKILLS) as HeroClass[]).map((cls) => [
     cls,
-    RAW_SKILLS[cls].map(sk => {
+    RAW_SKILLS[cls].map((sk,i) => {
       const rules: Record<string, Partial<Pick<SkillDef, 'mpCost' | 'agCost' | 'damageMultiplier' | 'cooldownSec'>>> = skillRules.classes[cls].skillOverrides;
-      return { ...sk, ...rules[sk.id], badgeColor: sk.badgeColor || sk.colorHex };
+      const media=finalSkills[cls][i];
+      return { ...sk, ...rules[sk.id], name:media.name,shortName:media.name,flyffEffect:media.effect,flyffSound:media.sound, badgeColor: sk.badgeColor || sk.colorHex };
     }),
   ]),
 ) as Record<HeroClass, SkillDef[]>;
@@ -616,7 +582,7 @@ const ELEMENT_LABELS: Record<MonsterElement, string> = {
 
 export function skillPresentation(classType: HeroClass, skill: SkillDef) {
   const slot = Math.max(0, Number(skill.keyHint) - 1) || 0;
-  const [element, style] = SKILL_ELEMENTS[classType][slot] ?? SKILL_ELEMENTS[classType][0];
+  const [element, style] = SKILL_ELEMENTS[classType][slot] ?? FINAL_TECHNIQUES[classType][slot-7] ?? SKILL_ELEMENTS[classType][0];
   const [effect, sound] = RECIPES[classType][slot] ?? RECIPES[classType][0];
   return {
     element,
@@ -624,7 +590,7 @@ export function skillPresentation(classType: HeroClass, skill: SkillDef) {
     style: skill.isBuff ? 'greeting' as const : style,
     effect: skill.flyffEffect || effect,
     sound: skill.flyffSound || sound,
-    icon: `./mugroup/ui/skill-${classType}-${slot}.webp`,
+    icon: `./flyff-vagrant/ui/skill-${classType}-${slot}.webp`,
   };
 }
 

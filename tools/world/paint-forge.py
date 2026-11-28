@@ -23,4 +23,4 @@ for model in json.load(sys.stdin):
         light=.60+.52*abs((.35*nx-.5*ny+.79*nz)/max(1e-9,math.hypot(nx,ny,nz)))
         fill=tuple(min(255,round(255*light*colors[4*ids[0]+i]**(1/2.2))) for i in range(3))
         draw.polygon([((x-cx)*scale+128,(y-cy)*scale+128) for x,y,_ in (a,b,c)], fill=fill)
-    img.resize((96,96),Image.Resampling.LANCZOS).save('public/mugroup/ui/items/'+model['id']+'.webp',quality=90)
+    img.resize((96,96),Image.Resampling.LANCZOS).save('public/flyff-vagrant/ui/items/'+model['id']+'.webp',quality=90)

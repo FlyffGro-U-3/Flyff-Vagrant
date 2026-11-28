@@ -56,11 +56,22 @@ test('jewels have one shared roll per kill and respect disabled loot', () => {
 test('forge charges all ingredients and handles both sides of the success boundary', async () => {
   const {forge} = await import('../src/data/jewelForge.ts');
   const wallet = {bless:5, soul:5, life:4, harmony:1};
+  for (let n=0;n<9;n++) {
+    const item = {...items.get('flyff_wooden')!, enhanceLevel:n} as MuItem;
+    const jewel = n<6?'bless':'soul';
+    assert.equal(forge(item,wallet,n<6?'soul':'bless'),null);
+    assert.equal(forge(item,wallet,jewel,()=>.49999)?.level,n+1);
+    assert.equal(forge(item,wallet,jewel,()=>.5)?.level,Math.max(0,n-1));
+    assert.equal(forge(item,wallet,jewel,()=>.89999)?.level,Math.max(0,n-1));
+    assert.equal(forge(item,wallet,jewel,()=>.9)?.level,n);
+  }
   for (let n=9;n<13;n++) {
     const item = {...items.get('flyff_wooden')!, enhanceLevel:n} as MuItem;
     assert.deepEqual(forge(item,wallet,'soul',()=>.29999)?.cost,{bless:n-7,soul:n-7,life:n-8,harmony:0});
     assert.equal(forge(item,wallet,'soul',()=>.29999)?.level,n+1);
-    assert.equal(forge(item,wallet,'soul',()=>.3)?.level,n-1);
+    const chance=n===12?.4:.45;
+    assert.equal(forge(item,wallet,'soul',()=>chance)?.level,n-1);
+    assert.equal(forge(item,wallet,'soul',()=>.99)?.level,n);
     assert.equal(forge(item,{...wallet,life:n-9},'soul'),null);
   }
   const item = items.get('flyff_wooden')! as MuItem;

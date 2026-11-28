@@ -53,6 +53,8 @@ interface KvMetaRecord {
   value: unknown;
 }
 
+import {isBeltSupply,isPetFood} from '../data/supplyBelt';
+
 class MuLorenciaDatabase extends Dexie {
   accounts!: Table<MuAccount, string>;
   characters!: Table<MuCharacter, string>;
@@ -89,6 +91,22 @@ class MuLorenciaDatabase extends Dexie {
         await tx.table('items').bulkPut(keep);
         await tx.table('characters').put({...applyGearHealth(c,keep),life:c.life+(c.chaos||0)+(c.harmony||0)+(c.creation||0)+(c.talisman||0),
           chaos:0,harmony:0,creation:0,talisman:0,inventory:keep.filter(i=>!i.isEquipped),equipment:keep.filter(i=>i.isEquipped),updatedAt:Date.now(),isSynced:false});
+      }
+    });
+    this.version(3).stores({}).upgrade(async tx=>{
+      for(const c of await tx.table<MuCharacter>('characters').toArray()){
+        const items=await tx.table<MuItem>('items').where('charId').equals(c.id).toArray();
+        const next=items.map(i=>restoreEquipment(i,c.classType,c.sex));
+        await tx.table('items').bulkPut(next);
+        await tx.table('characters').update(c.id,{equipment:next.filter(i=>i.isEquipped),inventory:next.filter(i=>!i.isEquipped),updatedAt:Date.now(),isSynced:false});
+      }
+      for(const a of await tx.table<MuAccount>('accounts').toArray()){
+        if (!a.vault?.length) continue;
+        const vault=await Promise.all(a.vault.map(async i=>{
+          const c=await tx.table<MuCharacter>('characters').get(i.charId);
+          return restoreEquipment(i,c?.classType??i.classFilter?.[0]??'DK',c?.sex??i.sexFilter??'male');
+        }));
+        await tx.table('accounts').update(a.id,{vault,updatedAt:Date.now(),isSynced:false});
       }
     });
   }
@@ -706,13 +724,17 @@ export async function consumeInventoryPotion(charId: string, itemId: string, liv
   await initDexie();
   return db.transaction('rw', db.items, db.characters, async () => {
     const [item, character] = await Promise.all([db.items.get(itemId), db.characters.get(charId)]);
-    if (!character || item?.charId !== charId || !item.recovery) return null;
+    if (!character || item?.charId !== charId) return null;
+    const food=isPetFood(item);
+    if (food && !(await db.items.where('charId').equals(charId).filter(i=>i.slot==='pet' && i.isEquipped && (i.durability??100)>0).first())) return null;
+    const recovery = food ? {mp:.12,hp:0,hpFlat:0} : item.recovery;
+    if (!recovery) return null;
     const vitals = live ? live() : character;
     if (vitals?.id !== charId) return null;
-    const hp = Math.min(character.maxHp, vitals.hp + Math.round((item.recovery.hp ?? 0) * character.maxHp) + (item.recovery.hpFlat ?? 0));
-    const mp = Math.min(character.maxMp, vitals.mp + Math.round((item.recovery.mp ?? 0) * character.maxMp));
-    const sd = Math.min(character.maxSd, vitals.sd + Math.round((item.recovery.hp ?? 0) * .65 * character.maxSd));
-    const ag = Math.min(character.maxAg, vitals.ag + Math.round((item.recovery.mp ?? 0) * .5 * character.maxAg));
+    const hp = Math.min(character.maxHp, vitals.hp + Math.round((recovery.hp ?? 0) * character.maxHp) + (recovery.hpFlat ?? 0));
+    const mp = Math.min(character.maxMp, vitals.mp + Math.round((recovery.mp ?? 0) * character.maxMp));
+    const sd = Math.min(character.maxSd, vitals.sd + Math.round((recovery.hp ?? 0) * .65 * character.maxSd));
+    const ag = Math.min(character.maxAg, vitals.ag + Math.round((recovery.mp ?? 0) * .5 * character.maxAg));
     if (hp === vitals.hp && mp === vitals.mp && sd === vitals.sd && ag === vitals.ag) return null;
     if ((item.quantity ?? 1) > 1) await db.items.update(itemId, {quantity:item.quantity! - 1});
     else await db.items.delete(itemId);
@@ -746,7 +768,7 @@ export async function buyShopItem(
     ok: true,
     character: updatedChar,
     items: nextItems,
-    message: `Compraste ${shopItem.name} ${shopItem.quantity ? '×' + shopItem.quantity : '+' + shopItem.enhanceLevel} y se guardó en tu mochila.`,
+    message: `Compraste ${shopItem.name} ${shopItem.quantity ? '×' + shopItem.quantity : '+' + shopItem.enhanceLevel} y se guardó en ${isBeltSupply(shopItem)?'HP/MP':'tu mochila'}.`,
   };
 }
 
@@ -777,7 +799,7 @@ export async function sellInventoryItem(
   const ids = [...new Set(Array.isArray(selection) ? selection : [selection])];
   return db.transaction('rw', db.items,db.characters,async () => {
     const c = await db.characters.get(character.id);
-    const rows = (await db.items.bulkGet(ids)).filter((i): i is MuItem => !!i && i.charId === character.id && !i.isEquipped);
+    const rows = (await db.items.bulkGet(ids)).filter((i): i is MuItem => !!i && i.charId === character.id && !i.isEquipped && !isBeltSupply(i));
     if (!c || !rows.length) return {ok:false,character:c ?? character,items:await getItemsForCharacter(character.id),message:'No hay objetos para vender.'};
     const value = rows.reduce((sum,i)=>sum+inventorySellValue(i),0);
     await db.items.bulkDelete(rows.map(i=>i.id));
@@ -807,7 +829,7 @@ export async function executeChaosMixWing(
     };
   }
 
-  const wingName = recipe.wingNames[character.classType] || 'Alas de MuGro-up\'';
+  const wingName = recipe.wingNames[character.classType] || 'Alas de Flyff Vagrant';
   const enhance = recipe.enhanceLevel;
   const wingItem: MuItem = {
     id: `wing-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,

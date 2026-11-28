@@ -1,9 +1,9 @@
 {
-  "appName": "MuGro-up'",
-  "version": "2.16.0",
+  "appName": "Flyff Vagrant",
+  "version": "2.17.0",
   "repo": "jesusalejando725/FlyffGroup-OnOff",
   "pagesUrl": "https://jesusalejando725.github.io/FlyffGroup-OnOff/",
   "apkwebUrl": "https://jesusalejando725.github.io/FlyffGroup-OnOff/",
-  "buildTimestamp": "2026-11-26T05:00:00.000Z",
+  "buildTimestamp": "2026-11-28T18:54:00.000Z",
   "offlineEngine": "Dexie.js (IndexedDB Offline-First) + Service Worker + Babylon.js GLB"
 }

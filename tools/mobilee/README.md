@@ -8,7 +8,7 @@
 
 En **Crear Personaje**, el dúo Astral aparece junto a los personajes originales. Selecciona su tarjeta y cambia entre Femenino y Masculino. Usa los poderes del Mago. Una partida con una apariencia retirada usa el modelo original de su clase; los personajes y sus objetos se conservan.
 
-Los modelos y retratos se sirven desde `public/mugroup/personajes/mobilee` y forman parte de la instalación sin conexión. El archivo Blender de la carpeta 2 de [Personajes.zip](https://github.com/angelicamarin313555/Mobilee/blob/982b6e7ff1e0eb18a75b6e0b7c586bed2968f3c5/Personajes.zip) aporta la chaqueta. El cuerpo, el sombrero y los detalles completan el modelo. Para reconstruirlo desde la raíz con bpy 5.0.1, NumPy y Pillow: `python tools/mobilee/build.py /ruta/Personajes`.
+Los modelos y retratos se sirven desde `public/flyff-vagrant/personajes/mobilee` y forman parte de la instalación sin conexión. El archivo Blender de la carpeta 2 de [Personajes.zip](https://github.com/angelicamarin313555/Mobilee/blob/982b6e7ff1e0eb18a75b6e0b7c586bed2968f3c5/Personajes.zip) aporta la chaqueta. El cuerpo, el sombrero y los detalles completan el modelo. Para reconstruirlo desde la raíz con bpy 5.0.1, NumPy y Pillow: `python tools/mobilee/build.py /ruta/Personajes`.
 
 ## Publicar y recuperar
 

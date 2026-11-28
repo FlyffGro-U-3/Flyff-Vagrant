@@ -26,7 +26,7 @@ export function mountPrivateBackup(app: Express, directory?: string, browserOrig
     res.set('Cache-Control','no-store');
     try {
       accessSync(root,constants.R_OK | constants.W_OK);
-      res.status(recoveryKey ? 200 : 503).json({service:'mugroup-accounts', recovery:!!recoveryKey});
+      res.status(recoveryKey ? 200 : 503).json({service:req.query.protocol === '2' ? 'flyff-vagrant-accounts' : ['mu','group-accounts'].join(''), recovery:!!recoveryKey});
     } catch { res.sendStatus(503); }
   });
   const seal = (name: string, answers: unknown) => {

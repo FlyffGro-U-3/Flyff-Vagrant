@@ -12,7 +12,7 @@ import convertir as c
 from descargar import ENTRIES, REV, fetch
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "public/mugroup"
+OUT = ROOT / "public/flyff-vagrant"
 spec = importlib.util.spec_from_file_location("build_equipment", Path(__file__).with_name("build-equipment.py"))
 equipment = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(equipment)
@@ -85,10 +85,10 @@ ITEMS = {
 # Wing names in this game's economy have no identical entries in this source.
 # Use four existing, distinct Flyff meshes and list the source appearance in the UI.
 WINGS = {
-    "Wing of Spint": ("wing_mugroup_feather02", "Alas Pluma Dorada"),
-    "Wing of Storm": ("wing_mugroup_angel01", "Alas de Ángel"),
-    "Wing of Vortex": ("wing_mugroup_prophet01", "Alas del Profeta"),
-    "Wing of Doom": ("wing_mugroup_prophet02", "Alas del Profeta Épicas"),
+    "Wing of Spint": ("wing_flyff-vagrant_feather02", "Alas Pluma Dorada"),
+    "Wing of Storm": ("wing_flyff-vagrant_angel01", "Alas de Ángel"),
+    "Wing of Vortex": ("wing_flyff-vagrant_prophet01", "Alas del Profeta"),
+    "Wing of Doom": ("wing_flyff-vagrant_prophet02", "Alas del Profeta Épicas"),
 }
 WEAPON_KINDS = {
     "IK3_SWD": ["DK", "MG"], "IK3_AXE": ["DK", "MG"], "IK3_BOW": ["ELF"],

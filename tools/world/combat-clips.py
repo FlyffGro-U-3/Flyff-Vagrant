@@ -1,26 +1,20 @@
-"""Retarget the six class skills and a flying stance onto the existing rigs by bone name."""
+"""Retarget the twelve native class skills and a flying stance onto the existing rigs by bone name."""
 from pathlib import Path
 import struct,json
 import numpy as np
 from convertir import GLB,ani_data,trs,H,MODEL
 from descargar import fetch
-ROOT=Path(__file__).resolve().parents[2]/'public/mugroup'
-CLIPS={
-'DK':'SklBldDblArmpen SklBldDswBlddan SklAcrAimed SklAcrRain SklBldSuppor SklBldDaxHawatt',
-'DW':'SklPsyPsychi03 SklPsyNolgy01 SklPsyNolgy03 SklPsySquare02 SklPsyPsychi02 SklPsySquare03',
-'ELF':'SklKntTswCharge SklKntTwoPwswng SklKntTswEthdvd SklKntTaxPwstum SklRincure03 SklRinHeal03',
-'DL':'SklJstVatals SklJstBackst SklJstHfpeny SklJstEnchan SklJstSuppor SklJstEscape',
-'MG':'SklBldDblCross SklBldDswBlddan SklEleFirCasting03 SklEleEleCasting03 SklEleWatCasting03 SklEleMulCasting03'}
-SEVENTH={'DK':'SklMagWinCasting02','DW':'SklEleWatCasting02','ELF':'SklAcrSuppor','DL':'SklRinHeal01','MG':'SklEleWatCasting03'}
-def attach(path,cls,sex,replace_powers=False):
+ROOT=Path(__file__).resolve().parents[2]/'public/flyff-vagrant'
+def attach(path,cls,sex):
     raw=path.read_bytes();length=struct.unpack_from('<I',raw,12)[0]
     g=GLB();g.doc=json.loads(raw[20:20+length]);g.bin=bytearray(raw[length+28:])
     names={g.doc['nodes'][i]['name'].lower():i for i in g.doc['skins'][0]['joints']}
-    for j,suffix in enumerate((CLIPS[cls]+' GenFStand1-A '+SEVENTH[cls]).split()):
-        name='flight' if j==6 else 'power_'+str(6 if j==7 else j)
+    final = json.loads((ROOT.parents[1]/"src/data/finalJobSkills.json").read_text())
+    clips=[('power_'+str(i),skill['motion']) for i,skill in enumerate(final[cls])]
+    for name,suffix in clips+[('flight','GenFStand1-A')]:
         old = next((a for a in g.doc['animations'] if a['name'] == name), None)
         if old is not None:
-            if not replace_powers or j == 6: continue
+            if name == 'flight': continue
             if old.get('extras', {}).get('motion') == suffix: continue
             g.doc['animations'].remove(old)
         ani=ani_data(fetch(MODEL+f'mvr_{sex}_{suffix}.ani'));nf=ani['frames']
@@ -50,6 +44,6 @@ if __name__=='__main__':
     manifest=ROOT/'personajes.json';records=json.loads(manifest.read_text())
     for rec in records:
         attach(ROOT/rec['model'],rec['classId'],rec['sex'])
-        rec['clips']=list(dict.fromkeys(rec['clips']+['power_'+str(i) for i in range(7)]+['flight']))
+        rec['clips']=list(dict.fromkeys(rec['clips']+['power_'+str(i) for i in range(12)]+['flight']))
     for sex in ['male','female']:attach(ROOT/'personajes/mobilee'/f'hechicera_{sex}.glb','DW',sex)
     manifest.write_text(json.dumps(records,indent=2,ensure_ascii=False)+'\n')

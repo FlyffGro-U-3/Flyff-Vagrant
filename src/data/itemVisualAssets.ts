@@ -1,5 +1,5 @@
-import market from '../../public/mugroup/market-assets.json' with { type: 'json' };
-import library from '../../public/mugroup/equipo.json' with { type: 'json' };
+import market from '../../public/flyff-vagrant/market-assets.json' with { type: 'json' };
+import library from '../../public/flyff-vagrant/equipo.json' with { type: 'json' };
 import { setArmament, artisanArmor, AURORA_WING_NAME } from './artisanEquipment';
 import { getAdminConfigSync } from '../services/adminConfigService';
 import type { ItemSlot } from '../types/game';
@@ -19,14 +19,14 @@ export function itemAssets(name: string): ItemAssets | undefined {
 export function itemModelFile(item: Item): string | undefined {
   const direct = itemAssets(item.name)?.model;
   if (direct) return direct;
-  if (item.slot === 'pet') return 'equipo/pet_angel_white.glb';
+  if (item.slot === 'pet') return 'monstruos/aibatt.glb';
   if (item.slot === 'pendant' || item.slot === 'ring1' || item.slot === 'ring2') {
     return item.slot === 'pendant' ? 'equipo/jewelry_pendant.glb' : 'equipo/jewelry_ring.glb';
   }
   return setArmament(item.name) ?? (library.weapons as Record<string, string>)[item.name] ??
     (library.wings as Record<string, string>)[item.name] ??
     (item.slot === 'wings' ? getAdminConfigSync().items.wingCatalog.find((w: { name: string }) => w.name === item.name)?.glb ??
-      (item.name === AURORA_WING_NAME ? 'equipo/wing_mugroup_feather.glb' : undefined) : undefined);
+      (item.name === AURORA_WING_NAME ? 'equipo/wing_flyff-vagrant_feather.glb' : undefined) : undefined);
 }
 
 export function armorModelFile(item: Pick<Item, 'slot' | 'setName'>, sex: Sex): string | undefined {

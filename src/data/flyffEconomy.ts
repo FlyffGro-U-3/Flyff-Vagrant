@@ -119,7 +119,7 @@ const low = [
 const high = [
   supplies('hp_large', 'Poción HP grande', { hp: .78 }),
   supplies('mp_large', 'Poción MP grande', { mp: .72 }),
-  supplies('pet_food', 'Comida para mascotas'),
+  {...supplies('pet_food', 'Comida para mascotas'),...vendor(14,'magic','normal')},
 ];
 const card = supplies('element_card', 'Tarjeta de elemento');
 
@@ -187,6 +187,7 @@ export function equippedGearBonuses(items: readonly MuItem[]): GearBonuses {
   for (const item of items) {
     if (!item.isEquipped || (item.durability ?? 100) <= 0) continue;
     for (const key of item.lifeOptions ?? []) add({ [key]: lifeOptions[key][1] });
+    if (item.slot==='pet') add({defensePct:12});
     if (item.gearBonus) add(item.gearBonus);
     if (item.setBonus && armorSlots.some(([slot]) => slot === item.slot)) {
       const set = sets.get(item.setName) ?? { slots: new Set(), bonus: item.setBonus };

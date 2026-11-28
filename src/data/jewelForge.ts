@@ -15,10 +15,12 @@ export function recipe(level: number, jewel: Jewel) {
 export function forge(item: MuItem, wallet: Pick<MuCharacter,Jewel>, jewel: Jewel, random = Math.random) {
   const n = item.enhanceLevel, cost = recipe(n,jewel);
   if ((jewel === 'harmony' ? item.slot === 'consumable' : !forgeSlots.has(item.slot)) ||
-      jewel === 'bless' && n >= 6 || jewel === 'soul' && n >= 13 ||
+      jewel === 'bless' && n >= 6 || jewel === 'soul' && (n < 6 || n >= 13) ||
       jewel === 'harmony' && (n < 13 || n >= 15) ||
       (Object.keys(cost) as Jewel[]).some(key => wallet[key] < cost[key])) return null;
-  const success = random() < (jewel === 'harmony' ? item.luck ? .75 : .55 : .3);
+  const chance = jewel === 'harmony' ? (item.luck ? .75 : .55) : jewel === 'life' ? .3 : n < 9 ? .5 : n === 12 ? .4 : .45;
+  const roll = random();
+  const success = roll < chance;
   const options = [...(item.lifeOptions ?? [])];
   let level = n;
   if (jewel === 'life') {
@@ -28,6 +30,6 @@ export function forge(item: MuItem, wallet: Pick<MuCharacter,Jewel>, jewel: Jewe
       for (let i=0;i<count;i++) options.push(pool.splice(Math.floor(random()*pool.length),1)[0]);
     } else if (options.length) options.splice(Math.floor(random()*options.length),1);
   } else if (success) level++;
-  else if (jewel !== 'harmony') level = Math.max(0,n-1);
+  else if (jewel !== 'harmony' && roll < chance + .4) level = Math.max(0,n-1);
   return { success, level, options, cost };
 }

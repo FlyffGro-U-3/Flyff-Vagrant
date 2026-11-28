@@ -4,7 +4,7 @@
 
 <!-- coderabbit-ai-generated-section:v1:f5bd1837fe274a15d10059730f94c8741693cf9ad5d899da7a6f94a87ea12f59 -->
 
-# MuGro-up'
+# Flyff Vagrant
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -55,7 +55,7 @@ bun run start
 
 <!-- coderabbit-ai-generated-section:v1:944843e23123a58d7c01f55925e143341d81c46622bcb97b371e59d726827459 -->
 
-GitHub Actions comprueba el proyecto y genera un artefacto descargable llamado **mugroup-web**. Para publicar el juego, abre **Settings → Pages** en el repositorio y elige **GitHub Actions** como fuente. En GitHub Free, Pages requiere un repositorio público; para conservarlo privado se necesita un plan compatible. Cambiar la visibilidad publica el código y sus recursos: el propietario debe decidirlo. Si Pages no está configurado, la compilación se conserva y la publicación mostrará el paso pendiente.
+GitHub Actions comprueba el proyecto y genera un artefacto descargable llamado **flyff-vagrant-web**. Para publicar el juego, abre **Settings → Pages** en el repositorio y elige **GitHub Actions** como fuente. En GitHub Free, Pages requiere un repositorio público; para conservarlo privado se necesita un plan compatible. Cambiar la visibilidad publica el código y sus recursos: el propietario debe decidirlo. Si Pages no está configurado, la compilación se conserva y la publicación mostrará el paso pendiente.
 
 La Web y la PWA comprueban actualizaciones de la ubicación instalada al recuperar la conexión. En **Web / APK-WEB → Comprobar descarga sin conexión**, espera a que se complete la primera instalación antes de cerrar el juego. La partida se guarda por origen del navegador; para trasladarla del sitio anterior al nuevo, exporta e importa el archivo local o usa la copia privada.
 
@@ -103,8 +103,8 @@ Al recuperar la conexión, APK-WEB reintenta el respaldo pendiente. Si el navega
 
 <!-- coderabbit-ai-generated-section:v1:1cf1e5126a5a8b56a73865967a0df7331fe22d202817294b48080d429e0699ad -->
 
-2. Configura `MU_BACKUP_DIR` y `MU_WORLD_FILE` en un volumen persistente. Habilita `MU_BACKUP_ORIGINS` y `MU_WORLD_ORIGINS` con `https://mugro-up.github.io`. Genera `MU_RECOVERY_KEY` con `openssl rand -hex 32` y guarda una copia privada junto a los respaldos. Para ADMIN, configura una contraseña nueva con `MU_ADMIN_PASSWORD`.
-3. En GitHub → Settings → Secrets and variables → Actions → Variables, define `VITE_BACKUP_URL` con el origen HTTPS del servidor, sin ruta final. Ejecuta **Deploy GitHub Pages**. Puedes verificar la conexión consultando `/MuGro-Up/server-connection.json` en Pages y `/api/ota/manifest` en el servidor.
+2. Configura `MU_BACKUP_DIR` y `MU_WORLD_FILE` en un volumen persistente. Habilita `MU_BACKUP_ORIGINS` y `MU_WORLD_ORIGINS` con `https://jesusalejando725.github.io`. Genera `MU_RECOVERY_KEY` con `openssl rand -hex 32` y guarda una copia privada junto a los respaldos. Para ADMIN, configura una contraseña nueva con `MU_ADMIN_PASSWORD`.
+3. En GitHub → Settings → Secrets and variables → Actions → Variables, define `VITE_BACKUP_URL` con el origen HTTPS del servidor, sin ruta final. Ejecuta **Deploy GitHub Pages**. Puedes verificar la conexión consultando `/FlyffGroup-OnOff/server-connection.json` en Pages y `/api/ota/manifest` en el servidor.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -192,7 +192,7 @@ Madrigal es un terreno común de 9,44 km² con cuatro regiones y cuatro portales
 
 <!-- coderabbit-ai-generated-section:v1:e6198a5be214da8d46625022fb23b7bc1fa661702e7be220ff49f07ea91caf9c -->
 
-La publicación de esta rama usa [FlyffGroup-OnOff](https://jesusalejando725.github.io/FlyffGroup-OnOff/). Para trasladar una partida guardada en [MuGro-Up](https://mugro-up.github.io/MuGro-Up/) o en [Mu-GruoUp-V1](https://faneittealejandro501.github.io/Mu-GruoUp-V1/), abre **Web / APK-WEB → Exportar Respaldo (.json)** en el sitio anterior. En el nuevo, usa **Importar Respaldo (.json)** para restaurar los personajes y su inventario.
+La publicación de esta rama usa [FlyffGroup-OnOff](https://jesusalejando725.github.io/FlyffGroup-OnOff/). Para trasladar una partida guardada en [Mu-GruoUp-V1](https://faneittealejandro501.github.io/Mu-GruoUp-V1/), abre **Web / APK-WEB → Exportar Respaldo (.json)** en el sitio anterior. En el nuevo, usa **Importar Respaldo (.json)** para restaurar los personajes y su inventario.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -237,7 +237,7 @@ Los HP, la fuerza, la energía y la defensa aumentan con el nivel. La energía s
 
 La mochila abre la vista 3D del mismo modelo que muestra el comerciante y el que se usa al equipar el objeto. Desde la mochila, abre **Atributos** y usa los botones **+** junto al atributo. Las partidas, el reparto de puntos y los precios de la economía anterior conservan su comportamiento.
 
-Las ofertas originales compatibles se añadieron a seis comerciantes. Las categorías de la tienda separan armas, escudos, conjuntos, alas, joyería, mascotas y consumibles según la oferta del NPC. Las piezas de conjunto se venden por separado. Las tres representaciones del ítem se resuelven en [market-assets.json](public/mugroup/market-assets.json). Algunas alas de la economía personalizada usan apariencias existentes: el juego señala cuál. Los nombres personalizados sin correspondencia en la fuente pueden conservar un icono genérico.
+Las ofertas originales compatibles se añadieron a seis comerciantes. Las categorías de la tienda separan armas, escudos, conjuntos, alas, joyería, mascotas y consumibles según la oferta del NPC. Las piezas de conjunto se venden por separado. Las tres representaciones del ítem se resuelven en [market-assets.json](public/flyff-vagrant/market-assets.json). Algunas alas de la economía personalizada usan apariencias existentes: el juego señala cuál. Los nombres personalizados sin correspondencia en la fuente pueden conservar un icono genérico.
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -245,7 +245,7 @@ Las ofertas originales compatibles se añadieron a seis comerciantes. Las catego
 
 Elfo usa las animaciones y sonidos originales de arco, hielo y curación; Blade Knight usa animaciones de espada para Estocada y Barrido. Se conservaron los identificadores de habilidades guardados. Los importadores en `tools/world/` toman sus archivos de la revisión de Flyff fijada en el repositorio.
 
-Los clientes [Flawkee](https://github.com/Flawkee/FlyffUniverse-WebClient/blob/887758f648f2a2d9a3a7cf298798c68fb98bca28/FlyffWCForm.cs#L43) e [ils94](https://github.com/ils94/FlyffUAndroid/blob/3967df867f3fa0095f0e26d28aeb30f959c756fb/app/src/main/java/com/droidev/flyffuwebviewclient/MainActivity.java#L45) cargan el juego oficial en un navegador integrado. Sus repositorios no contienen las pantallas, inventarios ni archivos de poderes o criaturas del juego oficial. Este juego usa los iconos y medios ya integrados en [mugroup](public/mugroup/) y los modelos locales configurados en [worldInvasions.ts](src/data/worldInvasions.ts).
+Los clientes [Flawkee](https://github.com/Flawkee/FlyffUniverse-WebClient/blob/887758f648f2a2d9a3a7cf298798c68fb98bca28/FlyffWCForm.cs#L43) e [ils94](https://github.com/ils94/FlyffUAndroid/blob/3967df867f3fa0095f0e26d28aeb30f959c756fb/app/src/main/java/com/droidev/flyffuwebviewclient/MainActivity.java#L45) cargan el juego oficial en un navegador integrado. Sus repositorios no contienen las pantallas, inventarios ni archivos de poderes o criaturas del juego oficial. Este juego usa los iconos y medios ya integrados en [flyff-vagrant](public/flyff-vagrant/) y los modelos locales configurados en [worldInvasions.ts](src/data/worldInvasions.ts).
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -265,7 +265,7 @@ El modelo, las animaciones y los sonidos de Beast Overlord Khan se convirtieron 
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-La [integración anterior](INTEGRACION-RECURSOS.md) se conserva como registro histórico. Los avisos de los recursos importados se conservan en `public/mugroup/licencias/`. Se mantuvieron recursos ya incluidos en el proyecto; el archivo externo de referencia no se incorporó en bloque.
+La [integración anterior](INTEGRACION-RECURSOS.md) se conserva como registro histórico. Los avisos de los recursos importados se conservan en `public/flyff-vagrant/licencias/`. Se mantuvieron recursos ya incluidos en el proyecto; el archivo externo de referencia no se incorporó en bloque.
 
 
 <!-- /coderabbit-ai-generated:v1 -->

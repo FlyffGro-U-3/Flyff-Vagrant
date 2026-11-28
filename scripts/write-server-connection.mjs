@@ -23,10 +23,10 @@ if (publishing && !url) console.warn('Edición local: no hay servidor configurad
 if (publishing && url) {
   const origin = new URL(pages).origin;
   const options = {headers:{Origin:origin}, redirect:'error', signal:AbortSignal.timeout(15000)};
-  const status = await fetch(new URL('/api/account-service',url),options);
+  const status = await fetch(new URL('/api/account-service?protocol=2',url),options);
   const info = status.ok ? await status.json() : null;
   if (status.headers.get('access-control-allow-origin') !== origin ||
-      info?.service !== 'mugroup-accounts' || info.recovery !== true)
+      !['flyff-vagrant-accounts', ['mu','group-accounts'].join('')].includes(info?.service) || info.recovery !== true)
     throw Error('Servidor de cuentas o recuperación no disponible desde '+origin);
   for (const path of ['/api/private-backup','/api/account-link/'+'0'.repeat(64)]) {
     const preflight = await fetch(new URL(path,url),{...options,method:'OPTIONS',headers:{

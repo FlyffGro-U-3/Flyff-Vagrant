@@ -90,6 +90,7 @@ interface MuHudOverlayProps {
   onJoystickVector: (x: number, y: number) => void;
   onPressAttack: () => void;
   potions: MuItem[];
+  onUseSupply:(id:string)=>void;
   onFlight: () => void;
   onJump: () => void;
   onToggleComboArmed: () => void;
@@ -142,7 +143,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   onUpdatePotionConfig,
   onJoystickVector,
   onPressAttack,
-  potions, onFlight, onJump,
+  potions, onUseSupply, onFlight, onJump,
   onToggleComboArmed,
   onCastSkill,
   onUpdateComboConfig,
@@ -162,7 +163,6 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   const [selectedEditId, setSelectedEditId] = useState<HudButtonId | null>('attack');
   const [showComboPicker, setShowComboPicker] = useState(false);
   const [powersOpen, setPowersOpen] = useState(true);
-  const [assignComboMode, setAssignComboMode] = useState(false);
   const [showLootMenu, setShowLootMenu] = useState(false);
   const [showPotionMenu, setShowPotionMenu] = useState(false);
   const attackTimeout = useRef<number | null>(null);
@@ -329,23 +329,10 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
       const extra = classSkills.find((s) => !next.includes(s.id)) || classSkills[0];
       next.push(extra.id);
     }
+    const occupied = next.indexOf(skillId);
+    if (occupied >= 0) next[occupied] = next[slotIdx];
     next[slotIdx] = skillId;
     onUpdateComboConfig({ ...comboConfig, comboSkillIds: next.slice(0, 5) });
-  };
-
-  const toggleSkillInCombo = (skillId: string) => {
-    const current = [...comboConfig.comboSkillIds].slice(0, 5);
-    const existingIdx = current.indexOf(skillId);
-    let next: string[];
-    if (existingIdx >= 0) {
-      if (current.length <= 1) return;
-      next = current.filter((id) => id !== skillId);
-    } else if (current.length < 5) {
-      next = [...current, skillId];
-    } else {
-      next = [...current.slice(1), skillId];
-    }
-    onUpdateComboConfig({ ...comboConfig, comboSkillIds: next });
   };
 
   return (
@@ -432,7 +419,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
       {minimapData && wrapButton('minimap',
         <div
           data-testid="hud-minimap"
-          style={{ backgroundImage: "url('./mugroup/ui/relief.webp')", backgroundSize: 'cover' }}
+          style={{ backgroundImage: "url('./flyff-vagrant/ui/relief.webp')", backgroundSize: 'cover' }}
           className="pointer-events-none relative w-[112px] h-[112px] sm:w-[132px] sm:h-[132px] rounded-lg bg-[#090e17]/88 border border-amber-600/60 shadow-xl overflow-hidden select-none"
         >
           {/* Subtle coordinate crosshairs */}
@@ -518,7 +505,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
             >
               <div className="flex items-center justify-between gap-1">
                 <div className="text-xs font-bold text-amber-300 truncate">
-                  Nv.{targetMonster.stats.scaledLevel} {targetMonster.stats.name}
+                  {targetMonster.stats.scaledLevel !== undefined && 'Level '+targetMonster.stats.scaledLevel+' · '}{targetMonster.stats.name}
                 </div>
                 <span className="text-[10px] font-mono-tabular px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 shrink-0">
                   Aim {targetMonster.autoAimPct}% · {targetMonster.dist}m
@@ -730,7 +717,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
             }}
             className="w-12 h-12 rounded-full bg-[#1a0f14]/92 border-2 border-rose-500/70 text-rose-200 flex flex-col items-center justify-center shadow-lg active:scale-95 cursor-pointer touch-none select-none"
           >
-            <span className="flex"><img alt="" width="16" src="./mugroup/ui/hp_potion.png"/><img alt="" width="16" src="./mugroup/ui/mp_potion.png"/></span>
+            <span className="flex"><img alt="" width="16" src="./flyff-vagrant/ui/heal-spell.png"/><img alt="" width="16" src="./flyff-vagrant/ui/refresher.png"/></span>
             <span className="text-[9px] font-bold pointer-events-none">HP/MP · {potions.reduce((sum,p) => sum + (p.quantity ?? 1),0)}</span>
           </button>
 
@@ -761,7 +748,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
               className="absolute right-14 top-0 w-56 rounded-xl bg-[#0d121d]/96 border border-rose-500/60 p-2.5 shadow-2xl space-y-2 z-30"
             >
               <div className="flex items-center justify-between text-[11px] font-bold text-rose-300">
-                <span>Poción Dual HP + MP</span>
+                <span>Cinturón HP/MP</span>
                 <button
                   type="button"
                   onClick={() => setShowPotionMenu(false)}
@@ -771,11 +758,12 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
                 </button>
               </div>
               <div className="space-y-1">
+                <ul className="max-h-24 overflow-auto">{potions.map(i=><li key={i.id}><button className="w-full text-left text-xs py-1" onClick={()=>onUseSupply(i.id)}>{i.name} ×{i.quantity??1}</button></li>)}</ul>
                 <label>Cura preferida
                   <select value={potionConfig.preferredPotion ?? ''} className="w-full bg-slate-900"
                     onChange={e => onUpdatePotionConfig({...potionConfig, preferredPotion:e.target.value})}>
                     <option value="">Automática</option>
-                    {[...new Set(potions.map(i => i.name))].map(name => <option key={name}>{name}</option>)}
+                    {[...new Set(potions.filter(i=>i.recovery).map(i => i.name))].map(name => <option key={name}>{name}</option>)}
                   </select>
                 </label>
               </div>
@@ -951,54 +939,12 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
               <span className="pointer-events-none">Poderes ({classSkills.length})</span>
             </button>
 
-            <button
-              onPointerDown={(e) => {
-                if (editMode) return;
-                e.stopPropagation();
-                fireImmediateAction('assign_combo_mode', () => {
-                  setPowersOpen(true);
-                  setAssignComboMode((v) => !v);
-                });
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                fireImmediateAction('assign_combo_mode', () => {
-                  setPowersOpen(true);
-                  setAssignComboMode((v) => !v);
-                });
-              }}
-              title="Elige hasta 5 poderes para el botón COMBO"
-              className={`min-h-[30px] px-2 rounded-lg border text-[10px] font-bold cursor-pointer touch-none select-none ${
-                assignComboMode
-                  ? 'bg-rose-600 border-rose-300 text-white'
-                  : 'bg-[#121826]/92 border-slate-600 text-slate-200'
-              }`}
-            >
-              {assignComboMode
-                ? `Editando Combo (${comboConfig.comboSkillIds.length}/5)`
-                : `+Combo (${comboConfig.comboSkillIds.length}/5)`}
-            </button>
-
-            <button
-              onPointerDown={(e) => {
-                if (editMode) return;
-                e.stopPropagation();
-                fireImmediateAction('open_combo_picker', () => setShowComboPicker((v) => !v));
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                fireImmediateAction('open_combo_picker', () => setShowComboPicker((v) => !v));
-              }}
-              title="Configurar ataque por defecto y Combo x5"
-              className="w-8 h-[30px] rounded-lg bg-[#1b2234]/95 hover:bg-slate-700 border border-slate-600 text-amber-300 flex items-center justify-center cursor-pointer touch-none select-none"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 pointer-events-none" />
-            </button>
+            <button type="button" className="realm-button px-3 text-xs" onClick={() => !editMode && setShowComboPicker(true)}>Edits</button>
           </div>
 
           {powersOpen && (
-            <div style={{backgroundImage:'url("./mugroup/ui/WndTaskBar.png")'}} className="flyff-action-slots grid grid-cols-6 gap-1 rounded-lg bg-[#0b1019]/92 border border-amber-700/60 p-1 shadow-xl">
-              {classSkills.slice(0, 10).map((sk) => {
+            <div style={{backgroundImage:'url("./flyff-vagrant/ui/WndTaskBar.png")'}} className="flyff-action-slots grid grid-cols-6 gap-1 rounded-lg bg-[#0b1019]/92 border border-amber-700/60 p-1 shadow-xl">
+              {classSkills.map((sk) => {
                 const media = skillPresentation(character.classType, sk);
                 const isDefault = sk.id === defaultSkill.id;
                 const comboIdx = comboConfig.comboSkillIds.indexOf(sk.id);
@@ -1010,26 +956,16 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
                     onPointerDown={(e) => {
                       if (editMode) return;
                       e.stopPropagation();
-                      if (assignComboMode) {
-                        fireImmediateAction(`slot_${sk.id}`, () => toggleSkillInCombo(sk.id));
-                      } else {
-                        fireImmediateAction(`skill_${sk.id}`, () => onCastSkill(sk));
-                      }
+                      fireImmediateAction(`skill_${sk.id}`, () => onCastSkill(sk));
                     }}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (assignComboMode) {
-                        fireImmediateAction(`slot_${sk.id}`, () => toggleSkillInCombo(sk.id));
-                      } else {
-                        fireImmediateAction(`skill_${sk.id}`, () => onCastSkill(sk));
-                      }
+                      fireImmediateAction(`skill_${sk.id}`, () => onCastSkill(sk));
                     }}
                     title={`${sk.name} Nv.${rank} · ${media.label} · MP ${sk.mpCost} · AG ${sk.agCost}`}
                     style={{
                       borderColor:
-                        assignComboMode && comboIdx >= 0
-                          ? '#f43f5e'
-                          : isDefault
+                        isDefault
                             ? '#f59e0b'
                             : 'rgba(71, 85, 105, 0.75)',
                     }}
@@ -1128,14 +1064,14 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         </button>,
       )}
 
-      {wrapButton('vitals', <div className="flyff-vitals" style={{backgroundImage:'url("./mugroup/ui/WndStatus.png")'}}>
-        <strong>{character.name} · Nv. {character.level}</strong><aside>{MU_CLASSES.find(c=>c.id===character.classType)?.name} · Zen {character.zen.toLocaleString()} · B:{character.bless} S:{character.soul}</aside>
+      {wrapButton('vitals', <div className="flyff-vitals" style={{backgroundImage:'url("./flyff-vagrant/ui/WndStatus.png")'}}>
+        <strong>{character.name} Level {character.level}<small>{measuredFps} FPS</small></strong><aside>{MU_CLASSES.find(c=>c.id===character.classType)?.name}</aside>
         {([['HP',hpPct,character.hp,character.maxHp,'#e93949'],['MP',mpPct,character.mp,character.maxMp,'#3578db'],
           ['AG',agPct,character.ag,character.maxAg,'#58a74b'],['SD',sdPct,character.sd,character.maxSd,'#d6ae46'],
           ['EXP',xpPct,Math.floor(xpPct),100,'#a28bc6']] as const).map(([label,pct,current,max,color]) =>
             <div className="flyff-gauge" key={label}><b>{label}</b><span><i style={{width:pct+'%',backgroundColor:color}}/><em>{current}/{max}</em></span></div>)}
 
-        <footer>{worldTelemetry.mapName || mapCfg.name} · {worldTelemetry.x}, {worldTelemetry.z} · {measuredFps} FPS</footer>
+        <footer>{worldTelemetry.mapName || mapCfg.name}<br/>Coor: {worldTelemetry.x}, {worldTelemetry.z}</footer>
       </div>)}
 
       {/* SMALL MU ONLINE SKILL & 5-POWER COMBO CONFIGURATOR POPOVER */}
@@ -1159,7 +1095,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
                 1. Ataque por Defecto (cuando COMBO está apagado)
               </div>
               <div className="grid grid-cols-2 gap-1.5">
-                {classSkills.slice(0, 10).map((sk, index) => (
+                {classSkills.map((sk, index) => (
                   <button
                     key={sk.id}
                     onClick={() =>
@@ -1171,7 +1107,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
                         : 'bg-[#141b2b] border-slate-800 text-slate-300'
                     }`}
                   >
-                    <div className="flex items-center gap-2"><img alt="" className="w-7 h-7" src={`./mugroup/ui/skill-${character.classType}-${index}.webp`}/>{sk.name}</div>
+                    <div className="flex items-center gap-2"><img alt="" className="w-7 h-7" src={`./flyff-vagrant/ui/skill-${character.classType}-${index}.webp`}/>{sk.name}</div>
                     <div className="text-[10px] text-slate-400">
                       Daño x{sk.damageMultiplier} · MP {sk.mpCost}
                     </div>
@@ -1194,7 +1130,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
                     onChange={(e) => cycleComboSlot(stepIdx, e.target.value)}
                     className="flex-1 min-h-[38px] rounded-lg bg-[#090d16] border border-slate-700 px-2.5 text-xs text-slate-100"
                   >
-                    {classSkills.slice(0, 10).map((sk) => (
+                    {classSkills.map((sk) => (
                       <option key={sk.id} value={sk.id}>
                         {sk.name} (x{sk.damageMultiplier})
                       </option>

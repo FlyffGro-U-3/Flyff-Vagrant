@@ -55,7 +55,7 @@ const fragmentSource = `
 `;
 
 export function createWaterMaterial(scene: Scene): ShaderMaterial {
-  const mat = new ShaderMaterial('mugroup_water_mat', scene, { vertexSource, fragmentSource }, {
+  const mat = new ShaderMaterial('flyff-vagrant_water_mat', scene, { vertexSource, fragmentSource }, {
     attributes: ['position', 'uv'],
     uniforms: ['world', 'worldViewProjection', 'eye', 'sky', 'time'],
   });

@@ -447,7 +447,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                     <div className="text-slate-300">Colgante: <span className="text-slate-100">{'Collar de Madrigal'}</span></div>
                     <div className="text-slate-300">Anillo Izq.: <span className="text-slate-100">{'Mighteer+1'}</span></div>
                     <div className="text-slate-300">Anillo Der.: <span className="text-slate-100">{'Penzeru+1'}</span></div>
-                    <div className="text-slate-300">Mascota: <span className="text-slate-100">{'Guardián de Madrigal'}</span></div>
+                    <div className="text-slate-300">Mascota: <span className="text-slate-100">{'Baby Aibatt'}</span></div>
                   </div>
                 </div>
 

@@ -26,11 +26,8 @@
     { "id": "exc_zen", "label": "+30% Zen al caer", "zenBonusPct": 30 }
   ],
   "jewels": [
-    { "id": "bless", "name": "Joya de Bless", "safeRange": "0..5", "bonusSuccessPct": 30 },
-    { "id": "soul", "name": "Joya de Soul", "safeRange": "0..8", "bonusSuccessPct": 30 },
-    { "id": "chaos", "name": "Joya de Chaos", "safeRange": "10..15", "bonusSuccessPct": 60 },
-    { "id": "life", "name": "Joya de Life", "effect": "+4% Defensa / Daño Adicional" },
-    { "id": "creation", "name": "Joya de Creation", "effect": "Forja Reliquias y Alas" },
-    { "id": "harmony", "name": "Joya de Harmony", "effect": "Opción Amarilla Elemental" }
+    { "id": "bless", "name": "Bless", "safeRange": "0..5", "bonusSuccessPct": 50 },
+    { "id": "soul", "name": "Soul", "safeRange": "6..8", "bonusSuccessPct": 50 },
+    { "id": "life", "name": "Life", "effect": "Añade opciones o quita una opción" }
   ]
 }

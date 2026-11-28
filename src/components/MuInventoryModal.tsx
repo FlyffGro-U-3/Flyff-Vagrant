@@ -1,3 +1,4 @@
+import {isBeltSupply} from '../data/supplyBelt';
 import { liveQuery } from 'dexie';
 import { readVault } from '../db/dexieStore';
 import { canEquip, equipmentRequirements } from '../data/equipmentRules';
@@ -72,7 +73,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
     if (it.isEquipped && !equippedBySlot.has(it.slot)) {
       equippedBySlot.set(it.slot, it);
     } else {
-      backpackItems.push(it);
+      if (!isBeltSupply(it)) backpackItems.push(it);
     }
   }
 
@@ -139,7 +140,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                       onClick={() => eq && setSelectedId(eq.id)}
                       className={`${gridArea} min-h-[58px] p-1 rounded-lg border text-center flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
                         eq ? getRarityStyle(eq) : 'border-slate-800 bg-[#0d121d] text-slate-600'
-                      } ${active ? 'ring-2 ring-amber-400' : ''}`}
+                      } ${active ? 'item-selected' : ''}`}
                     >
                       {eq ? (
                         <>
@@ -167,7 +168,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
               <div className="flex flex-wrap gap-2 mb-2">{walletKeys.map(key=>{
                 const qty = tab==='Baúl' ? vault.wallet[key] ?? 0 : character[key];
                 return <button key={key} disabled={!qty} title={tab==='Baúl' ? 'Retirar pila' : 'Depositar pila'} onClick={()=>onVault({currency:key},tab!=='Baúl')} className="realm-button px-2 py-1 text-xs">
-                  <img className="inline-block w-6 h-6" src={'./mugroup/ui/items/'+(key==='zen'?'zen':'jewel-'+key)+'.webp'} alt=""/> {key} +{qty}
+                  <img className="inline-block w-6 h-6" src={'./flyff-vagrant/ui/items/'+(key==='zen'?'zen':'jewel-'+key)+'.webp'} alt=""/> {key} +{qty}
                 </button>})}</div>
               {lastPage>0 && <div className="flex gap-3 text-xs pb-2">
                 <button disabled={!activePage} onClick={()=>setPage(activePage-1)}>← Anterior</button>
@@ -186,7 +187,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                         it
                           ? `${getRarityStyle(it)} cursor-pointer`
                           : 'border-slate-800/80 bg-[#0d111a] cursor-default'
-                      } ${active ? 'ring-2 ring-amber-400' : ''}`}
+                      } ${active ? 'item-selected' : ''}`}
                     >
                       {it && (
                         <>
@@ -270,7 +271,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   </button>
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'soul')}
-                    disabled={!forgeSlots.has(selectedItem.slot) || Object.entries(recipe(selectedItem.enhanceLevel,'soul')).some(([k,v]) => character[k as 'soul'|'bless'|'life'|'harmony'] < v) || selectedItem.enhanceLevel >= 13}
+                    disabled={!forgeSlots.has(selectedItem.slot) || selectedItem.enhanceLevel < 6 || Object.entries(recipe(selectedItem.enhanceLevel,'soul')).some(([k,v]) => character[k as 'soul'|'bless'|'life'|'harmony'] < v) || selectedItem.enhanceLevel >= 13}
                     className="min-h-[40px] px-3 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5" />

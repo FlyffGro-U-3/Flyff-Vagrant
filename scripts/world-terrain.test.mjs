@@ -18,15 +18,15 @@ function inspect(glb) {
   return { doc, views };
 }
 
-const manifest = JSON.parse(readFileSync('public/mugroup/mundo/mundo.json', 'utf8'));
+const manifest = JSON.parse(readFileSync('public/flyff-vagrant/mundo/mundo.json', 'utf8'));
 const revision = bytes => createHash('md5').update(bytes).digest('hex');
 const isGap = (bytes, i) => Math.max(bytes[i], bytes[i + 1], bytes[i + 2]) <= 2;
 
 test('production terrain removes atlas voids without changing the geometry or valid colors', () => {
   let repaired = 0;
   for (const { terrain } of manifest.tiles) {
-    const original = inspect(readFileSync(`public/mugroup/${terrain}`));
-    const built = inspect(readFileSync(`dist/mugroup/${terrain}`));
+    const original = inspect(readFileSync(`public/flyff-vagrant/${terrain}`));
+    const built = inspect(readFileSync(`dist/flyff-vagrant/${terrain}`));
     assert.deepEqual(built.doc.accessors, original.doc.accessors, terrain);
     const image = original.doc.images[0].bufferView;
     built.views.forEach((view, i) => {
@@ -53,7 +53,7 @@ test('Workbox includes every gameplay file and the current revision of each corr
     }
     return new RegExp(`(?:"url"|url)\\s*:\\s*"${escaped}"`).test(worker);
   };
-  for (const dir of ['mugroup', 'openmu', 'models', 'ADMIN']) {
+  for (const dir of ['flyff-vagrant', 'openmu', 'models', 'ADMIN']) {
     for (const file of readdirSync(`dist/${dir}`, { recursive: true, withFileTypes: true })) {
       if (!file.isFile() || !/\.(glb|json|png|webp|f32|u8|wav|mp3|ogg)$/.test(file.name)) continue;
       const path = `${file.parentPath}/${file.name}`.slice('dist/'.length);
@@ -61,7 +61,7 @@ test('Workbox includes every gameplay file and the current revision of each corr
     }
   }
   for (const { terrain } of manifest.tiles) {
-    const path = `mugroup/${terrain}`;
+    const path = `flyff-vagrant/${terrain}`;
     assert(hasEntry(path, revision(readFileSync(`dist/${path}`))), path);
   }
   assert(hasEntry('sql-wasm.wasm'));

@@ -1,5 +1,5 @@
 import {
-  Color3, Constants, Material,
+  Color3, Constants, Material, SceneLoader,
   MeshBuilder,
   StandardMaterial,
   Texture,
@@ -9,13 +9,15 @@ import {
 
 /**
  * Babylon.js runtime for playing Flyff SFX JSON definitions and
- * audio mappings stored in public/mugroup/efectos-audio.json.
+ * audio mappings stored in public/flyff-vagrant/efectos-audio.json.
  */
 export class FlyffEffectRuntime {
   constructor(scene) {
     this.scene = scene;
     this.manifest = null;
     this.effectCache = new Map();
+    this.meshCache = new Map();
+    this.disposed = false;
     this.textureCache = new Map();
     this.activeInstances = [];
     this.activeAudioCount = 0;
@@ -24,7 +26,7 @@ export class FlyffEffectRuntime {
   async ensureManifest() {
     if (this.manifest) return this.manifest;
     try {
-      const res = await fetch('./mugroup/efectos-audio.json');
+      const res = await fetch('./flyff-vagrant/efectos-audio.json');
       if (res.ok) {
         this.manifest = await res.json();
       }
@@ -39,7 +41,7 @@ export class FlyffEffectRuntime {
     const clean = effectName.replace(/^efectos\//, '').replace(/\.json$/, '');
     const cached = this.effectCache.get(clean);
     if (cached) return cached;
-    const request = fetch(`./mugroup/efectos/${clean}.json`)
+    const request = fetch(`./flyff-vagrant/efectos/${clean}.json`)
       .then(res => res.ok ? res.json() : null)
       .catch(() => {
         this.effectCache.delete(clean);
@@ -49,10 +51,24 @@ export class FlyffEffectRuntime {
     return request;
   }
 
+  loadMesh(path) {
+    if (!this.meshCache.has(path)) {
+      const i = path.lastIndexOf('/')+1;
+      const load = SceneLoader.LoadAssetContainerAsync('./flyff-vagrant/'+path.slice(0,i),path.slice(i),this.scene)
+        .then(container => {
+          if (this.disposed || this.scene.isDisposed) { container.dispose(); return null; }
+          return container;
+        }).catch(() => { this.meshCache.delete(path); return null; });
+      this.meshCache.set(path,load);
+    }
+    return this.meshCache.get(path);
+  }
+
   async preloadEffect(effectName) {
     const def = await this.loadEffectDef(effectName);
     if (this.scene.isDisposed) return;
     for (const part of def?.parts ?? []) {
+      if (part.enabled !== false && part.mesh) void this.loadMesh(part.mesh);
       if (part.enabled !== false) for (const texture of part.textures ?? []) this.getTexture(texture);
     }
   }
@@ -60,8 +76,8 @@ export class FlyffEffectRuntime {
   getTexture(relPath) {
     if (!relPath) return null;
     const clean = relPath.startsWith('efectos/')
-      ? `./mugroup/${relPath}`
-      : `./mugroup/efectos/texturas/${relPath.replace(/^texturas\//, '')}`;
+      ? `./flyff-vagrant/${relPath}`
+      : `./flyff-vagrant/efectos/texturas/${relPath.replace(/^texturas\//, '')}`;
     if (this.textureCache.has(clean)) return this.textureCache.get(clean);
     try {
       const tex = new Texture(clean, this.scene, false, true);
@@ -99,7 +115,7 @@ export class FlyffEffectRuntime {
     if (!rel) return;
     const url = rel.startsWith('../')
       ? `./${rel.replace(/^\.\.\//, '')}`
-      : `./mugroup/${rel}`;
+      : `./flyff-vagrant/${rel}`;
     this.playSoundUrl(url, volume, muted);
   }
 
@@ -114,7 +130,12 @@ export class FlyffEffectRuntime {
   async playEffect(effectName, position, colorHex = '#fbbf24', baseScale = 1.0, casterPos) {
     if (!this.scene || this.scene.isDisposed) return;
     const def = await this.loadEffectDef(effectName);
-    if (this.scene.isDisposed) return;
+    if (this.disposed || this.scene.isDisposed || !def) return;
+    const parts = def.parts.filter(part => part.enabled !== false && (part.mesh || part.textures?.length) &&
+      !/genintsuccess|sklpsymaximumcrisis05/i.test([part.name,part.texture,...(part.textures??[])].join(' ')));
+    const models = new Map(await Promise.all([...new Set(parts.filter(p=>p.mesh).map(p=>p.mesh))]
+      .map(async path=>[path,await this.loadMesh(path)])));
+    if (this.disposed || this.scene.isDisposed) return;
     const root = new TransformNode(`sfx_${effectName}_${Date.now()}`, this.scene);
     root.position = position.clone ? position.clone() : new Vector3(position.x, position.y, position.z);
     if (baseScale !== 1.0) root.scaling.setAll(baseScale);
@@ -125,10 +146,26 @@ export class FlyffEffectRuntime {
 
     const fps = def?.fps || 30;
     const tracks = [];
-    const parts = (def?.parts || []).filter(part => part.enabled !== false && part.textures?.length && !/genintsuccess|sklpsymaximumcrisis05/i.test([part.name,part.texture,...part.textures].join(' ')));
     const duration = Math.max(0.35, ...parts.map(p => (p.keys?.at(-1)?.frame || 20) / fps));
     if (parts.length > 0) {
       parts.forEach((part, idx) => {
+        if (part.mesh) {
+          const model=models.get(part.mesh);
+          if (!model) return;
+          const node=new TransformNode('sfx_mesh_'+idx,this.scene);
+          node.parent=root;
+          const copy=model.instantiateModelsToScene(n=>'sfx_'+n,false);
+          for (const child of copy.rootNodes) child.parent=node;
+          for (const group of copy.animationGroups) group.start(false);
+          node.onDisposeObservable.addOnce(()=>{
+            for (const group of copy.animationGroups) group.dispose();
+            for (const skeleton of copy.skeletons) skeleton.dispose();
+          });
+          const meshes=node.getChildMeshes();
+          for (const m of meshes) m.isPickable=false;
+          tracks.push({plane:node,keys:part.keys||[],meshes});
+          return;
+        }
         const plane = MeshBuilder.CreatePlane(`sfx_p_${idx}`, { size: 1.9 + idx * 0.45 }, this.scene);
         plane.parent = root;
         plane.position.y = 0.75 + idx * 0.28;
@@ -191,10 +228,17 @@ export class FlyffEffectRuntime {
           }
           plane.rotation.z = mix(a.rotation?.[2] || 0, b.rotation?.[2] || 0) * Math.PI / 180;
         }
+        if (track.meshes) {
+          const alpha=mix(a?.opacity ?? 255,b?.opacity ?? 255)/255;
+          plane.setEnabled((!keys.length || frame>=keys[0].frame) && alpha>0);
+          for (const mesh of track.meshes) mesh.visibility=alpha;
+          if (a && b) for (const [i,axis] of ['x','y','z'].entries()) plane.rotation[axis]=mix(a.rotation?.[i]||0,b.rotation?.[i]||0)*Math.PI/180;
+          continue;
+        }
         const texIndex = track.loop ? Math.floor(frame) % frames.length : Math.min(frames.length - 1, Math.floor(frame));
         const texture = this.getTexture(frames[texIndex]);
         if (!texture?.isReady()) { plane.setEnabled(false); continue; }
-        plane.setEnabled(true);
+        plane.setEnabled(!keys.length || frame >= keys[0].frame);
         if (mat.emissiveTexture !== texture) {
           mat.emissiveTexture = mat.diffuseTexture = mat.opacityTexture = texture;
         }
@@ -210,6 +254,9 @@ export class FlyffEffectRuntime {
   }
 
   dispose() {
+    this.disposed=true;
+    for (const load of this.meshCache.values()) void load.then(c=>c?.dispose());
+    this.meshCache.clear(); this.effectCache.clear();
     for (const inst of this.activeInstances) {
       for (const mesh of inst.meshes) mesh.dispose(false, false);
       for (const mat of inst.mats) mat.dispose(false, false);

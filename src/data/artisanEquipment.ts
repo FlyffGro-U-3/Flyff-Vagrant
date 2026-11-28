@@ -6,11 +6,11 @@ import type { MonsterElement } from './bestiary.ts';
 
 const classes = ['DK','DW','ELF','DL','MG'] as const;
 const classCraft = {
-  DK: { weapon: 'Espada', sets: ['Leather','Dragon','Great Dragon','Volcano'], vendor: 'blacksmith' },
-  DW: { weapon: 'Báculo', sets: ['Pad','Legendary','Grand Soul','Grand Soul'], vendor: 'magic' },
-  ELF: { weapon: 'Arco', sets: ['Vine','Guardian','Divine','Divine'], vendor: 'magic' },
-  DL: { weapon: 'Cetro', sets: ['Light Plate','Dark Steel','Dark Master','Dark Master'], vendor: 'blacksmith' },
-  MG: { weapon: 'Sable', sets: ['Storm Crow','Hurricane','Volcano','Great Dragon'], vendor: 'blacksmith' },
+  DK: { weapon: 'Espada', vendor: 'blacksmith' },
+  DW: { weapon: 'Báculo', vendor: 'magic' },
+  ELF: { weapon: 'Arco', vendor: 'magic' },
+  DL: { weapon: 'Cetro', vendor: 'blacksmith' },
+  MG: { weapon: 'Sable', vendor: 'blacksmith' },
 } as const;
 const finishes = [
   ['Bruma',0x4baabd,'tide'], ['Sauce',0x85ab68,'venom'], ['Ascua',0xf56845,'ember'],
@@ -35,16 +35,16 @@ const armorSlots: [ItemSlot,string][] = [
 for (const [c, classType] of classes.entries()) {
   const spec = classCraft[classType];
   const vendors: NpcDef['role'][] = spec.vendor === 'blacksmith' ? ['blacksmith'] : [spec.vendor,'blacksmith'];
-  for (const [origin, metal] of [['Madrigal',0xcbb967], ['Lorencia',0x7f91ad]] as const) {
+  for (const [origin, metal] of [['Madrigal',0xcbb967], ['Darkon',0x7f91ad]] as const) {
     for (let variant = 0; variant < 20; variant++) {
       const [finish, trim, element] = finishes[variant % finishes.length];
-      const style = (variant + (origin === 'Lorencia' ? 2 : 0)) % 5;
+      const style = (variant + (origin === 'Darkon' ? 2 : 0)) % 5;
       const key = `artisan-${classType.toLowerCase()}-${origin.toLowerCase()}-${variant+1}`;
       const label = `${spec.weapon} ${finish} ${variant < 10 ? 'Viajera' : 'Real'} · ${origin}`;
       // NPC portrait, shop preview and equipped weapon share this textured mesh.
       const models = armaments[classType];
-      armamentPaths.set(label, models[(variant + (origin === 'Lorencia' ? 5 : 0)) % models.length]);
-      weapons.set(label, { key, label, classType, metal, trim, element, style, length: (origin === 'Lorencia' ? 1.00 : .83) + (variant % 10)*.023 + (variant >= 10 ? .09 : 0) });
+      armamentPaths.set(label, models[(variant + (origin === 'Darkon' ? 5 : 0)) % models.length]);
+      weapons.set(label, { key, label, classType, metal, trim, element, style, length: (origin === 'Darkon' ? 1.00 : .83) + (variant % 10)*.023 + (variant >= 10 ? .09 : 0) });
       ARTISAN_CATALOG.push({
         id: key, name: label, slot: 'weapon', category: 'weapon', setName: `Forja de ${origin}`,
         rarity: variant >= 15 ? 'excellent' : 'normal', enhanceLevel: Math.floor(variant / 5),
@@ -56,8 +56,9 @@ for (const [c, classType] of classes.entries()) {
   }
   const moods = ['del Alba', 'del Viento', 'de la Guardia', 'de la Vigilia', 'del Coral', 'del Sol', 'de la Escarcha', 'del Ocaso', 'del Eclipse', 'de las Estrellas'];
   for (let i = 0; i < moods.length; i++) {
-    const guild = i < 4 ? 'Madrigal' : 'Lorencia';
-    const setName = `${classType} ${moods[i]} · ${guild}`;
+    const guild = i < 4 ? 'Madrigal' : 'Darkon';
+    const profession=({DK:'Slayer',DW:'Mentalist',ELF:'Crackshooter',DL:'Force Master',MG:'Arcanist'})[classType];
+    const setName = `${profession} ${moods[i]} · ${guild}`;
     armor.set(setName, { base: families[classType][i], color: finishes[(c*3+i*2)%finishes.length][1] });
     for (const [slot, piece] of armorSlots) {
       const heavy = slot === 'armor' || slot === 'pants';

@@ -256,7 +256,11 @@ class CloudSyncManager {
       const byName = await db.accounts.where('username').equals(copy.account.username).first();
       if (byName && byName.id !== copy.account.id) throw new Error('Ya existe otra cuenta local con ese nombre.');
       if (!account || account.updatedAt <= copy.account.updatedAt) {
-        await db.accounts.put({ ...copy.account, isSynced: true });
+        const vault = copy.account.vault?.map(item => {
+          const owner = copy.characters.find(ch => ch.id === item.charId);
+          return restoreEquipment(item,owner?.classType ?? item.classFilter?.[0] ?? 'DK',owner?.sex ?? item.sexFilter ?? 'male');
+        });
+        await db.accounts.put({ ...copy.account, vault, isSynced: true });
         applied ||= !account || account.updatedAt < copy.account.updatedAt;
       }
       for (const ch of copy.characters) {

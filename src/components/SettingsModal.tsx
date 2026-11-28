@@ -121,7 +121,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="flex items-center justify-between pt-2 border-t border-slate-800">
               <span className="text-xs font-semibold text-slate-200 inline-flex items-center gap-1.5">
                 <Music className="w-4 h-4 text-sky-400" />
-                Música de MuGro-up&apos; ({Math.round(settings.musicVolume * 100)}%)
+                Música de Flyff Vagrant ({Math.round(settings.musicVolume * 100)}%)
               </span>
               <button
                 type="button"
@@ -167,6 +167,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="w-full accent-purple-500 cursor-pointer"
             />
 
+            <button type="button" className="realm-button px-3 text-xs" onClick={()=>patch({cameraDistance:7})}>Restablecer a 7 m</button>
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"

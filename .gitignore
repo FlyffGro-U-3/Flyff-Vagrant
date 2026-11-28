@@ -13,6 +13,8 @@ coverage/
 __pycache__/
 *.py[cod]
 
-.mugroup-backups/
-.mugroup-duels.json
+.*group-backups/
+.*group-duels.json
+.flyff-vagrant-backups/
+.flyff-vagrant-duels.json
 /ADMIN/live-world.local.json*

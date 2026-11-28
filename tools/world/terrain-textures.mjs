@@ -63,7 +63,7 @@ export function repairTerrainTexture(glb) {
 }
 
 export function terrainTextures() {
-  const tilesPath = 'mugroup/mundo/tiles';
+  const tilesPath = 'flyff-vagrant/mundo/tiles';
   const originals = new URL(`../../public/${tilesPath}/`, import.meta.url);
   const cache = new Map();
   const getTile = id => {
@@ -75,7 +75,7 @@ export function terrainTextures() {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const path = req.url?.split('?')[0];
-        const tile = path?.match(/\/mugroup\/mundo\/tiles\/(\d+_\d+)\/terrain\.glb$/);
+        const tile = path?.match(/\/flyff-vagrant\/mundo\/tiles\/(\d+_\d+)\/terrain\.glb$/);
         if (!tile || !['GET', 'HEAD'].includes(req.method)) return next();
         try {
           const asset = getTile(tile[1]);

@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image,ImageDraw
 ROOT=Path(__file__).resolve().parents[2]
 PUBLIC=ROOT/'public'
-OUT=PUBLIC/'mugroup/ui'
+OUT=PUBLIC/'flyff-vagrant/ui'
 def scene(path):
     b=path.read_bytes(); length=struct.unpack_from('<I',b,12)[0]
     doc=json.loads(b[20:20+length]);buf=b[length+28:]
@@ -57,10 +57,10 @@ def paint(chunks,path,slot='',tint=None):
     im.resize((96,96),Image.Resampling.LANCZOS).save(path,quality=88)
 if __name__=='__main__':
     dest=OUT/'items';dest.mkdir(exist_ok=True,parents=True)
-    for f in sorted((PUBLIC/'mugroup/equipo').glob('*.glb')):
+    for f in sorted((PUBLIC/'flyff-vagrant/equipo').glob('*.glb')):
         chunks=scene(f)
         if f.stem.endswith(('_male','_female')):
             for slot in ['helm','armor','pants','gloves','boots']:paint(chunks,dest/(f.stem+'-'+slot+'.webp'),slot)
         else:paint(chunks,dest/(f.stem+'.webp'))
-    for key,model,tint in [('red','mugroup/monstruos/meteonyker',[1.5,.54,.42]),('gold','mugroup/monstruos/meteonyker',[1.6,1.25,.4]),('kundum','mugroup/monstruos/glaphan',None),('selupan','mugroup/monstruos/clockwork',None),('medusa','mugroup/monstruos/kern',None)]:
+    for key,model,tint in [('red','flyff-vagrant/monstruos/meteonyker',[1.5,.54,.42]),('gold','flyff-vagrant/monstruos/meteonyker',[1.6,1.25,.4]),('kundum','flyff-vagrant/monstruos/glaphan',None),('selupan','flyff-vagrant/monstruos/clockwork',None),('medusa','flyff-vagrant/monstruos/kern',None)]:
         paint(scene(PUBLIC/(model+'.glb')),OUT/('event-'+key+'.webp'),tint=tint)

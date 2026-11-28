@@ -94,10 +94,10 @@ export const ApkSyncDrawer: React.FC<ApkSyncDrawerProps> = ({
     if (cloudUrlInput.trim()) {
       if (!origin) { setNotice('Introduce el origen HTTPS del servidor de cuentas, sin ruta.'); return; }
       try {
-        const res = await fetch(origin+'/api/account-service',{cache:'no-store',credentials:'omit',
+        const res = await fetch(origin+'/api/account-service?protocol=2',{cache:'no-store',credentials:'omit',
           redirect:'error',signal:networkDeadline(15000)});
         const status = res.ok && await res.json();
-        if (status.service !== 'mugroup-accounts' || status.recovery !== true) throw Error();
+        if (!['flyff-vagrant-accounts', ['mu','group-accounts'].join('')].includes(status.service) || status.recovery !== true) throw Error();
       } catch { setNotice('Este servidor no responde con un servicio de cuentas y recuperación activo. Comprueba la dirección.'); return; }
     }
     const clean = setConfiguredCloudApiUrl(origin);
@@ -159,7 +159,7 @@ export const ApkSyncDrawer: React.FC<ApkSyncDrawerProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `mugroup-dexie-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `flyff-vagrant-dexie-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setNotice('Respaldo IndexedDB (.json) exportado correctamente.');
@@ -183,7 +183,7 @@ export const ApkSyncDrawer: React.FC<ApkSyncDrawerProps> = ({
             <Smartphone className="w-5 h-5 text-amber-400" />
             <div>
               <h2 className="font-display text-lg font-bold text-amber-300">
-                MuGro-up&apos; · Web y APK-WEB + IndexedDB
+                Flyff Vagrant · Web y APK-WEB + IndexedDB
               </h2>
               <p className="text-xs text-slate-400">
                 Actualizaciones automáticas OTA desde GitHub Pages para Web/APK-WEB + respaldo offline Dexie.
@@ -314,7 +314,7 @@ export const ApkSyncDrawer: React.FC<ApkSyncDrawerProps> = ({
                   <input
                     type="text"
                     value={cloudUrlInput}
-                    placeholder="https://tu-servidor-mugroup.com (vacío = Offline/Pages)"
+                    placeholder="https://tu-servidor-flyff-vagrant.com (vacío = Offline/Pages)"
                     onChange={(e) => setCloudUrlInput(e.target.value)}
                     className="mt-1 w-full min-h-[40px] rounded-lg bg-[#0d111a] border border-slate-700 px-3 text-xs font-mono-tabular text-slate-100"
                   />

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-manifest = json.loads(Path('public/mugroup/mundo/mundo.json').read_text())
+manifest = json.loads(Path('public/flyff-vagrant/mundo/mundo.json').read_text())
 ox, oz = manifest['sourceOrigin']
 size = manifest['sizeMeters']
 models = {Path(file).stem for file in json.loads(Path('src/data/creatureModels.json').read_text())}

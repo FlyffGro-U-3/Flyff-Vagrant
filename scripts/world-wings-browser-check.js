@@ -4,7 +4,7 @@
   const engine = window.__muEngine;
   if (!engine?.flyff.actor) throw Error('Engine unavailable');
   const { getStarterItemsForMuClass } = await import('/src/data/muSkillsAndClasses.ts');
-  const library = await (await fetch('/mugroup/equipo.json')).json();
+  const library = await (await fetch('/flyff-vagrant/equipo.json')).json();
   const config = await (await fetch('/ADMIN/items.json')).json();
   const assets = [...new Map([...Object.entries(library.wings).map(([name, file]) => [file, name]),
     ...config.wingCatalog.map(({glb, name}) => [glb, name])]).entries()];

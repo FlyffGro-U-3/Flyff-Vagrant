@@ -3,7 +3,7 @@ from array import array
 import json
 from PIL import Image
 
-base = 'public/mugroup/'
+base = 'public/flyff-vagrant/'
 m = json.load(open(base+'mundo/mundo.json'))
 h = array('f',open(base+'mundo/heightmap.f32','rb').read())
 water = {(int(w['x']//32),int(w['z']//32)): w['height'] for t in m['tiles'] for w in t['water']}

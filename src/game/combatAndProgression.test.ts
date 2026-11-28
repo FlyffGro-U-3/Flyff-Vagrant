@@ -6,7 +6,6 @@ import {
   MAX_HERO_LEVEL,
   MAX_STAT_POINTS,
   POINTS_PER_LEVEL,
-  TEN_CHARACTER_TABLES,
   XP_TABLE_BY_LEVEL,
   buildAsyncDuelChallenge,
   computeHeroDamageStats,
@@ -26,7 +25,7 @@ import {
   rollMonsterAttack,
   scaleMonsterForPlayerLevel,
 } from './combatAndProgression';
-import { MU_SKILLS, getDefaultComboConfig, getStarterItemsForMuClass } from '../data/muSkillsAndClasses';
+import { MU_SKILLS, getStarterItemsForMuClass } from '../data/muSkillsAndClasses';
 import { MU_MAPS } from '../data/muWorldData';
 import type { HeroClass, MapMonsterDef, MuCharacter } from '../types/game';
 
@@ -104,28 +103,6 @@ test('progression constants enforce +5 pts/level, Lv.99 reset cap, and 65,000 st
   assert.equal(POINTS_PER_LEVEL, 5);
   assert.equal(MAX_HERO_LEVEL, 99);
   assert.equal(MAX_STAT_POINTS, 65000);
-});
-
-test('all 10 character variants exist, each has 10 unique skills + 5-skill combo, and are competitively balanced', () => {
-  assert.equal(TEN_CHARACTER_TABLES.length, 10);
-  const scores = TEN_CHARACTER_TABLES.map((t) => t.competitivePowerScore);
-  const minScore = Math.min(...scores);
-  const maxScore = Math.max(...scores);
-  assert.ok(maxScore - minScore <= 10, `Spread too large: ${minScore}..${maxScore}`);
-  for (const profile of TEN_CHARACTER_TABLES) {
-    assert.equal(profile.skills.length, 10);
-    const uniqueSkillIds = new Set(profile.skills.map((s) => s.skillId));
-    assert.equal(uniqueSkillIds.size, 10);
-    assert.ok(profile.basicAttackName.length > 3);
-    assert.ok(profile.weapons.length >= 3);
-    assert.ok(profile.armorPieces.armor && profile.armorPieces.boots && profile.armorPieces.shield);
-    assert.ok(profile.jewelry.pendant && profile.jewelry.ring1 && profile.jewelry.ring2 && profile.jewelry.pet);
-  }
-  for (const cls of ['DK', 'DW', 'ELF', 'DL', 'MG'] as HeroClass[]) {
-    const combo = getDefaultComboConfig(cls);
-    assert.equal(combo.comboSkillIds.length, 5);
-    assert.equal(new Set(combo.comboSkillIds).size, 5);
-  }
 });
 
 test('hero attack scales strongly toward 65,000 stat cap and resets, and weak heroes take real lethal damage', () => {

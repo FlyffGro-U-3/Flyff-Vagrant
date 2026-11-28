@@ -4,12 +4,12 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from descargar import ENTRIES, fetch
 
-dest = Path(__file__).resolve().parents[2] / 'public/mugroup/ui/items'
+dest = Path(__file__).resolve().parents[2] / 'public/flyff-vagrant/ui/items'
 def convert(icon):
     stem = icon.stem
     if stem.startswith('item_'):
         source = stem.replace('item_', 'itm_', 1)
-    elif stem.startswith('wing_mugroup_'):
+    elif stem.startswith('wing_flyff-vagrant_'):
         source = 'itm_ridridwin' + stem.split('_')[-1]
     else:
         return

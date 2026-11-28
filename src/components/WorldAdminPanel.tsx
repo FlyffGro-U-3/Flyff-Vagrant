@@ -33,6 +33,7 @@ function NumericFields<K extends string>({ fields, values, update, label }: {
     </label>)}
   </div>;
 }
+const {count: _fixedCount,...editableInvasionFields}=invasionFields;
 const positionFields = { x: [40, 3032], z: [40, 3032] } as const;
 const groupFields = { ...positionFields, count: [1, 16] } as const;
 
@@ -143,11 +144,11 @@ export function WorldAdminPanel({ initial, session, onClose, onPublished }: {
           <option value="">Mapa original</option>
           {mapKeys.map(key => <option key={key} value={key}>{MU_MAPS.find(map => map.id === key)?.name}</option>)}
         </select></label>
-        <NumericFields fields={{ ...invasionFields, ...positionFields }} label={{ hp: 'Multiplicador de vida' }}
+        <NumericFields fields={editableInvasionFields} label={{ hp: 'Multiplicador de vida' }}
           values={draft.invasions[invasion] ?? {}} update={(key, value) => setDraft(d => ({ ...d,
             invasions: { ...d.invasions, [invasion]: { ...d.invasions[invasion], [key]: value } },
           }))} />
-        <p className="text-xs text-slate-300">Deja ambas coordenadas vacías para conservar las ubicaciones variables del evento.</p>
+        <p className="text-xs text-slate-300">Cada evento distribuye cinco jefes por el mapa indicado.</p>
       </>}
 
       <button className={buttonClass} type="button" disabled={pending || expired} onClick={async () => {

@@ -89,7 +89,7 @@ class MuSoundSynth {
   private async ensureSoundMap(): Promise<Record<string, string>> {
     if (this.soundMap) return this.soundMap;
     if (!this.soundMapPromise) {
-      this.soundMapPromise = fetch('./mugroup/efectos-audio.json')
+      this.soundMapPromise = fetch('./flyff-vagrant/efectos-audio.json')
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           this.soundMap = (data?.sounds as Record<string, string>) || {};
@@ -118,7 +118,7 @@ class MuSoundSynth {
   }
 
   private soundUrl(rel: string): string {
-    return rel.startsWith('../') ? `./${rel.slice(3)}` : `./mugroup/${rel}`;
+    return rel.startsWith('../') ? `./${rel.slice(3)}` : `./flyff-vagrant/${rel}`;
   }
 
   private playUrl(url: string, gain = 1.0): boolean {
@@ -193,7 +193,7 @@ class MuSoundSynth {
       this.musicAudio = null;
     }
     try {
-      const audio = new Audio(`./mugroup/audio/music/bgm_${resolved}.ogg`);
+      const audio = new Audio(`./flyff-vagrant/audio/music/bgm_${resolved}.ogg`);
       audio.loop = true;
       audio.volume = this.muted || !this.musicEnabled ? 0 : Math.max(0, Math.min(1, this.musicVolume));
       this.musicAudio = audio;
@@ -279,22 +279,22 @@ class MuSoundSynth {
   }
 
   public playHit(sex: 'male' | 'female' = 'male') {
-    this.playUrl(`./mugroup/audio/hurt_${sex}.wav`, 0.72);
+    this.playUrl(`./flyff-vagrant/audio/hurt_${sex}.wav`, 0.72);
     this.tone(135, 0.09, 'square', 0.05);
   }
 
   public playPotion() {
-    this.playUrl('./mugroup/audio/potion.wav', 0.85);
+    this.playUrl('./flyff-vagrant/audio/potion.wav', 0.85);
     this.tone(540, 0.09, 'sine', 0.06);
   }
 
   public playEquip(isWing = false) {
-    this.playUrl(`./mugroup/audio/${isWing ? 'equip_wing' : 'equip_armor'}.wav`, 0.85);
+    this.playUrl(`./flyff-vagrant/audio/${isWing ? 'equip_wing' : 'equip_armor'}.wav`, 0.85);
     this.tone(isWing ? 620 : 380, 0.12, 'triangle', 0.06);
   }
 
   public playForge(success: boolean) {
-    this.playUrl(`./mugroup/audio/${success ? 'levelup' : 'dark'}.wav`, 0.85);
+    this.playUrl(`./flyff-vagrant/audio/${success ? 'levelup' : 'dark'}.wav`, 0.85);
     if (success) {
       this.tone(523.25, 0.12, 'triangle', 0.07);
     } else {
@@ -303,22 +303,22 @@ class MuSoundSynth {
   }
 
   public playJewelDrop() {
-    this.playUrl('./mugroup/audio/drop_ding.wav', 0.85);
+    this.playUrl('./flyff-vagrant/audio/drop_ding.wav', 0.85);
     this.tone(987.77, 0.1, 'sine', 0.06);
   }
 
   public playLevelUp() {
-    this.playUrl('./mugroup/audio/levelup.wav', 0.9);
+    this.playUrl('./flyff-vagrant/audio/levelup.wav', 0.9);
     this.tone(659.25, 0.18, 'triangle', 0.08);
   }
 
   public playTradeSync() {
-    this.playUrl('./mugroup/audio/pickup.wav', 0.8);
+    this.playUrl('./flyff-vagrant/audio/pickup.wav', 0.8);
     this.tone(587.33, 0.1, 'sine', 0.06);
   }
 
   public playJump(sex: 'male' | 'female' = 'male') {
-    this.playUrl(`./mugroup/audio/jump_${sex}.wav`, 0.75);
+    this.playUrl(`./flyff-vagrant/audio/jump_${sex}.wav`, 0.75);
     const base = sex === 'female' ? 320 : 240;
     this.tone(base, 0.07, 'sine', 0.05);
   }
@@ -339,15 +339,15 @@ class MuSoundSynth {
     if (now - last < 750) return;
     this.monsterSfxThrottle.set(throttleKey, now);
     if (base === 'besibigfoot' && event !== 'idle1') {
-      this.playUrl(`./mugroup/audio/npc_besibigfoot_${event}.wav`, .65);
+      this.playUrl(`./flyff-vagrant/audio/npc_besibigfoot_${event}.wav`, .65);
       return;
     }
     const voice = base+'-'+event;
-    if (monsterVoices.has(voice)) { this.playUrl('./mugroup/audio/voces/'+voice+'.ogg',.65); return; }
+    if (monsterVoices.has(voice)) { this.playUrl('./flyff-vagrant/audio/voces/'+voice+'.ogg',.65); return; }
     const heavy = ['bang', 'grrr', 'rockmuscle', 'clockwork', 'jackhammer'].includes(cleanName);
     const flying = ['aibatt', 'flybat', 'meteonyker'].includes(cleanName);
-    const clip = event === 'die1' ? (heavy ? 'mugroup/audio/stomp' : 'mugroup/audio/wind')
-      : event === 'dmg1' ? 'mugroup/audio/hit_sword' : heavy ? 'mugroup/audio/stomp' : flying ? 'mugroup/audio/wind' : 'mugroup/audio/swing';
+    const clip = event === 'die1' ? (heavy ? 'flyff-vagrant/audio/stomp' : 'flyff-vagrant/audio/wind')
+      : event === 'dmg1' ? 'flyff-vagrant/audio/hit_sword' : heavy ? 'flyff-vagrant/audio/stomp' : flying ? 'flyff-vagrant/audio/wind' : 'flyff-vagrant/audio/swing';
     this.playUrl(`./${clip}.wav`, 0.65);
   }
 

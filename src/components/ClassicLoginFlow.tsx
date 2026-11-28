@@ -62,7 +62,7 @@ interface ClassicLoginFlowProps {
 const PRESET_QUESTIONS_1 = [
   '¿Nombre de tu primera mascota?',
   '¿Ciudad donde naciste?',
-  '¿Nombre de la ciudad inicial de MU?',
+  '¿Nombre de la ciudad inicial de Flyff?',
   '¿Tu comida favorita de niño?',
 ];
 
@@ -258,11 +258,11 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
 
   return (
     <div className={`realm-screen realm-${stage} absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 overflow-y-auto mu-scroll`}
-      style={stage === 'login' ? {backgroundImage: `url(./mugroup/portadas/${{login:'acceso',register:'registro',recover:'recuperacion'}[authTab]}.webp)`} : undefined}>
+      style={stage === 'login' ? {backgroundImage: `url(./flyff-vagrant/portadas/${{login:'acceso',register:'registro',recover:'recuperacion'}[authTab]}.webp)`} : undefined}>
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-3 shrink-0 flex-wrap">
         <div className="flex items-center gap-3 text-xs text-amber-200/90 font-mono-tabular">
-          <span>MuGro'up · Crónicas del reino</span>
+          <span>Flyff Vagrant · Crónicas del reino</span>
           <span className="text-slate-500">·</span>
           <span className={`inline-flex items-center gap-1 ${syncStatus.isOnline ? 'text-emerald-300' : 'text-amber-300'}`}>
             {syncStatus.isOnline ? <Cloud className="w-3.5 h-3.5" /> : <CloudOff className="w-3.5 h-3.5" />}
@@ -294,7 +294,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
       {stage === 'login' && (
         <div className="realm-auth my-auto w-full max-w-lg space-y-3 py-2">
           <div className="text-center">
-            <svg viewBox="0 0 460 80" className="w-full max-w-[330px] mx-auto h-auto" role="img" aria-label="MuGro-up'">
+            <svg viewBox="0 0 460 80" className="w-full max-w-[330px] mx-auto h-auto" role="img" aria-label="Flyff Vagrant">
               <defs>
                 <linearGradient id="muS6Gold" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#fef3c7" />
@@ -312,7 +312,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                 fontSize="40"
                 letterSpacing="4"
               >
-                MUGRO-UP&apos;
+                Flyff Vagrant
               </text>
               <text
                 x="230"
@@ -756,7 +756,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                   {HERO_APPEARANCES.map(look => <button key={look.id} type="button" aria-pressed={newAppearance?.id === look.id}
                     className="realm-astral rounded-lg border p-2 text-left text-xs" onClick={() => {
                       setNewAppearanceId(look.id); setNewCharClass(look.classId); onPreviewClass(look.classId,newCharSex,look.id);
-                    }}><strong>{heroAppearanceName(look,newCharSex)}</strong><br/>Magia astral · Mago</button>)}
+                    }}><strong>{heroAppearanceName(look,newCharSex)}</strong><br/>Mentalist · Magia a distancia y protección con PM</button>)}
                 </div>
                 <fieldset className="flex gap-2" aria-label="Variante del personaje">
                   {(['male', 'female'] as const).map(sex => <button key={sex} type="button"
@@ -801,7 +801,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                 className="min-h-[54px] px-8 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-display font-bold text-base inline-flex items-center justify-center gap-2.5 shadow-2xl cursor-pointer"
               >
                 <Play className="w-5 h-5 fill-current" />
-                INGREAS A MuGro'up
+                INGRESAR A Flyff Vagrant
               </button>
               <div className="text-xs text-slate-300 font-mono-tabular flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />

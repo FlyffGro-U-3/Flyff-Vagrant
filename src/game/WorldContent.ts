@@ -100,7 +100,7 @@ const NATURAL_MODEL = /(?:tree|plant|root|rock|boulder|mountain|grass|flower|shr
 let cachedPersonajes: PersonajeConfig[] | null = null;
 export async function loadPersonajesManifest(): Promise<PersonajeConfig[]> {
   if (cachedPersonajes) return cachedPersonajes;
-  const res = await fetch('./mugroup/personajes.json');
+  const res = await fetch('./flyff-vagrant/personajes.json');
   cachedPersonajes = (await res.json()) as PersonajeConfig[];
   return cachedPersonajes;
 }
@@ -173,7 +173,7 @@ export class FlyffActor {
 
   public async load(): Promise<void> {
     const splitPath = (rel: string) => {
-      const full = `./mugroup/${rel}`;
+      const full = `./flyff-vagrant/${rel}`;
       const idx = full.lastIndexOf('/');
       return { rootUrl: full.slice(0, idx + 1), fileName: full.slice(idx + 1) };
     };
@@ -425,8 +425,8 @@ export class FlyffWorldStreamer {
 
   private async loadTerrainManifest(): Promise<MundoManifest> {
     const [mRes, hRes] = await Promise.all([
-      fetch('./mugroup/mundo/mundo.json'),
-      fetch('./mugroup/mundo/heightmap.f32'),
+      fetch('./flyff-vagrant/mundo/mundo.json'),
+      fetch('./flyff-vagrant/mundo/heightmap.f32'),
     ]);
     if (!mRes.ok || !hRes.ok) throw new Error('No se encontraron los datos del mundo.');
     const [manifest, buf] = await Promise.all([mRes.json() as Promise<MundoManifest>, hRes.arrayBuffer()]);
@@ -482,7 +482,7 @@ export class FlyffWorldStreamer {
   private async getCollisionGeometry(path: string): Promise<CollisionGeometryData | null> {
     if (this.collisionCache.has(path)) return this.collisionCache.get(path)!;
     try {
-      const res = await fetch(`./mugroup/${path}`);
+      const res = await fetch(`./flyff-vagrant/${path}`);
       if (!res.ok) return null;
       const data = (await res.json()) as CollisionGeometryData;
       this.collisionCache.set(path, data);
@@ -582,7 +582,7 @@ export class FlyffWorldStreamer {
   }
 
   private async loadTile(tileDef: MundoTileDef, clock: number): Promise<void> {
-    const tFull = `./mugroup/${tileDef.terrain}`;
+    const tFull = `./flyff-vagrant/${tileDef.terrain}`;
     const idx = tFull.lastIndexOf('/');
     const terrainContainer = await SceneLoader.LoadAssetContainerAsync(
       tFull.slice(0, idx + 1),
@@ -617,7 +617,7 @@ export class FlyffWorldStreamer {
       } else if (m.material) {
         m.material.backFaceCulling = false;
         if (volcano && overlaps && m.material instanceof PBRMaterial && m.material.albedoTexture) {
-          this.volcanicTextures ??= [new Texture('./mugroup/ui/basalt.webp',this.scene),new Texture('./mugroup/ui/magma.webp',this.scene)];
+          this.volcanicTextures ??= [new Texture('./flyff-vagrant/ui/basalt.webp',this.scene),new Texture('./flyff-vagrant/ui/magma.webp',this.scene)];
           const material = craterMaterial(this.scene,m.material.albedoTexture,volcano,...this.volcanicTextures);
           m.material = material;
           volcanicSurfaces.push(material);
@@ -682,7 +682,7 @@ export class FlyffWorldStreamer {
       if (!container) {
         const file = manifest.models[obj.model]?.file;
         if (!file) continue;
-        const path = `./mugroup/${file}`;
+        const path = `./flyff-vagrant/${file}`;
         const split = path.lastIndexOf('/') + 1;
         try {
           container = await SceneLoader.LoadAssetContainerAsync(path.slice(0, split), path.slice(split), this.scene);

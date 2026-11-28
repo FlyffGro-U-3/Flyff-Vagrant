@@ -11,7 +11,7 @@ const x=transform(old),y=transform(next);if(x.length!==y.length)throw Error('ver
  result.equipment=await (async()=>{
 const e=window.__muEngine,f=e.flyff,assert=(v,m)=>{if(!v)throw Error(m)};e.setMode('character_select');
 const {getStarterItemsForMuClass}=await import('/src/data/muSkillsAndClasses.ts');
-const lib=await (await fetch('/mugroup/equipo.json')).json(),report={sets:0,weapons:0,cloth:false};
+const lib=await (await fetch('/flyff-vagrant/equipo.json')).json(),report={sets:0,weapons:0,cloth:false};
 for(const sex of ['male','female']){
  let items=getStarterItemsForMuClass('fixture','Fixture','DK');await e.syncHeroAppearance('DK',items,sex);
  for(const setName of Object.keys(lib.sets)){

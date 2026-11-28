@@ -9,7 +9,7 @@ from descargar import REV, fetch
 
 NAME = "BesiBigfoot"
 MODEL = f"{c.MODEL}mvr_{NAME}"
-OUT = Path(__file__).resolve().parents[2] / "public" / "mugroup"
+OUT = Path(__file__).resolve().parents[2] / "public" / "flyff-vagrant"
 g = c.GLB()
 bones = c.chr_data(fetch(MODEL + ".chr"), attachments_required=False)["bones"]
 root = g.node("Beast Overlord Khan")

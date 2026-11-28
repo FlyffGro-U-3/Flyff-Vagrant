@@ -64,7 +64,7 @@ jobs:
       - name: Upload downloadable web build
         uses: actions/upload-artifact@v7
         with:
-          name: mugroup-web
+          name: flyff-vagrant-web
           path: dist
           include-hidden-files: true
           if-no-files-found: error

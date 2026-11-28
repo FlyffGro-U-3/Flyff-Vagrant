@@ -56,10 +56,10 @@ export default defineConfig({
         globIgnores: ['assets/aistudio/**'],
         runtimeCaching: [
           {
-            urlPattern: /\/mugroup\/.*/i,
+            urlPattern: /\/flyff-vagrant\/.*/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'mugroup-assets-cache',
+              cacheName: 'flyff-vagrant-assets-cache',
               expiration: {
                 maxEntries: 600,
                 maxAgeSeconds: 60 * 60 * 24 * 30,
@@ -70,7 +70,7 @@ export default defineConfig({
             urlPattern: /\/ADMIN\/.*/i,
             handler: 'NetworkFirst',
             options: {
-              cacheName: 'mugroup-admin-cache',
+              cacheName: 'flyff-vagrant-admin-cache',
               expiration: {
                 maxEntries: 20,
                 maxAgeSeconds: 60 * 60 * 24 * 7,
@@ -80,9 +80,9 @@ export default defineConfig({
         ],
       },
       manifest: {
-        name: "MuGro-up' · APK-WEB",
-        short_name: "APK-WEB",
-        description: "Juego Web3D MuGro-up' Offline-First con Babylon.js, Dexie IndexedDB y salas en red local.",
+        name: "Flyff Vagrant · APK-WEB",
+        short_name: "Flyff Vagrant",
+        description: "Juego Web3D Flyff Vagrant Offline-First con Babylon.js, Dexie IndexedDB y salas en red local.",
         theme_color: '#0c1018',
         background_color: '#0c1018',
         display: 'standalone',

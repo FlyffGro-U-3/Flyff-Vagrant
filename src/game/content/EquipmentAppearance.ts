@@ -87,8 +87,8 @@ const BODY_MESH_MAP: Record<string, string[]> = {
   feet: ['body_feet'],
 };
 
-function resolveMugroupUrl(relPath: string): { rootUrl: string; fileName: string } {
-  const full = new URL(relPath, new URL('./mugroup/', document.baseURI)).href;
+function resolveVagrantUrl(relPath: string): { rootUrl: string; fileName: string } {
+  const full = new URL(relPath, new URL('./flyff-vagrant/', document.baseURI)).href;
   const idx = full.lastIndexOf('/');
   return {
     rootUrl: full.slice(0, idx + 1),
@@ -323,7 +323,7 @@ export class EquipmentAppearance {
 
     const loadContainer = async (rel: string): Promise<AssetContainer | null> => {
       try {
-        const { rootUrl, fileName } = resolveMugroupUrl(rel);
+        const { rootUrl, fileName } = resolveVagrantUrl(rel);
         return await SceneLoader.LoadAssetContainerAsync(rootUrl, fileName, this.scene);
       } catch {
         return null;
@@ -342,7 +342,7 @@ export class EquipmentAppearance {
       weaponFile ? loadContainer(weaponFile) : Promise.resolve(null),
       offhandFile ? loadContainer(offhandFile) : Promise.resolve(null),
       wingFile ? loadContainer(wingFile) : Promise.resolve(null),
-      pet ? loadContainer('equipo/pet_angel_white.glb') : null,
+      pet ? loadContainer('monstruos/aibatt.glb') : null,
       jewelryLoad,
       ...setLoadTasks,
     ]);
@@ -675,14 +675,15 @@ export class EquipmentAppearance {
       const root = petContainer.meshes[0];
       root.parent = actor.root;
       root.position.set(.85,.65,-.55);
-      root.scaling.scaleInPlace(.55);
+      const bounds=root.getHierarchyBoundingVectors(true);
+      root.scaling.scaleInPlace(.65/Math.max(.01,bounds.max.y-bounds.min.y));
       for (const mesh of petContainer.meshes) {
         mesh.isPickable = false;
         if (mesh.getTotalVertices()) applyEnhanceGlow(mesh,pet.enhanceLevel);
       }
       petContainer.animationGroups.find(a=>a.name==='stand')?.start(true);
       Object.assign(actor.gear.pet,{equipped:true, meshes:petContainer.meshes, containers:[petContainer],itemName:pet.name});
-      if (pet.enhanceLevel>=6) this.attachItemSparkles(actor,root,pet.enhanceLevel);
+      if ((pet.durability ?? 100)>0) this.attachItemSparkles(actor,root,Math.max(9,pet.enhanceLevel));
     }
     jewelry.forEach((container, index)=>{
       if (!container) return;
@@ -750,7 +751,7 @@ export class EquipmentAppearance {
     if (adminOpts?.wingAuraParticlesEnabled !== false) {
       try {
         const ps = new ParticleSystem(`wing_aura_${Date.now()}`, 28 + evoTier * 14, this.scene);
-        const tex = new Texture('./mugroup/'+(wing?.auraTexture ?? 'efectos/texturas/sfx_genlight01-1.png'), this.scene, false, true);
+        const tex = new Texture('./flyff-vagrant/'+(wing?.auraTexture ?? 'efectos/texturas/sfx_genlight01-1.png'), this.scene, false, true);
         tex.hasAlpha = true;
         ps.particleTexture = tex;
         ps.emitter = wingSocket as unknown as AbstractMesh;
@@ -781,7 +782,7 @@ export class EquipmentAppearance {
     try {
       const ps = new ParticleSystem(`item_shine_${Date.now()}`, 24, this.scene);
       const opts = getAdminConfigSync()['item-options'];
-      const tex = new Texture('./mugroup/'+(enhanceLevel >= 9 ? opts.itemParticleTexture : opts.itemSparkleTexture), this.scene, false, true);
+      const tex = new Texture('./flyff-vagrant/'+(enhanceLevel >= 9 ? opts.itemParticleTexture : opts.itemSparkleTexture), this.scene, false, true);
       tex.hasAlpha = true;
       ps.particleTexture = tex;
       ps.emitter = node as unknown as AbstractMesh;

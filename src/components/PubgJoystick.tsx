@@ -42,7 +42,7 @@ export const PubgJoystick: React.FC<PubgJoystickProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled) return;
+    if (disabled || pointerIdRef.current !== null) return;
     e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
     renderedScale.current = rect.width / (baseRadius * 2) || 1;

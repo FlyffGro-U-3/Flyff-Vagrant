@@ -5,13 +5,13 @@ import madrigalSites from '../data/madrigalSpawns.json';
 import { capitalPortals, CRATER_NPC_SAFE_RADIUS, inProtectedArea, nearestRegion } from './worldRegions';
 import creatureModels from '../data/creatureModels.json' with {type:'json'};
 import { flightHeight } from './content/WingRig';
-import { invasionSites, invasionWindow, type Invasion } from '../data/worldInvasions';
+import { invasionCombat, invasionSites, invasionWindow, type Invasion } from '../data/worldInvasions';
 import { applyMonsterRule, canonicalMap, modelMonsters, positionsAt } from '../data/liveWorld';
 import { getLiveWorld, refreshLiveWorld, worldInvasions } from '../services/liveWorldService';
 import { CAMP_SIZE, CAMP_RESPAWN_SECONDS, MONSTER_WANDER_RADIUS, populateRegionalCamps, reachableHuntingLand, regionalTemplate, SpawnGrid, type CampMember } from './encounters';
 import {
   AnimationGroup,
-  ArcRotateCamera,
+  ArcRotateCamera, ArcRotateCameraPointersInput, DynamicTexture,
   AssetContainer,
   Color3,
   Color4,
@@ -69,7 +69,7 @@ export interface TargetMonsterInfo {
   dist: number;
   stats: {
     name: string;
-    scaledLevel: number;
+    scaledLevel?: number;
     maxHp: number;
     maxEnergy: number;
     strength: number;
@@ -381,6 +381,11 @@ export class MuWorldEngine {
       this.scene,
     );
     this.camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
+    this.camera.inputs.removeByType('ArcRotateCameraMouseWheelInput');
+    const orbit = this.camera.inputs.attached.pointers;
+    if (orbit instanceof ArcRotateCameraPointersInput) {
+      orbit.multiTouchPanAndZoom = orbit.pinchZoom = orbit.multiTouchPanning = false;
+    }
     this.camera.panningSensibility = 0;
     this.camera.minZ = 0.2;
     this.camera.maxZ = 950;
@@ -609,10 +614,10 @@ export class MuWorldEngine {
       const ps = new ParticleSystem(`weather_${weather}_${Date.now()}`, 120, this.scene);
       const texFile =
         weather === 'petals'
-          ? './mugroup/efectos/texturas/obj_mamaprtree.png'
+          ? './flyff-vagrant/efectos/texturas/obj_mamaprtree.png'
           : weather === 'embers'
-            ? './mugroup/efectos/texturas/sfx_genlight01-1.png'
-            : './mugroup/efectos/texturas/obj_mamaprtree.png';
+            ? './flyff-vagrant/efectos/texturas/sfx_genlight01-1.png'
+            : './flyff-vagrant/efectos/texturas/obj_mamaprtree.png';
       const tex = new Texture(texFile, this.scene, false, true);
       tex.hasAlpha = true;
       ps.particleTexture = tex;
@@ -734,7 +739,7 @@ export class MuWorldEngine {
     const actor = this.flyff.actor;
     if (!actor) return skill.isBuff ? 'cast_release' : 'attack';
 
-    const slotIdx = Math.max(0, Math.min(6, Number(skill.keyHint || 1) - 1));
+    const slotIdx = Math.max(0, Math.min(11, Number(skill.keyHint || 1) - 1));
     const clip = 'power_'+slotIdx;
     if (actor.hasClip(clip)) return clip;
     if ((skill.isBuff || cls === 'DW' || (cls === 'DL' && slotIdx >= 1) || (cls === 'MG' && slotIdx >= 2)) && actor.hasClip('cast_release')) return 'cast_release';
@@ -757,7 +762,7 @@ export class MuWorldEngine {
   }
 
   private resolveImpact(skill: SkillDef, baseStatPower: number) {
-    const {element,style,effect,sound}=skillPresentation(this.heroStats?.classType ?? 'DK',skill);
+    const {style,effect,sound}=skillPresentation(this.heroStats?.classType ?? 'DK',skill);
     const origin = new Vector3(this.heroX, this.heroY + this.hoverOffset + 0.9, this.heroZ);
     const forward = new Vector3(Math.sin(this.heroRotY), 0, Math.cos(this.heroRotY));
     const reach = skill.range + (this.autoAimAssist ? 2.5 : 1.5);
@@ -780,8 +785,6 @@ export class MuWorldEngine {
       targetPos: fxPos,
     });
     soundSynth.playSkill(sound);
-    const signature = creatureFx(this.scene, this.creatureEffectsRoot, origin, fxPos, element, style);
-    window.setTimeout(() => { if (!signature.isDisposed()) signature.dispose(); }, 430);
 
     if (skill.isBuff) {
       this.emitDamageNumber(50, 38, `+${skill.shortName}`, skill.colorHex, false);
@@ -898,7 +901,7 @@ export class MuWorldEngine {
   }
 
   private damageToMonster(mob: ActiveMonster, damage: number, defense = mob.defense): number {
-    return damageAgainstMonster(damage, defense, this.heroStats?.level ?? 1, this.heroStats?.resets ?? 0, mob.scaledLevel);
+    return damageAgainstMonster(damage, defense, this.heroStats?.level ?? 1, this.heroStats?.resets ?? 0, mob.invasion ? 0 : mob.scaledLevel);
   }
 
   private reviveMonster(mob: ActiveMonster, now: number): void {
@@ -1015,7 +1018,7 @@ export class MuWorldEngine {
       let badge=this.lootMatCache.get(icon);
       if (!badge) {
         badge=new StandardMaterial('drop-'+icon,this.scene);
-        badge.diffuseTexture=new Texture('./mugroup/'+icon,this.scene);
+        badge.diffuseTexture=new Texture('./flyff-vagrant/'+icon,this.scene);
         badge.diffuseTexture.hasAlpha=true; badge.useAlphaFromDiffuseTexture=true;
         badge.emissiveColor=Color3.White(); badge.backFaceCulling=false;
         this.lootMatCache.set(icon,badge);
@@ -1058,7 +1061,7 @@ export class MuWorldEngine {
       return this.entityContainerCache.get(relPath)!;
     }
     try {
-      const full = `./mugroup/${relPath}`;
+      const full = `./flyff-vagrant/${relPath}`;
       const idx = full.lastIndexOf('/');
       const c = await SceneLoader.LoadAssetContainerAsync(
         full.slice(0, idx + 1),
@@ -1510,9 +1513,8 @@ export class MuWorldEngine {
     const level99 = getAdminConfigSync().monsters?.extraCatalog?.find((m:{level:number})=>m.level===99);
     for (const {e,w} of active) {
       const rule = getLiveWorld().invasions[e.id];
-      const sites = rule?.x !== undefined && rule.z !== undefined ? positionsAt({x: rule.x, z: rule.z}, e.count)
-        : invasionSites(e,w.start,this.currentMap.worldSize || 3072,(x,z)=>!this.flyff.world.isHuntingLand(x,z) || this.isSafePoint(x,z,45) || nearestRegion(MU_MAPS,x,z).id !== e.map);
-      const hp = (level99?.hp ?? 11400)*e.hp, attack = (level99?.damage ?? 425)*e.attack;
+      const sites = invasionSites(e,w.start,this.currentMap.worldSize || 3072,(x,z)=>!this.flyff.world.isHuntingLand(x,z) || this.isSafePoint(x,z,45) || nearestRegion(MU_MAPS,x,z).id !== e.map);
+      const {hp,attack} = invasionCombat(e,level99);
       const maxEnergy = monsterCombatStats(99, true).maxEnergy;
       sites.forEach(({x,z},i)=>{
         if (!this.flyff.world.isHuntingLand(x,z) || this.isSafePoint(x,z,45)) return;
@@ -1520,9 +1522,9 @@ export class MuWorldEngine {
         if (localStorage.getItem(id) === String(w.start)) return;
         const old = retained.get(id);
         if (old?.respawnAt === w.start) { this.eventMobs.push(old); retained.delete(id); return; }
-        this.eventMobs.push({id, invasion:e, def:{id,name:e.name,type:'boss',level:99,maxHp:hp,attack,defense:99,
+        this.eventMobs.push({id, invasion:e, def:{id,name:e.name,type:'boss',level:0,maxHp:hp,attack,defense:99,
           xpReward:0,zenMin:e.zen,zenMax:e.zen,scale:2,colorHex:e.color,isBoss:true,roamRadius:rule?.roamRadius ?? 40},
-          glbFile:e.model,attackFx:'sfx_sklmerfury01',scaledLevel:99,maxHp:hp,hp,attack,defense:99,maxEnergy,energy:maxEnergy,
+          glbFile:e.model,attackFx:'sfx_sklmerfury01',scaledLevel:0,maxHp:hp,hp,attack,defense:99,maxEnergy,energy:maxEnergy,
           x,z,homeX:x,homeZ:z,rotY:0,animations:[],activeAnim:'',hitCooldown:1,powerCooldown:3,actionTime:0,respawnAt:w.start,alive:true});
       });
     }
@@ -1746,20 +1748,19 @@ export class MuWorldEngine {
     this.scene.fogStart = 230 + this.altitude;
     this.scene.fogEnd = 450 + this.altitude;
 
-    // Keep the camera above rising ground behind the character, including while orbiting.
-    // Retract the boom at terrain instead of locking the viewing angle.
-    const desiredRadius = this.cameraDistance;
-    const sin = Math.sin(this.camera.beta), cos = Math.cos(this.camera.beta);
-    let radius = desiredRadius;
-    const samples = Math.ceil(Math.min(32,desiredRadius*2));
-    for (let i=1; i<=samples; i++) {
-      const d = desiredRadius*i/samples;
-      const ground = this.flyff.world.getGroundHeight(this.heroX + Math.cos(this.camera.alpha)*d*sin,
-        this.heroZ + Math.sin(this.camera.alpha)*d*sin);
-      if (this.camera.target.y + d*cos < ground + .3) { radius = Math.max(.35,d-desiredRadius/samples); break; }
+    // Clear the terrain by lifting the boom, without changing the player's chosen distance.
+    const radius = this.cameraDistance;
+    const sin = Math.sin(this.camera.beta);
+    const samples = Math.ceil(Math.min(32,radius*2));
+    let pitch = this.camera.beta;
+    for (let i=1;i<=samples;i++) {
+      const d=radius*i/samples;
+      const ground=this.flyff.world.getGroundHeight(this.heroX+Math.cos(this.camera.alpha)*d*sin,
+        this.heroZ+Math.sin(this.camera.alpha)*d*sin);
+      pitch=Math.min(pitch,Math.acos(Math.min(1,Math.max(-1,(ground+.3-this.camera.target.y)/d))));
     }
-    this.camera.lowerRadiusLimit = .35;
-    this.camera.radius = radius;
+    this.camera.beta=Math.max(.08,pitch);
+    this.camera.radius=radius;
     if (this.attackSwingTimer > 0) {
       this.attackSwingTimer = Math.max(0, this.attackSwingTimer - dt);
     } else if (this.flyff.actor) {
@@ -1853,12 +1854,27 @@ export class MuWorldEngine {
           const built = this.instantiateNormalizedModel(container, mob.id, mob.def.isBoss ? 3.2 : 1.75 * (mob.def.scale || 1), !!mob.invasion);
           mob.model = built.root;
           if (mob.invasion) {
+            built.root.scaling.scaleInPlace(5);
             const tint = Color3.FromHexString(mob.invasion.color);
+            const halo = MeshBuilder.CreateGround('event-aura',{width:13,height:13},this.scene);
+            const mat = new StandardMaterial('event-light',this.scene);
+            const tex = new DynamicTexture('event-gradient',128,this.scene,false);
+            const ctx = tex.getContext();
+            const gradient = ctx.createRadialGradient(64,64,0,64,64,64);
+            const accent:Record<string,string> = {red:'#ff3b13',gold:'#ffee84',kundum:'#6731a8',selupan:'#b5f8ff',medusa:'#e54124'};
+            gradient.addColorStop(0,accent[mob.invasion.id] ?? mob.invasion.color);
+            gradient.addColorStop(.55,mob.invasion.color); gradient.addColorStop(1,'transparent');
+            ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);tex.update();tex.hasAlpha=true;
+            mat.diffuseTexture=tex;mat.useAlphaFromDiffuseTexture=true;mat.disableLighting=true;
+            mat.emissiveColor=Color3.White();mat.alpha=.62;mat.zOffset=-2;
+            halo.material=mat;halo.isPickable=false;halo.parent=root;halo.position.y=.12-this.mobFlight(mob);
+            halo.onDisposeObservable.addOnce(()=>mat.dispose(false,true));
             for (const m of built.root.getChildMeshes()) {
               const material = m.material?.clone(mob.id+'-surface');
               if (!material) continue;
               if (material instanceof PBRMaterial) material.albedoColor.multiplyInPlace(Color3.Lerp(Color3.White(),tint,.65));
               if (material instanceof StandardMaterial) material.diffuseColor.multiplyInPlace(Color3.Lerp(Color3.White(),tint,.65));
+              if (material instanceof PBRMaterial || material instanceof StandardMaterial) material.emissiveColor=tint.scale(.22);
               m.material = material; m.onDisposeObservable.addOnce(()=>material.dispose(false,false));
             }
           }
@@ -1871,7 +1887,7 @@ export class MuWorldEngine {
       if (root.isEnabled() !== (d <= radius)) root.setEnabled(d <= radius);
       if (d > radius) { mob.strike = undefined; continue; }
       mob.energy = Math.min(mob.maxEnergy, mob.energy + dt * (mob.def.isBoss ? 4 : 3));
-      const aggroRadius = mob.invasion ? 22 : mob.def.isBoss ? 15 : normalAggro;
+      const aggroRadius = mob.invasion ? 20 : mob.def.isBoss ? 15 : normalAggro;
       const engaged = !safeCity && d <= aggroRadius;
       const leash = mob.def.roamRadius ?? (aggroRadius + MONSTER_WANDER_RADIUS);
       if (!mob.strike) {
@@ -1967,8 +1983,8 @@ export class MuWorldEngine {
       const profile = monsterAttackProfile(mob.glbFile);
       const species = mob.originalSpecies ? SPECIES_BY_ID.get(mob.originalSpecies) : undefined;
       const special = mob.powerCooldown <= 0 && mob.energy >= MONSTER_POWER_ENERGY;
-      const style = special ? (species?.power.style ?? profile.style) : 'cleave';
-      const range = style === 'bolt' ? 9 : style === 'pulse' ? 5.5 : 2.9;
+      const style = mob.invasion && special ? 'bolt' : special ? (species?.power.style ?? profile.style) : 'cleave';
+      const range = mob.invasion && special ? 15 : style === 'bolt' ? 9 : style === 'pulse' ? 5.5 : 2.9;
       if (d > range) continue;
 
       if (mob.hitCooldown <= 0) {
@@ -1980,7 +1996,7 @@ export class MuWorldEngine {
         }
         root.rotation.y = Math.atan2(this.heroX - mob.x, this.heroZ - mob.z);
         this.playMonsterAnim(mob, 'atk1', false);
-        mob.strike = { remaining: 0.32, power, range: range + 0.6, element: species?.power.element ?? profile.element, style };
+        mob.strike = { remaining: 0.32, power, range: mob.invasion ? range : range + 0.6, element: species?.power.element ?? profile.element, style };
       }
 
     }
@@ -2055,7 +2071,7 @@ export class MuWorldEngine {
       dist,
       stats: {
         name: target.def.name,
-        scaledLevel: target.scaledLevel,
+        scaledLevel: target.invasion ? undefined : target.scaledLevel,
         maxHp: target.maxHp,
         maxEnergy: target.maxEnergy,
         strength: target.attack,

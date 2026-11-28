@@ -22,7 +22,7 @@ async function apiUrl(route: string): Promise<URL> {
 }
 export function getLiveWorld() { return world; }
 export function worldInvasions() {
-  return INVASIONS.map(event => ({ ...event, ...world.invasions[event.id] }));
+  return INVASIONS.map(event => ({ ...event, ...world.invasions[event.id], count:event.count }));
 }
 
 export function acceptLiveWorld(next: LiveWorld) {

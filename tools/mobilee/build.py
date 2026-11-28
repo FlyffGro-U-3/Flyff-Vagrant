@@ -17,7 +17,7 @@ from mathutils import Vector
 from PIL import Image
 
 CATALOG = json.loads(Path("src/data/heroAppearances.json").read_text())
-OUT = Path("public/mugroup/personajes/mobilee")
+OUT = Path("public/flyff-vagrant/personajes/mobilee")
 SOURCES = (
     "1./Sylvanas.FBX", "2./Fantasy Witch Girl.blend", "3./raphtalia.fbx",
     "4./albedo.fbx", "5./kirito.fbx", "6./Model_Rig.blend1",
@@ -142,7 +142,7 @@ class Glb:
         self.doc["extras"] = dict(
             sourceRepository="https://github.com/angelicamarin313555/Mobilee",
             sourceRevision="982b6e7ff1e0eb18a75b6e0b7c586bed2968f3c5",
-            name=name, sex=sex, adaptation="optimized meshes retargeted to MuGro-up's 30 joint avatar rig",
+            name=name, sex=sex, adaptation="optimized meshes retargeted to Flyff Vagrant's 30 joint avatar rig",
         )
         self.buffer.extend(bytes(-len(self.buffer) % 4))
         self.doc["buffers"] = [{"byteLength": len(self.buffer)}]
@@ -471,7 +471,7 @@ def main():
         all_coords = np.concatenate(model_coords)
         lo, hi = all_coords.min(axis=0), all_coords.max(axis=0)
         for sex in ("female", "male"):
-            doc = Glb(Path(f"public/mugroup/personajes/{cls}/{cls}_{sex}.glb"), keep_base=index == 1)
+            doc = Glb(Path(f"public/flyff-vagrant/personajes/{cls}/{cls}_{sex}.glb"), keep_base=index == 1)
             joints = doc.joints()
             groups = []
             for o, coordinates in zip(objects, model_coords):

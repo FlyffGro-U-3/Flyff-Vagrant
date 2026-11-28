@@ -1,7 +1,7 @@
 # One Node instance owns the persistent backup and world files.
 services:
   - type: web
-    name: mugroup-world
+    name: flyff-vagrant-world
     runtime: node
     plan: starter
     buildCommand: npx --yes bun@1.4.2 install --frozen-lockfile && npx --yes bun@1.4.2 run build
@@ -9,15 +9,15 @@ services:
     healthCheckPath: /api/account-service
     disk:
       name: world-data
-      mountPath: /var/data/mugroup
+      mountPath: /var/data/flyff-vagrant
       sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: "24"
       - key: MU_WORLD_FILE
-        value: /var/data/mugroup/live-world.json
+        value: /var/data/flyff-vagrant/live-world.json
       - key: MU_BACKUP_DIR
-        value: /var/data/mugroup/accounts
+        value: /var/data/flyff-vagrant/accounts
       - key: MU_WORLD_ORIGINS
         value: https://jesusalejando725.github.io
       - key: MU_BACKUP_ORIGINS

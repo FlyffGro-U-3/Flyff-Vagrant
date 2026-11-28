@@ -1,3 +1,4 @@
+import {isBeltSupply} from './data/supplyBelt';
 import { equippedGearBonuses } from './data/flyffEconomy';
 import { watchWebUpdates } from './services/githubOtaService';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -1726,8 +1727,8 @@ export default function App() {
       {engineError && <div role="alert" className="pointer-events-none fixed bottom-2 left-2 right-2 z-50 rounded bg-red-950/95 text-red-100 p-3 text-sm">{engineError}</div>}
       <div ref={canvasMountRef} className={`absolute inset-0 w-full h-full ${screenStage === 'character_select' ? 'realm-canvas' : ''}`} />
 
-      {worldLoading && <div role="status" className="realm-load" style={{backgroundImage: `url(./mugroup/portadas/${loadingScene.art}.webp)`}}>
-        <div><small>✧ &nbsp; CRÓNICAS DEL REINO &nbsp; ✧</small><h1>MuGro'up</h1><p>{loadingScene.label}…</p>
+      {worldLoading && <div role="status" className="realm-load" style={{backgroundImage: `url(./flyff-vagrant/portadas/${loadingScene.art}.webp)`}}>
+        <div><small>✧ &nbsp; CRÓNICAS DEL REINO &nbsp; ✧</small><h1>Flyff Vagrant</h1><p>{loadingScene.label}…</p>
         <progress aria-label={loadingScene.label} /></div></div>}
       <OfflineIndicator />
       {worldAdmin && !adminPanelOpen && <button type="button"
@@ -1860,7 +1861,7 @@ export default function App() {
             onUpdatePotionConfig={handleUpdatePotionConfig}
             onJoystickVector={(x, y) => engineRef.current?.setJoystickVector(x, y)}
             onPressAttack={handlePressAttack}
-            potions={items.filter(i => i.recovery)}
+            potions={items.filter(isBeltSupply)} onUseSupply={handleUsePotion}
             onFlight={() => engineRef.current?.toggleFlight()}
             onJump={() => engineRef.current?.jump()}
             onToggleComboArmed={() => {

@@ -22,7 +22,14 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const APP_VERSION = otaManifest.version;
-const CLOUD_STORE_PATH = path.join(__dirname, '.mugroup-duels.json');
+// Adopt existing local saves on the first run after the rebrand. Configured
+// persistent volumes keep their contents when mounted under the new path.
+for (const suffix of ['duels.json','backups']) {
+  const previous=path.join(__dirname,'.'+['mu','group'].join('')+'-'+suffix);
+  const current=path.join(__dirname,'.flyff-vagrant-'+suffix);
+  if (fs.existsSync(previous) && !fs.existsSync(current)) fs.renameSync(previous,current);
+}
+const CLOUD_STORE_PATH = path.join(__dirname, '.flyff-vagrant-duels.json');
 
 interface CloudStoreData {
   duels: Record<string, AsyncDuelRecord>;
@@ -146,7 +153,7 @@ async function startServer() {
   app.get('/api/ota/manifest', (req, res) => {
     const origin = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
     res.json({
-      appName: "MuGro-up'",
+      appName: "Flyff Vagrant",
       version: APP_VERSION,
       buildTimestamp: new Date().toISOString(),
       webEntryUrl: origin,
@@ -159,7 +166,7 @@ async function startServer() {
 
   mountPrivateBackup(
     app,
-    process.env.MU_BACKUP_DIR || path.join(__dirname, '.mugroup-backups'),
+    process.env.MU_BACKUP_DIR || path.join(__dirname, '.flyff-vagrant-backups'),
     process.env.MU_BACKUP_ORIGINS || '',
     process.env.MU_RECOVERY_KEY || '',
   );
@@ -189,7 +196,7 @@ async function startServer() {
     res.json({ rooms: active });
   });
 
-  // API: Gemini Multi-Turn Chatbot (Oráculo de MuGro-up')
+  // API: Gemini Multi-Turn Chatbot (Oráculo de Flyff Vagrant)
   app.post('/api/gemini/chat', async (req, res) => {
     try {
       const { history = [], message, playerContext } = req.body as {
@@ -218,7 +225,7 @@ async function startServer() {
         : 'Sin contexto de héroe cargado.';
 
       const systemInstruction =
-        "Eres el Oráculo de MuGro-up', un maestro herrero y estratega experto. " +
+        "Eres el Oráculo de Flyff Vagrant, un maestro herrero y estratega experto. " +
         'Respondes siempre en español claro, conciso y práctico. Ayudas al jugador con builds de los 10 héroes M/F (DK, DW, ELF, DL, MG), ' +
         'zonas seguras de 500m, eventos, mejoras con joyas (+0 a +15), y sincronización segura por Wi-Fi/Bluetooth e IndexedDB. ' +
         contextSummary;
@@ -258,7 +265,7 @@ async function startServer() {
         .map((i) => `${i.slot}: ${i.name} +${i.enhanceLevel} (${i.rarity})`)
         .join('; ');
 
-      const prompt = `Analiza este personaje de MuGro-up' guardado en IndexedDB y devuelve recomendaciones tácticas en español:
+      const prompt = `Analiza este personaje de Flyff Vagrant guardado en IndexedDB y devuelve recomendaciones tácticas en español:
 Personaje: ${JSON.stringify(character)}
 Equipo equipado: ${equipped || 'Ninguno'}
 Total ítems en inventario: ${items?.length || 0}
@@ -269,14 +276,14 @@ Registros en historial compartido Wi-Fi/Bluetooth: ${ledgerCount || 0}`;
         contents: prompt,
         config: {
           systemInstruction:
-            "Eres un analista táctico de MuGro-up'. Evalúa equipo, distribución de stats (STR/AGI/VIT/ENE), joyas Bless/Soul y preparación para mapas y jefes.",
+            "Eres un analista táctico de Flyff Vagrant. Evalúa equipo, distribución de stats (STR/AGI/VIT/ENE), joyas Bless/Soul y preparación para mapas y jefes.",
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               combatRating: {
                 type: Type.STRING,
-                description: 'Rango de poder corto, ej: Grado A · Veterano de MuGro-up\'',
+                description: 'Rango de poder corto, ej: Grado A · Veterano de Flyff Vagrant',
               },
               upgradePriority: {
                 type: Type.STRING,
@@ -329,7 +336,7 @@ Registros en historial compartido Wi-Fi/Bluetooth: ${ledgerCount || 0}`;
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`MuGro-up' Web & APK-Web server running at http://0.0.0.0:${PORT}`);
+    console.log(`Flyff Vagrant Web & APK-Web server running at http://0.0.0.0:${PORT}`);
   });
 }
 

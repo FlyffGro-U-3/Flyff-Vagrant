@@ -1,3 +1,4 @@
+import {isBeltSupply} from '../data/supplyBelt';
 import { equipmentRequirements } from '../data/equipmentRules';
 import { ShopModel } from './ShopModel';
 import { ItemPortrait } from './ItemPortrait';
@@ -42,8 +43,9 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
   onSellItem,
   onChaosMixWing,
 }) => {
+  const [picked,setPicked]=useState<string>();
   const [sale,setSale] = useState<{ids:string[];total:number}|null>(null);
-  useEffect(()=>setSale(null),[open,npc?.id,character.id]);
+  useEffect(()=>{setPicked(undefined);setSale(null)},[open,npc?.id,character.id]);
   const [section, setSection] = useState<Section>('all');
   const [preview,setPreview]=useState<string|null>(null);
   const [tab, setTab] = useState<'buy' | 'jewels' | 'sell' | 'chaos'>(
@@ -77,7 +79,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
   const availableSections = SECTIONS.filter(([id]) => id === 'all' || catalogForNpc.some(item => sectionOf(item) === id));
   const selectedSection = availableSections.some(([id]) => id === section) ? section : 'all';
   const visibleStock = catalogForNpc.filter(item => selectedSection === 'all' || sectionOf(item) === selectedSection);
-  const sellableItems = items.filter((i) => !i.isEquipped);
+  const sellableItems = items.filter((i) => !i.isEquipped && !isBeltSupply(i));
 
   const jewelOffers: Array<{
     key: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony';
@@ -100,7 +102,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
               {npc.name} · {npc.title}
             </h2>
             <p className="text-[11px] font-mono-tabular text-slate-300">
-              <img src="./mugroup/ui/items/zen.webp" width={20} height={16} className="inline-block mr-1 rounded-sm" alt="" />Zen: {character.zen.toLocaleString()} · Bless {character.bless} · Soul {character.soul} · Life {character.life}
+              <img src="./flyff-vagrant/ui/items/zen.webp" width={20} height={16} className="inline-block mr-1 rounded-sm" alt="" />Zen: {character.zen.toLocaleString()} · Bless {character.bless} · Soul {character.soul} · Life {character.life}
             </p>
           </div>
           <button
@@ -169,7 +171,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {visibleStock.map((s) => (
                 <div
-                  key={s.id}
+                  key={s.id} data-picked={picked===String(s.id)} onClick={()=>setPicked(String(s.id))} onFocus={()=>setPicked(String(s.id))}
                   className={`p-3 rounded-lg border flex flex-col justify-between gap-2 ${
                     s.rarity === 'ancient'
                       ? 'bg-sky-950/35 border-sky-500/60'
@@ -226,11 +228,11 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {jewelOffers.map((j) => (
                 <div
-                  key={j.key}
+                  key={j.key} data-picked={picked===String(j.key)} onClick={()=>setPicked(String(j.key))} onFocus={()=>setPicked(String(j.key))}
                   className="p-3 rounded-lg bg-[#141a28] border border-slate-800 flex items-center justify-between gap-3"
                 >
                   <div>
-                    <div className={`flex items-center gap-2 text-xs font-bold ${j.color}`}><img alt="" width={32} height={32} src={`./mugroup/ui/items/jewel-${j.key}.webp`} />{j.name}</div>
+                    <div className={`flex items-center gap-2 text-xs font-bold ${j.color}`}><img alt="" width={32} height={32} src={`./flyff-vagrant/ui/items/jewel-${j.key}.webp`} />{j.name}</div>
                     <div className="text-[11px] text-slate-400">{j.desc}</div>
                   </div>
                   <button
@@ -266,7 +268,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                   const val = inventorySellValue(it);
                   return (
                     <div
-                      key={it.id}
+                      key={it.id} data-picked={picked===String(it.id)} onClick={()=>setPicked(String(it.id))} onFocus={()=>setPicked(String(it.id))}
                       className="p-3 rounded-lg bg-[#141a28] border border-slate-800 flex items-center justify-between gap-2"
                     >
                       <ItemPortrait item={it} sex={character.sex} />
@@ -300,7 +302,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
 
               {MU_CHAOS_WINGS_RECIPES.map((rec) => (
                 <div
-                  key={rec.tier}
+                  key={rec.tier} data-picked={picked===String(rec.tier)} onClick={()=>setPicked(String(rec.tier))} onFocus={()=>setPicked(String(rec.tier))}
                   className="p-4 rounded-xl bg-[#141a28] border border-amber-600/50 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
