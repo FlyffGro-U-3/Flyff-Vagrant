@@ -112,6 +112,18 @@ for (const family of Object.values(equipment.sets)) {
   }
 }
 
+const wingClips = await readJSON('animaciones/alas.json');
+await asset('animaciones/alas.json');
+assert.deepEqual(Object.keys(wingClips), ['IdleAlas', 'Despegue', 'Vuelo', 'Flotar']);
+for (const [name, { times, tracks }] of Object.entries(wingClips)) {
+  assert(times[0] === 0 && times.every((time, i) => !i || time > times[i-1]), name);
+  assert.equal(Object.keys(tracks).length, 29, name);
+  for (const [track, samples] of Object.entries(tracks)) {
+    assert.equal(samples.length, times.length * (track.endsWith('.rotation') ? 4 : 3), track);
+    assert(samples.every(Number.isFinite), track);
+  }
+}
+
 const {wingCatalog} = JSON.parse(await readFile(new URL('../ADMIN/items.json',import.meta.url),'utf8'));
 assert.equal(new Set(wingCatalog.map(w=>w.glb)).size,wingCatalog.length);
 for (const w of wingCatalog) {
