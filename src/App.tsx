@@ -238,17 +238,7 @@ export default function App() {
   const settingsRef = useRef<GameSettings>(INITIAL_SETTINGS);
   const screenStageRef = useRef(screenStage);
   const [updateState,setUpdateState] = useState('');
-  useEffect(() => watchWebUpdates(async () => {
-    if (worldLoadRef.current) return false;
-    const c = charRef.current;
-    const pose = screenStageRef.current === 'playing' && engineRef.current?.getHeroPose();
-    await db.transaction('rw', db.tables, async () => {
-      if (c && pose) await db.characters.update(c.id, {
-        currentMapId:pose.mapId,lastX: pose.x, lastZ: pose.z, lastRotY: pose.rotY, updatedAt: Date.now(), isSynced: false,
-      });
-    });
-    return !worldLoadRef.current;
-  },setUpdateState), []);
+  useEffect(() => watchWebUpdates(setUpdateState), []);
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
@@ -594,10 +584,13 @@ export default function App() {
         updatedAt:Date.now(),isSynced:false});
     };
     const timer = window.setInterval(saveCurrentPose, 2400);
-    window.addEventListener('beforeunload', saveCurrentPose);
+    const checkpointHidden = () => { if (document.hidden) saveCurrentPose(); };
+    document.addEventListener('visibilitychange', checkpointHidden);
+    window.addEventListener('pagehide', saveCurrentPose);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('beforeunload', saveCurrentPose);
+      document.removeEventListener('visibilitychange', checkpointHidden);
+      window.removeEventListener('pagehide', saveCurrentPose);
       saveCurrentPose();
     };
   }, [screenStage]);
@@ -827,11 +820,13 @@ export default function App() {
     };
   }, [pushBanner]);
 
-  // Mount Babylon.js Web3D Engine once
+  // The login screen uses artwork. Release its GPU context when signing out.
+  const needsWorldEngine = Boolean(currentAccount);
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
 
+    if (!needsWorldEngine) return;
     const callbacks: EngineCallbacks = {
       onEquipmentWear: (slot, durability) => {
         const char = charRef.current; if (!char) return;
@@ -1059,6 +1054,8 @@ export default function App() {
     catch (error) { console.error(error);setEngineError('No hay aceleración WebGL disponible en este navegador. Abre el juego en un navegador con WebGL para ver el mundo 3D.');return; }
     if (import.meta.env.DEV) (window as any).__muEngine = engine;
     engineRef.current = engine;
+    setEngineError(null);
+    if (screenStageRef.current === 'character_select') engine.setMode('character_select');
     engine.setBrightness(settingsRef.current.brightness);
     engine.setAudio(settingsRef.current.volume, settingsRef.current.muted);
     engine.setFree3dMode(settingsRef.current.free3dCamera);
@@ -1081,7 +1078,7 @@ export default function App() {
       engineRef.current = null;
       if (import.meta.env.DEV) delete (window as any).__muEngine;
     };
-  }, [checkAndGrantAchievements, pushBanner, pushDamageNumber]);
+  }, [needsWorldEngine, checkAndGrantAchievements, pushBanner, pushDamageNumber]);
 
   const computeBonusStatPower = (c: MuCharacter) =>
     computeHeroDamageStats(c, itemsRef.current).avgAttack;
@@ -1505,7 +1502,6 @@ export default function App() {
       if (helperEnabled || lootFiltersRef.current.autoLootEnabled) {
         engineRef.current?.collectAutoLoot(lootFiltersRef.current);
       } else engineRef.current?.cancelLootApproach();
-      if (document.hidden) return;
       if (helperEnabled || comboArmed) {
         const c = charRef.current;
         if (c && (c.hp < c.maxHp || c.mp < c.maxMp)) {
@@ -1727,11 +1723,25 @@ export default function App() {
     const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
     localStorage.setItem(key,id);return id;
   };
-  const openedInviteLink=useRef(false);
+  const [inviteLink,setInviteLink] = useState(()=>({code:new URL(location.href).searchParams.get('sala') ?? ''}));
+  const openedInviteLink = useRef<typeof inviteLink | null>(null);
   useEffect(()=>{
-    if(screenStage==='playing' && !openedInviteLink.current && /^\d{24}$/.test(new URLSearchParams(location.search).get('sala') ?? '')) {
-      openedInviteLink.current=true;setActiveDrawer('sync');
+    // focus-existing keeps the installed game open when its icon or a link is tapped.
+    const queue = (window as Window & {launchQueue?:{setConsumer(fn:(p:{targetURL?:string})=>void):void}}).launchQueue;
+    queue?.setConsumer(({targetURL})=>{
+      if (!targetURL) return;
+      const url = new URL(targetURL);
+      const code = url.searchParams.get('sala') ?? '';
+      if (url.origin === location.origin && /^\d{24}$/.test(code)) setInviteLink({code});
+    });
+    return ()=>queue?.setConsumer(()=>{});
+  },[]);
+  useEffect(()=>{
+    if(screenStage==='playing' && openedInviteLink.current !== inviteLink && /^\d{24}$/.test(inviteLink.code)) {
+      openedInviteLink.current=inviteLink;setActiveDrawer('sync');
     }
+  },[screenStage,inviteLink]);
+  useEffect(()=>{
     if(screenStage!=='playing' && screenStage!=='paused') syncRef.current?.endRoom();
   },[screenStage]);
   useEffect(()=>{
@@ -2038,7 +2048,7 @@ export default function App() {
             onChaosMixWing={handleChaosMixWing}
           />
 
-          <SyncLinkDrawer
+          <SyncLinkDrawer inviteLink={inviteLink}
             open={activeDrawer==='sync'} items={items} localPeerId={syncRef.current?.peerId ?? ''}
             roomState={roomState} statusMessage={syncMessage} offers={inviteOffers} pending={invitePending} messages={roomChat}
             onClose={()=>setActiveDrawer('none')}

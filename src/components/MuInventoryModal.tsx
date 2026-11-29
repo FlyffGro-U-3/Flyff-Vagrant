@@ -86,17 +86,17 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
   const totalSlots = Math.max(24, Math.ceil(pageItems.length / 8) * 8);
 
   const getRarityStyle = (it: MuItem) => {
-    if (it.rarity === 'ancient') return 'border-sky-400/90 bg-sky-950/60 text-sky-200';
-    if (it.rarity === 'excellent') return 'border-emerald-400/85 bg-emerald-950/55 text-emerald-200';
-    if (it.enhanceLevel >= 11) return 'border-amber-400/90 bg-amber-950/45 text-amber-200';
-    return 'border-amber-700/60 bg-[#181e2c] text-slate-100';
+    if (it.rarity === 'ancient') return 'border-sky-400/90 bg-transparent text-sky-200';
+    if (it.rarity === 'excellent') return 'border-emerald-400/85 bg-transparent text-emerald-200';
+    if (it.enhanceLevel >= 11) return 'border-amber-400/90 bg-transparent text-amber-200';
+    return 'border-amber-700/60 bg-transparent text-slate-100';
   };
 
   const renderSlotIcon = (it: MuItem) => <ItemPortrait item={it} sex={character.sex}/>;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-2 sm:p-4">
-      <div className="kingdom-inventory w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl bg-[#0d111a] border-2 border-amber-700/80 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/35 p-2 sm:p-4">
+      <div className="kingdom-inventory w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border-2 border-amber-700/80 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#231912] via-[#191d2b] to-[#121622] border-b border-amber-700/60">
           <div>
             <h2 className="font-display text-sm sm:text-base font-bold text-amber-300">
@@ -167,9 +167,12 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
               <h3 className="text-sm mb-2">{tab === 'Baúl' ? 'Baúl compartido de la cuenta' : 'Mochila de recolección'} · {visible.length} lotes</h3>
               <div className="flex flex-wrap gap-2 mb-2">{walletKeys.map(key=>{
                 const qty = tab==='Baúl' ? vault.wallet[key] ?? 0 : character[key];
-                return <button key={key} disabled={!qty} title={tab==='Baúl' ? 'Retirar pila' : 'Depositar pila'} onClick={()=>onVault({currency:key},tab!=='Baúl')} className="realm-button px-2 py-1 text-xs">
+                return <span key={key} className="inline-flex items-center gap-1"><button disabled={!qty} title={tab==='Baúl' ? 'Retirar pila' : 'Depositar pila'} onClick={()=>onVault({currency:key},tab!=='Baúl')} className="realm-button px-2 py-1 text-xs">
                   <img className="inline-block w-6 h-6" src={'./flyff-vagrant/ui/items/'+(key==='zen'?'zen':'jewel-'+key)+'.webp'} alt=""/> {key} +{qty}
-                </button>})}</div>
+                </button><button aria-label={'Ver '+key+' en 3D'} aria-expanded={previewId===key}
+                  className="text-xs text-sky-300" onClick={()=>setPreviewId(previewId===key ? null : key)}>3D</button></span>})}</div>
+              {walletKeys.map(key => previewId === key && <ShopModel key={key} item={{id:key,name:key,slot:'consumable',setName:'',enhanceLevel:0}}
+                file={key==='zen'?'supplies/zen.glb':'../openmu/models/drop_'+key+'.glb'}/>)}
               {lastPage>0 && <div className="flex gap-3 text-xs pb-2">
                 <button disabled={!activePage} onClick={()=>setPage(activePage-1)}>← Anterior</button>
                 {activePage+1} / {lastPage+1}
@@ -204,17 +207,17 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
             </div>}
 
             {selectedItem && (
-              <div className="p-3.5 rounded-lg bg-[#080d18] border border-amber-500/50 space-y-2">
+              <div className="p-3.5 rounded-lg bg-slate-950/60 border border-amber-500/50 space-y-2">
                 <ItemPortrait item={selectedItem} sex={character.sex} large />
                 {itemAssets(selectedItem.name)?.appearance && <p className="text-xs text-slate-300">
                   Apariencia: {itemAssets(selectedItem.name)?.appearance}
                 </p>}
-                {previewModelFile(selectedItem, character.sex) && <button type="button"
+                <button type="button"
                   onClick={() => setPreviewId(id => id === selectedItem.id ? null : selectedItem.id)}
                   aria-expanded={previewId === selectedItem.id} className="text-xs text-sky-300">
                   {previewId === selectedItem.id ? 'Cerrar vista 3D' : 'Ver modelo 3D'}
-                </button>}
-                {previewId === selectedItem.id && previewModelFile(selectedItem, character.sex) &&
+                </button>
+                {previewId === selectedItem.id &&
                   <ShopModel key={selectedItem.id} item={selectedItem} file={previewModelFile(selectedItem, character.sex)} />}
                 <div className="flex items-center justify-between gap-2">
                   <div
@@ -264,7 +267,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'bless')}
                     disabled={!forgeSlots.has(selectedItem.slot) || character.bless <= 0 || selectedItem.enhanceLevel >= 6}
-                    className="min-h-[40px] px-3 rounded-lg bg-rose-700 hover:bg-rose-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[40px] px-3 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5" />
                     +Bless
@@ -272,7 +275,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'soul')}
                     disabled={!forgeSlots.has(selectedItem.slot) || selectedItem.enhanceLevel < 6 || Object.entries(recipe(selectedItem.enhanceLevel,'soul')).some(([k,v]) => character[k as 'soul'|'bless'|'life'|'harmony'] < v) || selectedItem.enhanceLevel >= 13}
-                    className="min-h-[40px] px-3 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[40px] px-3 rounded-lg bg-pink-700 hover:bg-pink-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5" />
                     {selectedItem.enhanceLevel >= 9 && selectedItem.enhanceLevel < 13 ? `+${selectedItem.enhanceLevel+1}: ${selectedItem.enhanceLevel-7} Soul + ${selectedItem.enhanceLevel-7} Bless + ${selectedItem.enhanceLevel-8} Life` : '+Soul'}
@@ -280,7 +283,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'life')}
                     disabled={!forgeSlots.has(selectedItem.slot) || character.life <= 0}
-                    className="min-h-[40px] px-3 rounded-lg bg-purple-700 hover:bg-purple-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[40px] px-3 rounded-lg bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Gem className="w-3.5 h-3.5" />
                     +Life

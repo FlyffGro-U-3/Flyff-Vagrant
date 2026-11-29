@@ -1,3 +1,4 @@
+import supplies from '../../public/flyff-vagrant/supply-models.json' with { type: 'json' };
 import market from '../../public/flyff-vagrant/market-assets.json' with { type: 'json' };
 import library from '../../public/flyff-vagrant/equipo.json' with { type: 'json' };
 import { setArmament, artisanArmor, AURORA_WING_NAME } from './artisanEquipment';
@@ -19,6 +20,8 @@ export function itemAssets(name: string): ItemAssets | undefined {
 export function itemModelFile(item: Item): string | undefined {
   const direct = itemAssets(item.name)?.model;
   if (direct) return direct;
+  const supply = Object.hasOwn(supplies,item.name) && supplies[item.name as keyof typeof supplies];
+  if (supply) return supply;
   if (item.slot === 'pet') return 'monstruos/aibatt.glb';
   if (item.slot === 'pendant' || item.slot === 'ring1' || item.slot === 'ring2') {
     return item.slot === 'pendant' ? 'equipo/jewelry_pendant.glb' : 'equipo/jewelry_ring.glb';
@@ -40,5 +43,5 @@ export function isFullSuit(item: Item | undefined): boolean {
 }
 
 export function previewModelFile(item: Item, sex: Sex): string | undefined {
-  return itemModelFile(item) ?? armorModelFile(item, sex);
+  return itemModelFile(item) ?? armorModelFile(item, sex) ?? armorModelFile(item, sex === 'male' ? 'female' : 'male');
 }

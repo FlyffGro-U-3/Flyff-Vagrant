@@ -74,7 +74,15 @@ bun run start
 
 GitHub Actions comprueba el proyecto y genera un artefacto descargable llamado **flyff-vagrant-web**. Para publicar el juego, abre **Settings → Pages** en el repositorio y elige **GitHub Actions** como fuente. En GitHub Free, Pages requiere un repositorio público; para conservarlo privado se necesita un plan compatible. Cambiar la visibilidad publica el código y sus recursos: el propietario debe decidirlo. Si Pages no está configurado, la compilación se conserva y la publicación mostrará el paso pendiente.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:795e9684be029c70ae8d96699f76f827a869797cd68f039455df1e848b952b5b -->
+
 La Web y la PWA comprueban actualizaciones de la ubicación instalada al recuperar la conexión. En **Web / APK-WEB → Comprobar descarga sin conexión**, espera a que se complete la primera instalación antes de cerrar el juego. La partida se guarda por origen del navegador; para trasladarla del sitio anterior al nuevo, exporta e importa el archivo local o usa la copia privada.
+
+Puedes alternar entre la pestaña y la PWA instalada. Al minimizar, el juego guarda la posición y sigue simulando sin dibujar mientras el navegador permita ejecutar la ventana. Android puede congelarla o descartarla para liberar memoria; como anfitrión, mantén el juego visible si necesitas que la sala siga disponible. Al cerrar la ventana cesa su simulación. Las actualizaciones descargadas se aplican al volver a abrir o recargar la página.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

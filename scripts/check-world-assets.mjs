@@ -95,6 +95,12 @@ for (const appearance of HERO_APPEARANCES) {
 for (const frame of ['WndInventory','WndInventory3D']) await asset('ui/'+frame+'.png');
 assert.deepEqual((await readdir(new URL('openmu/models/',publicRoot))).sort(), ['drop_bless.glb','drop_life.glb','drop_soul.glb']);
 for (const jewel of ['bless','soul','life']) await glb('../openmu/models/drop_'+jewel+'.glb');
+const supplies = await readJSON('supply-models.json');
+for (const [name, path] of Object.entries(supplies)) {
+  const doc = await glb(path);
+  assert(doc.meshes?.every(m => m.primitives?.some(p => p.attributes.POSITION !== undefined && p.attributes.NORMAL !== undefined)), name);
+}
+await asset('ui/items/spike-shield.webp');
 const equipment = await readJSON('equipo.json');
 await asset('equipo.json');
 for (const file of new Set(Object.values(equipment.weapons))) await glb(file);

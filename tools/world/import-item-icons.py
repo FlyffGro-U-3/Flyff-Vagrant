@@ -2,6 +2,7 @@
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
+from item_portraits import portrait
 from descargar import ENTRIES, fetch
 
 dest = Path(__file__).resolve().parents[2] / 'public/flyff-vagrant/ui/items'
@@ -16,7 +17,7 @@ def convert(icon):
     path = 'reference/resource/item/' + source + '.dds'
     if path in ENTRIES:
         with Image.open(fetch(path)) as im:
-            im.convert('RGBA').save(icon, lossless=True)
+            portrait(im).save(icon, lossless=True)
 
 with ThreadPoolExecutor(max_workers=8) as pool:
     list(pool.map(convert, sorted(dest.glob('*.webp'))))
@@ -25,4 +26,4 @@ with ThreadPoolExecutor(max_workers=8) as pool:
 for jewel, material in {'bless':'Ruby', 'soul':'Sapphire', 'chaos':'Topaz',
                         'life':'Emerald', 'harmony':'Diamond'}.items():
     with Image.open(fetch(f'reference/resource/Item/Itm_GenMat{material}.dds')) as im:
-        im.convert('RGBA').save(dest / f'jewel-{jewel}.webp', lossless=True)
+        portrait(im, jewel).save(dest / f'jewel-{jewel}.webp', lossless=True)

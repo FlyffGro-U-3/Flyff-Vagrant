@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { publicRooms } from '../services/peerRoom';
 import { X } from 'lucide-react';
 import type { MuItem, RoomState } from '../types/game';
 import { assetName, type InviteTransfer, type InviteOffer } from '../services/inviteTrade';
 
 interface Props {
-  open:boolean; items:MuItem[]; localPeerId:string; roomState:RoomState|null; statusMessage:string|null;
+  inviteLink:{code:string}; open:boolean; items:MuItem[]; localPeerId:string; roomState:RoomState|null; statusMessage:string|null;
   offers:InviteTransfer[]; pending:InviteOffer[]; messages:{name:string;text:string}[];
   onClose:()=>void; onCreateRoom:(offline:boolean,listed:boolean)=>Promise<void>; onJoinRoom:(code:string)=>Promise<void>;
   onOffer:(code:string)=>Promise<string>; onAnswer:(offer:string)=>Promise<string>; onConnect:(answer:string)=>Promise<void>;
@@ -15,7 +15,10 @@ interface Props {
 
 export function SyncLinkDrawer(props:Props) {
   const {open,items,roomState,localPeerId,statusMessage,onClose,onCreateRoom,onJoinRoom,onEndRoom}=props;
-  const [code,setCode]=useState(()=>new URLSearchParams(location.search).get('sala')?.replace(/\D/g,'').slice(0,24) ?? '');
+  const [code,setCode]=useState('');
+  useEffect(()=>{
+    if (/^\d{24}$/.test(props.inviteLink.code)) setCode(props.inviteLink.code);
+  },[props.inviteLink]);
   const [itemId,setItemId]=useState(''), [zen,setZen]=useState(''), [target,setTarget]=useState(''),[chat,setChat]=useState('');
   const [offline,setOffline]=useState(false), [signalIn,setSignalIn]=useState(''),[signalOut,setSignalOut]=useState('');
   const [rooms,setRooms]=useState<string[]|null>(null);

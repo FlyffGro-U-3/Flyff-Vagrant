@@ -88,14 +88,14 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
     desc: string;
     color: string;
   }> = [
-    { key: 'bless', name: 'Jewel of Bless', cost: 2500, desc: 'Mejora hasta +6', color: 'text-rose-300' },
-    { key: 'soul', name: 'Jewel of Soul', cost: 3500, desc: 'Hasta +9; combinar joyas para +10 a +13', color: 'text-sky-300' },
-    { key: 'life', name: 'Jewel of Life', cost: 5500, desc: 'Añade opciones o pierde una al azar', color: 'text-purple-300' },
+    { key: 'bless', name: 'Jewel of Bless', cost: 2500, desc: 'Mejora hasta +6', color: 'text-violet-300' },
+    { key: 'soul', name: 'Jewel of Soul', cost: 3500, desc: 'Hasta +9; combinar joyas para +10 a +13', color: 'text-pink-300' },
+    { key: 'life', name: 'Jewel of Life', cost: 5500, desc: 'Añade opciones o pierde una al azar', color: 'text-amber-300' },
   ];
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-2 sm:p-4">
-      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-xl bg-[#0d121d] border-2 border-amber-700/80 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/35 p-2 sm:p-4">
+      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-xl bg-slate-950/80 border-2 border-amber-700/80 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 bg-[#171d2c] border-b border-amber-700/50">
           <div>
             <h2 className="font-display text-sm sm:text-base font-bold text-amber-300">
@@ -177,11 +177,11 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                       ? 'bg-sky-950/35 border-sky-500/60'
                       : s.rarity === 'excellent'
                         ? 'bg-emerald-950/30 border-emerald-500/50'
-                        : 'bg-[#141a28] border-slate-800'
+                        : 'bg-slate-900/55 border-slate-800'
                   }`}
                 >
                   <div className="flex items-start gap-3">
-                    <div className="w-20 h-20 shrink-0 grid place-items-center rounded-md bg-slate-950/70 border border-slate-700">
+                    <div className="w-20 h-20 shrink-0 grid place-items-center rounded-md bg-transparent">
                       <ItemPortrait item={s} sex={character.sex} large />
                     </div>
                     <div className="min-w-0">
@@ -206,11 +206,9 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                     <div className="text-[11px] text-emerald-300 mt-0.5">{s.excellentOpt}</div>
                     </div>
                   </div>
-                  {previewModelFile(s, character.sex) && <>
-                    <button className="text-xs text-sky-300 text-left py-1" aria-expanded={preview===s.id}
+                  <button className="text-xs text-sky-300 text-left py-1" aria-expanded={preview===s.id}
                       onClick={()=>setPreview(preview===s.id ? null : s.id)}>{preview===s.id ? 'Cerrar vista 3D' : 'Ver modelo 3D'}</button>
-                    {preview===s.id && <ShopModel item={s} file={previewModelFile(s, character.sex)} />}
-                  </>}
+                    {preview===s.id && <ShopModel key={s.id} item={s} file={previewModelFile(s, character.sex)} />}
                   <button
                     onClick={() => onBuyItem(s)}
                     disabled={character.zen < s.zenCost}
@@ -229,11 +227,14 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
               {jewelOffers.map((j) => (
                 <div
                   key={j.key} data-picked={picked===String(j.key)} onClick={()=>setPicked(String(j.key))} onFocus={()=>setPicked(String(j.key))}
-                  className="p-3 rounded-lg bg-[#141a28] border border-slate-800 flex items-center justify-between gap-3"
+                  className="p-3 rounded-lg bg-slate-900/55 border border-slate-800 flex items-center justify-between gap-3"
                 >
                   <div>
                     <div className={`flex items-center gap-2 text-xs font-bold ${j.color}`}><img alt="" width={32} height={32} src={`./flyff-vagrant/ui/items/jewel-${j.key}.webp`} />{j.name}</div>
                     <div className="text-[11px] text-slate-400">{j.desc}</div>
+                    <button className="text-xs text-sky-300" aria-expanded={preview===j.key}
+                      onClick={()=>setPreview(preview===j.key?null:j.key)}>{preview===j.key?'Cerrar vista 3D':'Ver modelo 3D'}</button>
+                    {preview===j.key && <ShopModel key={j.key} item={{id:j.key,name:j.name,slot:'consumable',enhanceLevel:0,setName:''}} file={'../openmu/models/drop_'+j.key+'.glb'}/>}
                   </div>
                   <button
                     onClick={() => onBuyJewel(j.key, j.cost)}
@@ -269,7 +270,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                   return (
                     <div
                       key={it.id} data-picked={picked===String(it.id)} onClick={()=>setPicked(String(it.id))} onFocus={()=>setPicked(String(it.id))}
-                      className="p-3 rounded-lg bg-[#141a28] border border-slate-800 flex items-center justify-between gap-2"
+                      className="p-3 rounded-lg bg-slate-900/55 border border-slate-800 flex items-center justify-between gap-2"
                     >
                       <ItemPortrait item={it} sex={character.sex} />
                       <div className="flex-1">
@@ -303,7 +304,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
               {MU_CHAOS_WINGS_RECIPES.map((rec) => (
                 <div
                   key={rec.tier} data-picked={picked===String(rec.tier)} onClick={()=>setPicked(String(rec.tier))} onFocus={()=>setPicked(String(rec.tier))}
-                  className="p-4 rounded-xl bg-[#141a28] border border-amber-600/50 space-y-2"
+                  className="p-4 rounded-xl bg-slate-900/55 border border-amber-600/50 space-y-2"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <ItemPortrait item={{slot:'wings',name:rec.wingNames[character.classType],enhanceLevel:rec.enhanceLevel}} sex={character.sex}/>

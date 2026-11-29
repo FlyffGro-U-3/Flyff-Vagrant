@@ -113,9 +113,9 @@ interface MuHudOverlayProps {
 const LOOT_FILTER_OPTIONS: Array<{ key: LootFilterKey; label: string; colorClass: string }> = [
   { key: 'equipment', label: 'Equipo', colorClass: 'text-sky-300' },
   { key: 'zen', label: 'Zen', colorClass: 'text-amber-300' },
-  { key: 'life', label: 'Life', colorClass: 'text-purple-300' },
-  { key: 'soul', label: 'Soul', colorClass: 'text-sky-300' },
-  { key: 'bless', label: 'Bless', colorClass: 'text-rose-300' },
+  { key: 'life', label: 'Life', colorClass: 'text-amber-300' },
+  { key: 'soul', label: 'Soul', colorClass: 'text-pink-300' },
+  { key: 'bless', label: 'Bless', colorClass: 'text-violet-300' },
 ];
 
 export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
