@@ -283,6 +283,13 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
     });
   };
 
+  const topButtons: HudButtonId[] = ['mapWarp', 'stats', 'sync', 'inventory', 'settings'];
+  const defaultTopButtons = !editMode && topButtons.every(id => {
+    const saved = buttonLayouts[id] || DEFAULT_BUTTON_LAYOUTS[id];
+    const initial = DEFAULT_BUTTON_LAYOUTS[id];
+    return saved.xPct === initial.xPct && saved.yPct === initial.yPct && saved.scale === initial.scale;
+  });
+
   const wrapButton = (id: HudButtonId, children: React.ReactNode) => {
     const layout = buttonLayouts[id] || DEFAULT_BUTTON_LAYOUTS[id];
     const isSelected = editMode && selectedEditId === id;
@@ -292,6 +299,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
       <div
         key={id}
         data-hud-layout={id}
+        data-portrait-default={defaultTopButtons && topButtons.includes(id) ? 'true' : undefined}
         onPointerDownCapture={(e) => startDragButton(id, e)}
         onClickCapture={e => { if (editMode && id !== 'editToolbar') { e.preventDefault(); e.stopPropagation(); } }}
         onPointerMove={(e) => moveDragButton(id, e)}

@@ -31,11 +31,17 @@ Cada jugador abre la web o la PWA con su propio personaje. El teléfono anfitri�
 
 ## 2. Jugar online por código
 
-1. El anfitrión entra con su personaje, abre **INVITAR**, deja desmarcado **Sin Internet**, y pulsa **Crear servidor (OFF)**. Debe mantener el juego abierto y el teléfono conectado.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e56e5d47171af4b6afdd84c2e1659bf602250644b12b9b430768a4d499ffd82a -->
+
+1. El anfitrión entra con su personaje, abre **INVITAR**, deja desmarcado **Sin Internet** y pulsa **Crear sala pública por Internet** para aparecer en la lista, o **Crear sala privada por Internet** para entrar solo con código o enlace. Debe mantener el juego abierto y el teléfono conectado.
 2. Pulsa **Copiar código** o **Copiar enlace**. Comparte el código de 24 dígitos solo con tus invitados. Si lo envías como texto, conserva los ceros iniciales.
 3. Un invitado abre el enlace o abre la misma versión del juego, entra con su propio personaje, abre **INVITAR** y pega el código. Pulsa **Unirse con código**. El enlace abre el panel después de elegir e ingresar con un personaje.
 4. Comprueba que se muestre **2/32** o el número correspondiente. Los invitados aparecen en el mapa del anfitrión. Para combatir juntos, manténganse en la misma región y cerca de los monstruos; los aliados cercanos reciben sus propias recompensas y la sala activa EXP ×2. Al alejarse a otra región se puede seguir jugando localmente.
-5. **Salir del grupo** afecta solo al invitado. **Apagar servidor (ON)** cierra la habitación para todos. Si el anfitrión pierde conexión, los demás vuelven a la partida local tras detectar la desconexión; el anfitrión debe crear otro código para continuar en grupo.
+5. **Salir del grupo** afecta solo al invitado. **Cerrar sala** cierra la habitación para todos. Si el anfitrión pierde conexión, los demás vuelven a la partida local tras detectar la desconexión; el anfitrión debe crear otro código para continuar en grupo.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## 3. Jugar sin Internet en la misma red Wi-Fi
 

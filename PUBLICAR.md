@@ -45,7 +45,13 @@
 
 ## 4. Invitar y jugar
 
-- **Con Internet:** entra con tu personaje → **INVITAR**. Para que cualquiera pueda entrar, marca **Mostrar mi sala al público** antes de crearla. Para jugar solo con conocidos, déjalo desmarcado. Pulsa **Crear servidor**. Los invitados usan **Buscar salas públicas**, un enlace o el código de 24 dígitos, incluidos sus ceros iniciales. El teléfono anfitrión debe permanecer activo. Comprueba que diga **2/32 · EXP ×2**.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:88acaf67fc6712b01a9120ee14b5f25d6d2411a2ec16ff8588d717251cc0a35b -->
+
+- **Con Internet:** entra con tu personaje → **INVITAR** → **Crear sala pública por Internet** para aparecer en la lista. Para jugar con conocidos, elige **Crear sala privada por Internet**. Los invitados usan **Buscar salas públicas**, un enlace o el código de 24 dígitos, incluidos sus ceros iniciales. El teléfono anfitrión debe permanecer activo. Comprueba que diga **2/32 · EXP ×2**.
 - **Sin Internet:** los teléfonos necesitan tener el juego descargado y estar en la misma Wi-Fi o punto de acceso que permita comunicación entre dispositivos. Ambos marcan **Sin Internet**. El anfitrión crea la sala y comparte el código. El invitado pega el código, genera la **solicitud** y la pasa completa al anfitrión. Este la pega, genera una **respuesta** y la devuelve al mismo invitado. El invitado pega la respuesta y pulsa **Conectar sin Internet**. Repite con cada invitado. Bluetooth puede servir para pasar esos textos mediante otra aplicación; la PWA no descubre teléfonos ni ejecuta el juego sobre Bluetooth.
 - **Objetos y Zen:** elige destinatario y bien en INVITAR. El receptor acepta; esperen **Transferencia confirmada**. Si alguien se desconecta, reúnanse con los mismos personajes y dispositivos y pulsen **Reintentar**. No borren datos ni restauren una copia antigua durante una transferencia. El emisor conserva la reserva y el receptor un recibo para que repetir la entrega no vuelva a acreditar el bien.
 - **Protección real:** alojar una sala no concede acceso al panel ADMIN. El anfitrión coordina los monstruos y comprueba mapa, distancia y estado; el cliente comunica su posición y daño. Un cliente modificado, un anfitrión deshonesto o la restauración de una copia antigua pueden alterar resultados. Para una economía competitiva se necesita un servidor confiable que autentique jugadores, calcule acciones y recompensas y lleve un único registro transaccional de inventarios. Las partidas offline tendrían que quedar separadas o reconciliarse bajo reglas restringidas.
+
+<!-- /coderabbit-ai-generated:v1 -->
