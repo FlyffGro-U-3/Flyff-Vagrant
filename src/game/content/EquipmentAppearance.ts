@@ -656,6 +656,7 @@ export class EquipmentAppearance {
         actor.gear.wings.meshes.push(m);
       }
 
+      actor.wingRig.addSkinned(container.transformNodes, wingBackAnchor);
       actor.wingAnimations = [...container.animationGroups];
       actor.resetWingMode();
       actor.gear.wings.equipped = true;

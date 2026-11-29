@@ -1,3 +1,4 @@
+import { TAKEOFF_DURATION } from './content/WingClip';
 import { inviteNow } from '../services/inviteClock';
 import { itemAssets, itemModelFile, armorModelFile } from '../data/itemVisualAssets';
 import { flightAltitude, type FlightMode } from './flight';
@@ -268,6 +269,8 @@ export class MuWorldEngine {
   private wingPhase = 0;
   private altitude = 0;
   private flightMode: FlightMode = 'auto';
+  private wasFlying = false;
+  private takeoffTime = 0;
 
   public toggleFlight(): void {
     if (this.mode !== 'playing') return;
@@ -283,6 +286,8 @@ export class MuWorldEngine {
   private resetFlight(): void {
     this.altitude = this.hoverOffset = this.wingLift = 0;
     this.flightMode = 'auto';
+    this.wasFlying = false;
+    this.takeoffTime = 0;
   }
   private wingLift = 0;
   private openSky = 0;
@@ -822,10 +827,11 @@ export class MuWorldEngine {
         void entry.appearance?.apply(actor,gear).catch(()=>{});
       }
       const flying=(peer.altitude??0)>.65, power=/^(attack|cast_release|power_(?:[0-9]|1[01]))$/.test(peer.action);
-      const clip=power?peer.action:flying?(peer.action === 'run' ? 'wing-glide' : 'wing-hover'):peer.action==='run'?'run':'idle';
+      const authored = /^(wing-takeoff|wing-hover|wing-glide|wing-land)$/.test(peer.action);
+      const clip=power||authored?peer.action:flying?(peer.action === 'run' ? 'wing-glide' : 'wing-hover'):peer.action==='run'?'run':'idle';
       if(clip!==entry.clip) {actor.playClip(clip,!power);entry.clip=clip;}
       actor.wingPhase=(this.flyff.worldClock*1.2)%1;
-      actor.playWingAnimation(flying?'walk':'stand');
+      actor.playWingAnimation(clip==='wing-land'?'landing':flying||authored?'walk':'stand');
       actor.update(dt,{height:y});
     }
   }
@@ -1820,6 +1826,11 @@ export class MuWorldEngine {
       }
     }
     const flying = this.flightMode === 'auto' ? hasWings && !inCity : manualFlight && this.flightMode !== 'ground';
+    if (!flying || this.flightMode === 'landing') this.takeoffTime = 0;
+    else if (!this.wasFlying) this.takeoffTime = TAKEOFF_DURATION;
+    this.wasFlying = flying;
+    const airborneClip = flying ? (this.flightMode === 'landing' ? 'wing-land' : this.takeoffTime > 0 ? 'wing-takeoff' : moving ? 'wing-glide' : 'wing-hover') : undefined;
+    this.takeoffTime = Math.max(0, this.takeoffTime - dt);
     this.wingLift += ((flying ? 1 : 0) - this.wingLift) * (1 - Math.exp(-dt * 6));
     if (flying) {
       this.wingPhase += dt / (this.flightMode === 'landing' ? 2.1 : 1.28);
@@ -1882,7 +1893,7 @@ export class MuWorldEngine {
       if (!this.isGrounded) {
         this.flyff.actor.playClip(this.heroVelY > 0 ? 'jump_rise' : 'jump_fall', true);
       } else {
-        this.flyff.actor.playClip(flying ? (this.flightMode === 'landing' ? 'wing-land' : moving ? 'wing-glide' : 'wing-hover') : moving ? (len < 0.5 ? 'walk' : 'run') : 'idle', true);
+        this.flyff.actor.playClip(airborneClip ?? (moving ? (len < 0.5 ? 'walk' : 'run') : 'idle'), true);
       }
     }
 
@@ -1913,7 +1924,7 @@ export class MuWorldEngine {
     this.syncMoveAccum += dt;
     if (this.syncMoveAccum >= 0.12) {
       this.syncMoveAccum = 0;
-      this.callbacks.onHeroMoveSync?.(this.heroX,this.heroZ,this.heroRotY,this.attackSwingTimer>0?this.attackClip:moving?'run':'idle');
+      this.callbacks.onHeroMoveSync?.(this.heroX,this.heroZ,this.heroRotY,this.attackSwingTimer>0?this.attackClip:airborneClip ?? (moving?'run':'idle'));
     }
 
     this.uiTickAccum += dt;
