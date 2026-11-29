@@ -1,0 +1,41 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArcRotateCamera, Color4, Engine, HemisphericLight, Scene, Vector3 } from '@babylonjs/core';
+import { FlyffActor, actorConfig } from '../game/WorldContent';
+import { EquipmentAppearance } from '../game/content/EquipmentAppearance';
+import type { MuItem } from '../types/game';
+import type { SHOP_SETS } from '../data/legendarySets';
+
+export function SetPreview({set,sex}:{set:(typeof SHOP_SETS)[number];sex:'male'|'female'}) {
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    if (!canvas.current) return;
+    const surface=canvas.current;
+    let engine: Engine;
+    try { engine=new Engine(surface,true,{alpha:true}); }
+    catch { setError(true); return; }
+    const scene=new Scene(engine);
+    scene.clearColor=new Color4(0,0,0,0);
+    const camera=new ArcRotateCamera('set-camera',Math.PI/2,1.38,3.4,new Vector3(0,.88,0),scene);
+    camera.attachControl(surface,true);
+    camera.panningSensibility=0;
+    new HemisphericLight('set-light',new Vector3(.5,1,1),scene).intensity=1.7;
+    let actor:FlyffActor|undefined, stopped=false;
+    const appearance=new EquipmentAppearance(scene);
+    void (async()=>{
+      const config=await actorConfig(set.cls,sex);
+      if (!config || stopped) return;
+      actor=new FlyffActor(scene,config);
+      await actor.load();
+      if(stopped)return;
+      const items:MuItem[]=set.pieces.map(item=>({...item,charId:'preview',isEquipped:true,originalOwner:'',acquiredAt:''}));
+      await appearance.apply(actor,items);
+      if(stopped)return;
+      engine.resize();
+      engine.runRenderLoop(()=>{if(!document.hidden) scene.render();});
+    })().catch(()=>{if(!stopped)setError(true);});
+    return ()=>{stopped=true;actor?.dispose(appearance);scene.dispose();engine.dispose();};
+  },[set,sex]);
+  return error ? <p className="text-sm text-slate-300">Este dispositivo requiere WebGL para mostrar el set completo en 3D.</p> :
+    <canvas ref={canvas} aria-label={'Set completo: '+set.name} className="aspect-square w-full max-w-80 touch-none"/>;
+}

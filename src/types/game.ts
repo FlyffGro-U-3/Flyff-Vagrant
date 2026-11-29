@@ -89,6 +89,9 @@ export interface MuAccount {
 }
 
 interface FlyffItemRules {
+  legend?: "npc" | "event";
+  attributeTotal?: number;
+  element?: string;
   sourceLevel?: number;
   requiredLevel?: number;
   gearBonus?: GearBonuses;
@@ -461,6 +464,7 @@ export interface AsyncDuelRecord {
 }
 
 export interface LootDropInfo {
+  sharedEvent?: boolean;
   id: string;
   kind: 'zen' | 'bless' | 'soul' | 'chaos' | 'life' | 'creation' | 'talisman' | 'equipment';
   catalogId?: string;

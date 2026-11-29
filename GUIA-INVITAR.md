@@ -2,7 +2,37 @@
 
 # Flyff Vagrant: publicar y usar INVITAR
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:444b53a8f7e5658134f62bf49d5e627e6c93b881f898b9d520e3dc2702a7f9f1 -->
+
 Cada jugador abre la web o la PWA con su propio personaje. El teléfono anfitrión coordina la posición de los jugadores, el daño a monstruos, los eventos de Madrigal, el chat y las transferencias durante la partida. La sala admite **1 anfitrión + 31 invitados**. El progreso y la mochila se guardan en **IndexedDB de cada dispositivo**. El puente y el respaldo privado son servicios separados.
+
+### TRADE, Party y Chat global
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c210ebd1f16086fab1e5bdf2f9a7c2a686e772cf778f70b79c71b50c79fdbea6 -->
+
+Actualiza el juego antes de invitar: todos los integrantes de una sala necesitan la misma versión para acordar el botín de eventos.
+
+Entra a la misma sala y abre **TRADE**. Arrastra **TRADE** o **Party** al nombre de tu amigo, o pulsa el modo y luego su nombre. El invitado tiene 10 segundos para aceptar. Party admite a los 32 jugadores de la sala y da EXP ×2 sin acumular el bono de sala.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+En TRADE, desequipa primero las piezas que quieras pasar. Selecciona los objetos, pon hasta 1.000.000 Zen y pulsa **Colocar oferta**. Las dos personas deben aceptar la misma oferta. Si alguna cambia, las dos confirman otra vez. Si hubo un cierre mientras se guardaba, vuelve a una sala del anfitrión original desde su mismo navegador para recuperar la decisión; conserva los datos de ambos dispositivos.
+
+La nube abre el chat global. Los mensajes son públicos y se conservan hasta 15 minutos en el puente; el nombre es el del personaje local y no acredita una identidad. Si eliges **Enviar solo a la sala**, los mensajes viajan por la sala y también funcionan sin Internet con WebRTC.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:687603ba1e65a43cb20323eed3fd96e7e10a940dfdf29b7819ab5928c12c1955 -->
+
+Para activar el chat global en un puente ya instalado, vuelve a publicar el Worker con `npx --yes wrangler@4.169.0 deploy --config signaling/wrangler.jsonc` desde la raíz del repositorio actualizado. Usa la misma cuenta y el mismo Worker **flyff-vagrant-invite**. Comprueba que `/api/chat/global` responda con JSON. El chat global usa solicitudes del Worker mientras el panel está abierto o juegas en una sala online visible.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## 1. Configurar el puente para jugar desde otros países
 

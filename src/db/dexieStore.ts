@@ -1,8 +1,9 @@
+import { validBasket, type TradeBasket, type TradeDecision } from "../services/social";
 import { assetName, validInviteAsset, type InviteOffer, type InviteTransfer } from '../services/inviteTrade';
 import { restoreEquipment } from '../data/madrigalEquipment';
 import { canEquip } from '../data/equipmentRules';
 import type { WalletKey } from '../types/game';
-import { forge } from '../data/jewelForge';
+import { forge, equipmentLifeOptions } from '../data/jewelForge';
 import { equippedGearBonuses } from '../data/flyffEconomy';
 import { findHeroAppearance } from '../data/heroAppearances';
 import { inventorySellValue } from '../data/itemPricing';
@@ -615,7 +616,7 @@ export async function upgradeItemWithJewel(
   return db.transaction('rw', db.items, db.characters, async () => {
     const current = await db.characters.get(character.id);
     const item = await db.items.get(itemId);
-    const result = current && item?.charId === current.id && forge(item, current, jewel);
+    const result = current && item?.charId === current.id && forge({...item,lifeOptions:equipmentLifeOptions(item)}, current, jewel);
     if (!result || !item || !current) return { success: false, character: current ?? character,
       items: await db.items.where('charId').equals(character.id).toArray(), message: 'Revisa el equipo, el nivel y las joyas de la receta.' };
     const { cost, level, options, success } = result;
@@ -656,6 +657,8 @@ function buildCatalogItem(character: MuCharacter, shopItem: ShopItemDef): MuItem
     classFilter: shopItem.classFilter,
     gearBonus: shopItem.gearBonus,
     setBonus: shopItem.setBonus,
+    lifeOptions: equipmentLifeOptions(shopItem),
+    legend: shopItem.legend, attributeTotal: shopItem.attributeTotal, element: shopItem.element,
     recovery: shopItem.recovery, quantity: shopItem.quantity,
     durability: 100,
     isEquipped: false,
@@ -726,6 +729,17 @@ export async function addCatalogItem(character: MuCharacter, shopItem: ShopItemD
   });
 }
 
+export async function claimEventPiece(character:MuCharacter,dropId:string,shopItem:ShopItemDef) {
+  return db.transaction('rw',db.items,db.characters,db.kvMeta,async()=>{
+    const key='event:claim:'+character.id+':'+dropId;
+    if (shopItem.legend!=='event' || await db.kvMeta.get(key) || !await db.characters.get(character.id))return false;
+    await db.items.add(buildCatalogItem(character,shopItem));
+    await db.kvMeta.put({key,value:true});
+    await touchCharacterWithItems(character.id);
+    return true;
+  });
+}
+
 export async function consumeInventoryPotion(charId: string, itemId: string, live?: () => Pick<MuCharacter,'id'|'hp'|'mp'|'sd'|'ag'> | null): Promise<MuCharacter | null> {
   await initDexie();
   return db.transaction('rw', db.items, db.characters, async () => {
@@ -776,6 +790,20 @@ export async function buyShopItem(
     items: nextItems,
     message: `Compraste ${shopItem.name} ${shopItem.quantity ? '×' + shopItem.quantity : '+' + shopItem.enhanceLevel} y se guardó en ${isBeltSupply(shopItem)?'HP/MP':'tu mochila'}.`,
   };
+}
+
+export async function buyShopSet(character: MuCharacter, pieces: ShopItemDef[]) {
+  await initDexie();
+  return db.transaction('rw', db.items, db.characters, async () => {
+    const current = await db.characters.get(character.id);
+    const cost = pieces.reduce((sum,item)=>sum+item.zenCost,0);
+    if (!current || pieces.length!==10 || new Set(pieces.map(i=>i.slot)).size!==10 ||
+        pieces.some(i=>i.dropExclusive || i.legend!=='npc' || !Number.isSafeInteger(i.zenCost) || i.zenCost<=0) ||
+        !Number.isSafeInteger(cost) || current.zen<cost) return;
+    await db.items.bulkAdd(pieces.map(item=>buildCatalogItem(current,item)));
+    await db.characters.update(current.id,{zen:current.zen-cost});
+    return touchCharacterWithItems(current.id);
+  });
 }
 
 export async function buyJewelFromNpc(
@@ -1262,5 +1290,54 @@ export async function completeInviteTransfer(charId:string,id:string) {
     if(!await db.kvMeta.get(sentKey(charId,id))) return;
     await db.kvMeta.put({key:'invite:done:'+charId+':'+id,value:true});
     await db.kvMeta.delete(sentKey(charId,id));
+  });
+}
+
+export type BilateralHold = {id:string;host:string;partner:string;outgoing:TradeBasket;incoming:TradeBasket};
+const bilateralKey=(charId:string,id:string)=>'trade:held:'+charId+':'+id;
+
+export async function holdBilateralTrade(charId:string,hold:BilateralHold) {
+  if (!validBasket(hold.outgoing)||!validBasket(hold.incoming))throw Error('Oferta inválida.');
+  return db.transaction('rw',db.characters,db.items,db.kvMeta,async()=>{
+    const key=bilateralKey(charId,hold.id);
+    if(await db.kvMeta.get('trade:finished:'+charId+':'+hold.id))throw Error('El TRADE ya terminó.');
+    const current=await db.kvMeta.get(key);
+    if(current){
+      if(JSON.stringify(current.value)!==JSON.stringify(hold))throw Error('La oferta cambió.');
+      return;
+    }
+    const character=await db.characters.get(charId);
+    if(!character || character.zen<hold.outgoing.zen)throw Error('Zen insuficiente para TRADE.');
+    const ids=hold.outgoing.items.map(i=>i.id);
+    const rows=await db.items.bulkGet(ids);
+    if(rows.some((row,i)=>!row || row.charId!==charId || row.isEquipped || JSON.stringify({...row,name:displayItemName(row.name)})!==JSON.stringify(hold.outgoing.items[i])))
+      throw Error('Un objeto de la oferta ya no está disponible. Selecciónalo de nuevo.');
+    await db.items.bulkDelete(ids);
+    await db.characters.update(charId,{zen:character.zen-hold.outgoing.zen});
+    await db.kvMeta.add({key,value:hold});
+    await touchCharacterWithItems(charId);
+  });
+}
+
+export async function listBilateralHolds(charId:string) {
+  return (await db.kvMeta.where('key').startsWith(bilateralKey(charId,'')).toArray()).map(row=>row.value as BilateralHold);
+}
+
+export async function settleBilateralTrade(charId:string,peerId:string,decision:TradeDecision) {
+  return db.transaction('rw',db.characters,db.items,db.kvMeta,async()=>{
+    const key=bilateralKey(charId,decision.id);
+    const hold=(await db.kvMeta.get(key))?.value as BilateralHold|undefined;
+    const character=await db.characters.get(charId);
+    if (!hold || !character || hold.host!==decision.host || !decision.players.includes(hold.partner) || !decision.players.includes(peerId)) return false;
+    const basket=decision.commit?hold.incoming:hold.outgoing;
+    for(const [i,item] of basket.items.entries()) {
+      const next={...item,id:decision.commit?`trade-${decision.id}-${charId}-${i}`:item.id,charId,isEquipped:false};
+      await storeStack(next);
+    }
+    await db.characters.update(charId,{zen:character.zen+basket.zen});
+    await db.kvMeta.delete(key);
+    await db.kvMeta.put({key:'trade:finished:'+charId+':'+decision.id,value:decision.commit});
+    await touchCharacterWithItems(charId);
+    return true;
   });
 }

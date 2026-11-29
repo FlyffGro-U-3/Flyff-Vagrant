@@ -1,3 +1,6 @@
+import { createSocialHub } from './social.ts';
+import { drawEventPieces } from '../data/legendarySets.ts';
+import type { EventDrop } from './eventDrops.ts';
 import { type InviteTransfer, validInviteAsset, validTradeId } from './inviteTrade.ts';
 import type { AsyncDuelChallenge, AsyncDuelRecord, EventType, MuItem, RoomPeer, RoomState, SharedLedgerEntry, TransportMode } from '../types/game.ts';
 
@@ -22,6 +25,7 @@ interface ServerRoom {
   peers: Map<string, { peer: RoomPeer; ws: RoomConnection }>;
   sharedFeed: SharedLedgerEntry[];
   encounters: Map<string,{hp:number; reset:number}>;
+  drops: Map<string,EventDrop>;
   pendingTrades: Map<string,{ sender: string; recipient: string; item: MuItem; entry: SharedLedgerEntry }>;
   tradedItems: Set<string>;
   createdAt: number;
@@ -75,10 +79,11 @@ export function createRoomHub(options: {
   code?: string;
   confirmedTrades?: boolean;
   manual?:boolean;
-  lookupMob?: (peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number}|null;
+  lookupMob?: (peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number;x?:number;z?:number}|null;
   onChallenge?: (challenge: AsyncDuelChallenge) => void;
   onDuel?: (record: AsyncDuelRecord) => void;
 } = {}) {
+  const social=createSocialHub();
   const rooms = new Map<string, ServerRoom>();
   const deals = new Map<string,{ offer:InviteTransfer; phase:'offer'|'accepted'|'sent' }>();
   const say = (conn:RoomConnection,msg:Record<string,unknown>)=>{
@@ -126,7 +131,7 @@ export function createRoomHub(options: {
             bossMaxHp: 1200,
             peers: new Map(),
             sharedFeed: [],
-            encounters: new Map(), pendingTrades: new Map(),
+            encounters: new Map(), drops:new Map(), pendingTrades: new Map(),
             tradedItems: new Set(),
             createdAt: Date.now(),
           };
@@ -195,6 +200,9 @@ export function createRoomHub(options: {
         const room = rooms.get(currentRoomCode);
         if (!room || room.peers.get(currentPeerId)?.ws !== ws) return;
 
+        if (options.confirmedTrades && msg.type.startsWith('social:')) {
+          social.message(room.peers,room.hostPeerId,currentPeerId,msg);return;
+        }
         if (msg.type === 'mob:hit') {
           const peer = room.peers.get(currentPeerId)!.peer, id = String(msg.id);
           const event=id.startsWith('event-'+peer.currentMapId+'-') && /^event-[a-z_]+-[a-z]+-\d{1,2}-\d{13}$/.test(id);
@@ -212,9 +220,30 @@ export function createRoomHub(options: {
             if (room.encounters.size>=4096) room.encounters.delete(room.encounters.keys().next().value!);
           }
           room.encounters.set(id,{hp,reset:hp===0 ? now+(mob?.respawnMs ?? (event ? 4800000 : 4000)) : 0});
-          broadcastRoom(room,{type:'mob:state',id,hp,mapId:peer.currentMapId,reward:true});
+          if (!event || hp > 0) broadcastRoom(room,{type:'mob:state',id,hp,mapId:peer.currentMapId,reward:true});
+          else {
+            for (const [key,drop] of room.drops) if (drop.expires <= now) room.drops.delete(key);
+            const drops=Number.isFinite(mob?.x) && Number.isFinite(mob?.z) ? drawEventPieces().map((catalogId,i)=>{
+              const drop={id:crypto.randomUUID(),catalogId,mapId:peer.currentMapId,x:mob!.x!+1.5*Math.cos(i*2.4),z:mob!.z!+1.5*Math.sin(i*2.4),expires:now+45000};
+              room.drops.set(drop.id,drop);
+              return drop;
+            }) : [];
+            for (const {peer:viewer,ws:connection} of room.peers.values())
+              say(connection,{type:'mob:state',id,hp,mapId:peer.currentMapId,eventKill:peer.name,
+                reward:viewer.peerId===currentPeerId,drops});
+          }
           return;
         }
+        if (msg.type==='event:claim') {
+          const drop=typeof msg.id==='string' && room.drops.get(msg.id);
+          const peer=room.peers.get(currentPeerId)!.peer;
+          if (!drop || drop.expires<=Date.now() || drop.mapId!==peer.currentMapId ||
+              ![peer.x,peer.z].every(Number.isFinite) || Math.hypot(drop.x-peer.x,drop.z-peer.z)>5) return;
+          room.drops.delete(drop.id);
+          broadcastRoom(room,{type:'event:claimed',drop,winner:currentPeerId});
+          return;
+        }
+
         if (msg.type === 'peer:update') {
           const entry = room.peers.get(currentPeerId);
           if (!entry) return;
@@ -257,39 +286,14 @@ export function createRoomHub(options: {
           const dmg = Math.max(10, Math.min(500, Number(msg.damage) || 50));
           room.bossHp = Math.max(0, room.bossHp - dmg);
           if (room.bossHp <= 0) {
-            const rewardNames: Record<EventType, string> = {
-              blood_castle: 'Entanale Sword',
-              chaos_castle: 'Ancient Shield',
-              kundun_boss: 'Astrol Staff',
-              free_trade: "Wing of Spint",
-            };
-            const rewardId = `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-            const rewardItemName = rewardNames[room.eventType];
-            const rewardEntry: SharedLedgerEntry = {
-              id: `led-${Date.now()}`,
-              sessionId: room.code,
-              transportMode: room.transport,
-              partnerName: room.hostName,
-              role: 'guest',
-              direction: 'event_reward',
-              itemId: rewardId,
-              itemName: rewardItemName,
-              itemSnapshotJson: JSON.stringify({
-                name: rewardItemName,
-                enhanceLevel: 7,
-                rarity: 'excellent',
-              }),
-              status: 'committed',
-              createdAt: new Date().toISOString(),
-            };
-            room.sharedFeed.push(rewardEntry);
             room.eventWave += 1;
             room.activeEvent = false;
             broadcastRoom(room, {
               type: 'event:completed',
               room: serializeRoom(room,options.confirmedTrades),
               reward: {
-                itemName: rewardItemName,
+                killer: room.peers.get(currentPeerId)!.peer.name,
+                winner: currentPeerId,
                 zenBonus: 45000,
                 blessBonus: 2,
                 soulBonus: 2,
@@ -312,7 +316,7 @@ export function createRoomHub(options: {
         if (msg.type === 'room:chat' && options.confirmedTrades) {
           const text=typeof msg.text==='string' ? msg.text.trim().slice(0,240) : '';
           const name=room.peers.get(currentPeerId)!.peer.name;
-          if (text) broadcastRoom(room,{type:'room:chat',name,text});
+          if (text) broadcastRoom(room,{type:'room:chat',name,text,peerId:currentPeerId});
           return;
         }
 
@@ -439,6 +443,8 @@ export function createRoomHub(options: {
         }
 
         if (msg.type === 'room:end') {
+          if(currentPeerId===room.hostPeerId) for(const who of room.peers.keys())social.leave(room.peers,who);
+          else social.leave(room.peers,currentPeerId);
           for (const [id,{offer}] of deals) if (offer.fromPeerId===currentPeerId || offer.targetPeerId===currentPeerId) deals.delete(id);
           if (room.hostPeerId === currentPeerId) {
             const end = {
@@ -466,6 +472,8 @@ export function createRoomHub(options: {
       if (!currentRoomCode || !currentPeerId) return;
       const room = rooms.get(currentRoomCode);
       if (!room || room.peers.get(currentPeerId)?.ws !== ws) return;
+      social.leave(room.peers,currentPeerId);
+      if(currentPeerId===room.hostPeerId) for(const who of room.peers.keys())social.leave(room.peers,who);
       room.peers.delete(currentPeerId);
       for (const [id,{offer}] of deals) if (offer.fromPeerId===currentPeerId || offer.targetPeerId===currentPeerId) deals.delete(id);
       if (room.peers.size === 0) {

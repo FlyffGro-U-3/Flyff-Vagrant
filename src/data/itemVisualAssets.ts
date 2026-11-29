@@ -35,7 +35,8 @@ export function itemModelFile(item: Item): string | undefined {
 export function armorModelFile(item: Pick<Item, 'slot' | 'setName'>, sex: Sex): string | undefined {
   const name = artisanArmor(item.setName)?.base ?? item.setName;
   if (!name || !['armor', 'pants', 'helm', 'gloves', 'boots'].includes(item.slot)) return;
-  return sets[name]?.[sex] ?? (library.sets as Record<string, Record<Sex, string>>)[name]?.[sex];
+  const variants = sets[name] ?? (library.sets as Record<string, Record<Sex,string>>)[name];
+  return variants?.[sex] ?? variants?.[sex === 'male' ? 'female' : 'male'];
 }
 
 export function isFullSuit(item: Item | undefined): boolean {

@@ -18,6 +18,16 @@ export async function publicRooms(): Promise<string[]> {
   if(!response.ok || !Array.isArray(data?.rooms)) throw Error('El puente no ofrece un directorio de salas.');
   return data.rooms.filter((code:unknown)=>typeof code==='string' && CODE.test(code));
 }
+export type GlobalMessage={id:string;sender:string;name:string;text:string;at:number};
+export async function globalChat(post?:{sender:string;name:string;text:string}):Promise<GlobalMessage[]> {
+  const response=await fetch(new URL('/api/chat/global',getSignalUrl()),{
+    cache:'no-store',signal:AbortSignal.timeout(5000),
+    ...(post?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(post)}:{}),
+  });
+  const data=await response.json().catch(()=>null);
+  if(!response.ok || !Array.isArray(data?.messages))throw Error(data?.error ?? 'El chat global aún no está disponible en el puente.');
+  return data.messages;
+}
 type Packet = { type: string; [key: string]: unknown };
 type SignalReply = { host?:string; ticket?:string; answer?:RTCSessionDescriptionInit; iceServers?:RTCIceServer[];
   offers?:Array<{ticket:string;offer:RTCSessionDescriptionInit}>;

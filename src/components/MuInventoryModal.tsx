@@ -1,3 +1,5 @@
+import { equipmentNameClass, formatEquipmentName } from '../data/legendarySets';
+import { equipmentLifeOptions } from '../data/jewelForge';
 import {isBeltSupply} from '../data/supplyBelt';
 import { liveQuery } from 'dexie';
 import { readVault } from '../db/dexieStore';
@@ -10,7 +12,6 @@ import { ShopModel } from './ShopModel';
 import { ItemPortrait } from './ItemPortrait';
 import React, { useEffect, useState } from 'react';
 import { Gem, Hammer, Sparkles, X } from 'lucide-react';
-import { getItemVisualSpec } from '../data/muWorldData';
 import type { ItemSlot, MuCharacter, MuItem } from '../types/game';
 
 interface MuInventoryModalProps {
@@ -23,6 +24,7 @@ interface MuInventoryModalProps {
   onRepair: () => void;
   onEquip: (itemId: string) => void;
   onUse: (itemId: string) => void;
+  economyBusy: boolean;
   onUpgrade: (itemId: string, jewel: 'bless' | 'soul' | 'life' | 'harmony') => void;
   forgeMessage: string | null;
 }
@@ -51,7 +53,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
   onEquip,
   onUse,
   onRepair,
-  onUpgrade,
+  onUpgrade, economyBusy,
   forgeMessage,
 }) => {
   const [page,setPage] = useState(0);
@@ -145,8 +147,8 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                       {eq ? (
                         <>
                           {renderSlotIcon(eq)}
-                          <span className="text-[9px] font-semibold leading-tight line-clamp-2">
-                            {eq.name}
+                          <span className={"text-[9px] font-semibold leading-tight line-clamp-2 "+equipmentNameClass(eq)}>
+                            {formatEquipmentName(eq)}
                           </span>
                           <span className="text-[9px] font-mono-tabular text-amber-300">
                             +{eq.enhanceLevel}
@@ -195,8 +197,8 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                       {it && (
                         <>
                           {renderSlotIcon(it)}
-                          <span className="text-[9px] font-semibold leading-tight truncate w-full mt-0.5">
-                            {it.name}{it.slot === 'consumable' && ` +${it.quantity ?? 1}`}
+                          <span className={"text-[9px] font-semibold leading-tight truncate w-full mt-0.5 "+equipmentNameClass(it)}>
+                            {formatEquipmentName(it)}{it.slot === 'consumable' && ` +${it.quantity ?? 1}`}
                           </span>
                         </>
                       )}
@@ -221,13 +223,12 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   <ShopModel key={selectedItem.id} item={selectedItem} file={previewModelFile(selectedItem, character.sex)} />}
                 <div className="flex items-center justify-between gap-2">
                   <div
-                    style={{ color: getItemVisualSpec(selectedItem).labelColor }}
-                    className="text-sm font-bold"
+                    className={"text-sm font-bold " + equipmentNameClass(selectedItem)}
                   >
-                    {selectedItem.name} +{selectedItem.slot==='consumable' ? selectedItem.quantity ?? 1 : selectedItem.enhanceLevel}
+                    {formatEquipmentName(selectedItem)} +{selectedItem.slot==='consumable' ? selectedItem.quantity ?? 1 : selectedItem.enhanceLevel}
                   </div>
                   <span className="text-[11px] font-mono-tabular text-slate-400">
-                    {selectedItem.isEquipped ? 'Equipado' : tab === 'Baúl' ? 'En baúl' : 'En mochila'} · {selectedItem.rarity.toUpperCase()}
+                    {selectedItem.isEquipped ? 'Equipado' : tab === 'Baúl' ? 'En baúl' : 'En mochila'} · {selectedItem.legend==='npc'?'LEGENDARIO':selectedItem.legend==='event'?'EXELENTS':selectedItem.rarity.toUpperCase()}
                   </span>
                 </div>
 
@@ -238,11 +239,11 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   <span>Set: {selectedItem.setName} · Estado: {selectedItem.durability ?? 100}%</span>
                 </div>
 
-                {req && selectedItem.slot !== 'consumable' && <div className="text-xs text-amber-200">Requiere: Nv. {req.level} · FUE {req.str} · AGI {req.agi} · VIT {req.vit} · ENE {req.ene} · CMD {req.cmd}
-                  {selectedItem.classFilter && ' · '+selectedItem.classFilter.join('/')} {selectedItem.sexFilter && (selectedItem.sexFilter==='male'?' · Masculino':' · Femenino')}</div>}
+                {req && selectedItem.slot !== 'consumable' && <div className="text-xs text-amber-200">Requiere: Nv. {req.level}{selectedItem.attributeTotal ? ' · Total '+selectedItem.attributeTotal.toLocaleString()+' puntos' : ''} · FUE {req.str} · AGI {req.agi} · VIT {req.vit} · ENE {req.ene} · CMD {req.cmd}
+                  {['weapon','shield'].includes(selectedItem.slot) && selectedItem.classFilter && ' · '+selectedItem.classFilter.join('/')} {['weapon','shield'].includes(selectedItem.slot) && selectedItem.sexFilter && (selectedItem.sexFilter==='male'?' · Masculino':' · Femenino')}</div>}
                 <div className="text-xs text-emerald-300">
                   {selectedItem.luck ? 'Suerte (crítico)' : 'Sin Suerte'}
-                  {(selectedItem.lifeOptions ?? []).map(key => ' · ' + lifeOptions[key][0]).join('')}{selectedItem.excellentOpt ? ` · ${selectedItem.excellentOpt}` : ''}
+                  {equipmentLifeOptions(selectedItem).map(key => ' · ' + lifeOptions[key][0].split(" +")[0]).join('')}{selectedItem.excellentOpt ? ` · ${selectedItem.excellentOpt}` : ''}
                 </div>
 
                 <div className="text-[11px] text-slate-400">
@@ -266,7 +267,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   )}
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'bless')}
-                    disabled={!forgeSlots.has(selectedItem.slot) || character.bless <= 0 || selectedItem.enhanceLevel >= 6}
+                    disabled={economyBusy || !forgeSlots.has(selectedItem.slot) || character.bless <= 0 || selectedItem.enhanceLevel >= 6}
                     className="min-h-[40px] px-3 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5" />
@@ -274,7 +275,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   </button>
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'soul')}
-                    disabled={!forgeSlots.has(selectedItem.slot) || selectedItem.enhanceLevel < 6 || Object.entries(recipe(selectedItem.enhanceLevel,'soul')).some(([k,v]) => character[k as 'soul'|'bless'|'life'|'harmony'] < v) || selectedItem.enhanceLevel >= 13}
+                    disabled={economyBusy || !forgeSlots.has(selectedItem.slot) || selectedItem.enhanceLevel < 6 || Object.entries(recipe(selectedItem.enhanceLevel,'soul')).some(([k,v]) => character[k as 'soul'|'bless'|'life'|'harmony'] < v) || selectedItem.enhanceLevel >= 13}
                     className="min-h-[40px] px-3 rounded-lg bg-pink-700 hover:bg-pink-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5" />
@@ -282,7 +283,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   </button>
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'life')}
-                    disabled={!forgeSlots.has(selectedItem.slot) || character.life <= 0}
+                    disabled={economyBusy || !forgeSlots.has(selectedItem.slot) || !!selectedItem.legend || equipmentLifeOptions(selectedItem).length>=4 || character.life <= 0}
                     className="min-h-[40px] px-3 rounded-lg bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Gem className="w-3.5 h-3.5" />

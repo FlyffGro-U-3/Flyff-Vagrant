@@ -1,3 +1,5 @@
+import { drawEventPieces, formatEquipmentName } from '../data/legendarySets';
+import type { EventDrop } from '../services/eventDrops';
 import { TAKEOFF_DURATION } from './content/WingClip';
 import { inviteNow } from '../services/inviteClock';
 import { itemAssets, itemModelFile, armorModelFile } from '../data/itemVisualAssets';
@@ -93,6 +95,8 @@ export interface EngineCallbacks {
   onEquipmentWear?: (slot: ItemSlot, durability: number) => void;
   onGroupHit?: (id:string, damage:number,maxHp:number)=>boolean;
   onKillMonster?: (xp: number, zen: number, invasion?: Invasion) => void | Promise<void>;
+  onEventClaim?: (id:string)=>void;
+  onEventKill?: (name:string)=>void;
   onPickupLoot?: (drop: LootDropInfo) => void | Promise<void>;
   onPlayerDamaged?: (rawAmount: number, isCrit: boolean) => void;
   onMonsterPowerHit?: (power: MonsterPower, damage: number) => void;
@@ -317,6 +321,7 @@ export class MuWorldEngine {
   private monsterScan = 0;
   private npcs: ActiveNpc[] = [];
   private loots: ActiveLoot[] = [];
+  private readonly sharedEventRequests = new Map<string,number>();
   private remotePeers = new Map<string, ActiveRemotePeer>();
   private remoteLoads=0;
   private entityContainerCache = new Map<string, AssetContainer>();
@@ -708,6 +713,16 @@ export class MuWorldEngine {
     soundSynth.playJump(this.heroStats?.sex);
   }
 
+  public chatPosition(peerId?:string) {
+    const root=peerId ? this.remotePeers.get(peerId)?.root : this.heroRoot;
+    if(!root?.isEnabled() || this.mode!=='playing')return;
+    const point=root.getAbsolutePosition().add(new Vector3(0,1.95,0));
+    const at=Vector3.Project(point,Matrix.IdentityReadOnly,this.scene.getTransformMatrix(),this.camera.viewport.toGlobal(this.engine.getRenderWidth(),this.engine.getRenderHeight()));
+    if (at.z<0 || at.z>1 || at.x<0 || at.y<0 || at.x>this.engine.getRenderWidth() || at.y>this.engine.getRenderHeight()) return;
+    const box=this.mount.getBoundingClientRect();
+    return {x:box.left+box.width*at.x/this.engine.getRenderWidth(),y:box.top+box.height*at.y/this.engine.getRenderHeight()};
+  }
+
   public getHeroPose(): { x: number; z: number; rotY: number; mapId: MapId; altitude:number; y:number } {
     return { altitude:this.hoverOffset, y:this.heroY+this.hoverOffset, x: this.heroX, z: this.heroZ, rotY: this.heroRotY, mapId: nearestRegion(MU_MAPS,this.heroX,this.heroZ).id };
   }
@@ -996,6 +1011,14 @@ export class MuWorldEngine {
   private pickupLootIndex(idx: number): void {
     const loot = this.loots[idx];
     if (!loot) return;
+    if (loot.info.sharedEvent) {
+      const now=performance.now();
+      if ((this.sharedEventRequests.get(loot.info.id) ?? -1000)+800<=now) {
+        this.sharedEventRequests.set(loot.info.id,now);
+        this.callbacks.onEventClaim?.(loot.info.id);
+      }
+      return;
+    }
     loot.mesh.dispose();
     this.loots.splice(idx, 1);
     soundSynth.playJewelDrop();
@@ -1051,19 +1074,37 @@ export class MuWorldEngine {
     if (this.mode!=='playing' || peer.currentMapId!==this.currentMap.id) return null;
     const mob=this.sharedMob(id);
     if (!mob?.alive || this.isSafePoint(mob.x,mob.z) || !Number.isFinite(peer.x) || !Number.isFinite(peer.z) || Math.hypot(peer.x-mob.x,peer.z-mob.z)>45) return null;
-    return {hp:mob.hp,maxHp:mob.maxHp,respawnMs:mob.invasion ? 4800000 :
+    return {hp:mob.hp,maxHp:mob.maxHp,x:mob.x,z:mob.z,respawnMs:mob.invasion ? 4800000 :
       (mob.def.respawnSeconds ?? (Number(getAdminConfigSync().monsters?.respawnSeconds)||CAMP_RESPAWN_SECONDS))*1000};
   }
 
-  public applyGroupHealth(id:string,hp:number,mapId:string,reward:boolean) {
+  public addEventDrop(drop:EventDrop) {
+    if (drop.expires<=Date.now() || this.currentMap.id!==drop.mapId ||
+        ITEM_BY_ID.get(drop.catalogId)?.legend!=='event' || this.loots.some(l=>l.info.id===drop.id)) return;
+    this.spawnLootDrop(drop.x,drop.z,0,true,[drop.catalogId],drop.id);
+  }
+
+  public removeEventDrop(id:string) {
+    const index=this.loots.findIndex(l=>l.info.id===id && l.info.sharedEvent);
+    if(index<0)return;
+    this.loots[index].mesh.dispose();
+    this.loots.splice(index,1);
+    this.sharedEventRequests.delete(id);
+  }
+
+  public clearEventDrops() {
+    for(const l of [...this.loots]) if(l.info.sharedEvent)this.removeEventDrop(l.info.id);
+  }
+
+  public applyGroupHealth(id:string,hp:number,mapId:string,reward:boolean,sharedEvent=false) {
     if (this.mode!=='playing' || this.currentMap.id!==mapId || !Number.isFinite(hp) || hp<0) return;
     const mob=this.sharedMob(id);
     if (!mob?.alive) return;
     mob.hp=Math.min(mob.maxHp,hp);
-    if (mob.hp===0) this.handleMonsterDefeated(mob,reward && Math.hypot(this.heroX-mob.x,this.heroZ-mob.z)<=70);
+    if (mob.hp===0) this.handleMonsterDefeated(mob,reward && (sharedEvent || Math.hypot(this.heroX-mob.x,this.heroZ-mob.z)<=70),sharedEvent);
   }
 
-  private handleMonsterDefeated(mob: ActiveMonster, reward=true): void {
+  private handleMonsterDefeated(mob: ActiveMonster, reward=true, sharedEvent=false): void {
     if (!mob.alive) return;
     mob.alive = false;
     this.playMonsterAnim(mob, 'death', false);
@@ -1074,11 +1115,10 @@ export class MuWorldEngine {
       mob.respawnAt = Infinity; mob.strike = undefined;
       if (!reward) return;
       void this.callbacks.onKillMonster?.(0,e.zen,e);
-      const pool = [...ITEM_BY_ID.values()].filter(i => !i.dropExclusive).filter(i =>
-        ['helm','armor','pants','boots','gloves'].includes(i.slot) || (e.id !== 'red' && i.slot === 'weapon') ||
-        (e.id !== 'red' && e.id !== 'selupan' && i.slot === 'shield')).map(i=>i.id);
-      if (Math.random() < .2) this.spawnLootDrop(mob.x,mob.z,0,true,['soul','bless','life']);
-      for (let i=0; i<e.pieces; i++) this.spawnLootDrop(mob.x+1.5*Math.cos(i*2.4),mob.z+1.5*Math.sin(i*2.4),0,true,pool);
+      if (!sharedEvent) {
+        this.callbacks.onEventKill?.(this.heroStats?.name ?? 'Héroe');
+        drawEventPieces().forEach((id,i)=>this.spawnLootDrop(mob.x+1.5*Math.cos(i*2.4),mob.z+1.5*Math.sin(i*2.4),0,true,[id]));
+      }
       return;
     }
     const adminRespawn = Number(getAdminConfigSync().monsters?.respawnSeconds || CAMP_RESPAWN_SECONDS);
@@ -1096,12 +1136,12 @@ export class MuWorldEngine {
     });
   }
 
-  private spawnLootDrop(x: number, z: number, zenAmount: number, isBoss?: boolean, allowed?: string[]): void {
+  private spawnLootDrop(x: number, z: number, zenAmount: number, isBoss?: boolean, allowed?: string[], sharedId?:string): void {
     let kind: LootDropInfo['kind'] = 'zen';
     let amount = zenAmount, label = `${amount} Zen`, color = '#fbbf24';
 
     const y = this.flyff.world.getGroundHeight(x, z) + 0.35;
-    const id = `loot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = sharedId ?? `loot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     let catalogId: string | undefined;
     if (allowed?.length) {
       const selected = allowed[Math.floor(Math.random() * allowed.length)];
@@ -1110,7 +1150,7 @@ export class MuWorldEngine {
         kind = 'equipment'; catalogId = item.id; color = '#60a5fa';
       } else kind = selected as LootDropInfo['kind'];
       amount = kind === 'zen' ? zenAmount : 1;
-      label = item?.name ?? (kind === 'zen' ? `${amount} Zen` : kind.toUpperCase());
+      label = (item && formatEquipmentName(item)) ?? (kind === 'zen' ? `${amount} Zen` : kind.toUpperCase());
     }
 
     const item = catalogId ? ITEM_BY_ID.get(catalogId) : undefined;
@@ -1161,7 +1201,7 @@ export class MuWorldEngine {
     });
 
     this.loots.push({
-      info: { id, kind, catalogId, label, amount, x, y, z },
+      info: { id, kind, catalogId, label, amount, x, y, z, sharedEvent:Boolean(sharedId) },
       mesh,
       createdAt: performance.now(),
     });
@@ -2136,6 +2176,7 @@ export class MuWorldEngine {
       loot.mesh.rotation.y += dt * 1.8;
       loot.mesh.position.y = loot.info.y + (age < .5 ? Math.sin(age*2*Math.PI)*.7 : .09*Math.sin((age-.5)*3));
       if (performance.now() - loot.createdAt > 45000) {
+        this.sharedEventRequests.delete(loot.info.id);
         loot.mesh.dispose();
         this.loots.splice(i, 1);
       }
