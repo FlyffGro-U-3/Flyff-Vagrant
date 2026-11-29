@@ -1,3 +1,5 @@
+import type { SocialMessage } from './social';
+import type { EventDrop } from './eventDrops';
 import { PeerRoom } from './peerRoom';
 import type { InviteOffer, InviteTransfer } from './inviteTrade';
 import type {
@@ -23,7 +25,8 @@ export interface TradeTransferPayload {
 }
 
 export interface EventRewardPayload {
-  itemName: string;
+  killer: string;
+  winner: string;
   zenBonus: number;
   blessBonus: number;
   soulBonus: number;
@@ -34,8 +37,9 @@ export interface EventRewardPayload {
 export interface LocalSyncCallbacks {
   onConnectionChange?: (connected: boolean) => void;
   onRoomState?: (room: RoomState) => void;
-  onMobState?: (id:string,hp:number,mapId:string,reward:boolean)=>void;
-  lookupMob?:(peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number}|null;
+  onMobState?: (id:string,hp:number,mapId:string,reward:boolean,eventKill?:string,drops?:EventDrop[])=>void;
+  onEventClaimed?:(drop:EventDrop,winner:string)=>void;
+  lookupMob?:(peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number;x?:number;z?:number}|null;
   onPeerMoved?: (peer: RoomPeer) => void;
   onBossHp?: (bossHp: number, bossMaxHp: number) => void;
   onEventCompleted?: (room: RoomState, reward: EventRewardPayload) => void;
@@ -46,7 +50,8 @@ export interface LocalSyncCallbacks {
   onRoomEnded?: (message: string) => void;
   onError?: (message: string) => void;
   onStatus?: (message: string) => void;
-  onChat?: (name:string,text:string)=>void;
+  onChat?: (name:string,text:string,peerId:string)=>void;
+  onSocial?:(msg:SocialMessage)=>void;
   onInviteTrade?: (phase:'offer'|'accepted'|'deliver'|'done',offer:InviteTransfer)=>void;
 
 }
@@ -75,7 +80,9 @@ export class LocalSyncManager {
         this.callbacks.onConnectionChange?.(true);
         this.callbacks.onRoomState?.(msg.room as RoomState);
       } else if (msg.type === 'mob:state') {
-        this.callbacks.onMobState?.(String(msg.id),Number(msg.hp),String(msg.mapId),msg.reward!==false);
+        this.callbacks.onMobState?.(String(msg.id),Number(msg.hp),String(msg.mapId),msg.reward!==false,typeof msg.eventKill==='string'?msg.eventKill:undefined,Array.isArray(msg.drops)?msg.drops as EventDrop[]:undefined);
+      } else if (msg.type==='event:claimed' && msg.drop) {
+        this.callbacks.onEventClaimed?.(msg.drop as EventDrop,String(msg.winner));
       } else if (msg.type === 'peer:moved' && msg.peer) {
         this.callbacks.onPeerMoved?.(msg.peer as RoomPeer);
       } else if (msg.type === 'event:boss_hp') {
@@ -99,7 +106,9 @@ export class LocalSyncManager {
         this.callbacks.onError?.(String(msg.message || 'Error en la sala.'));
         if (!this.connected) this.close();
       } else if (msg.type==='room:chat') {
-        this.callbacks.onChat?.(String(msg.name),String(msg.text));
+        this.callbacks.onChat?.(String(msg.name),String(msg.text),String(msg.peerId ?? ''));
+      } else if (msg.type.startsWith('social:')) {
+        this.callbacks.onSocial?.(msg);
       } else if (msg.type==='invite-trade:rejected') {
         this.callbacks.onStatus?.('La otra persona rechazó la propuesta.');
       } else if (msg.type.startsWith('invite-trade:') && msg.offer) {
@@ -161,10 +170,13 @@ export class LocalSyncManager {
     return this.transport.completeManual(input);
   }
   public joinRoom(code:string,peer:RoomPeer) { return this.connect(peer,code); }
+  public social(message:SocialMessage){this.send(message);}
   public chat(text:string) { this.send({type:'room:chat',text}); }
   public inviteTrade(phase:'offer'|'accept'|'reject'|'commit'|'saved', message:Partial<InviteOffer>) {
     this.send({...message,type:'invite-trade:'+phase});
   }
+
+  public claimEventDrop(id:string){this.send({type:'event:claim',id});}
 
   public hitMob(id:string, damage:number,maxHp:number) { this.send({type:"mob:hit",id,damage,maxHp}); }
 

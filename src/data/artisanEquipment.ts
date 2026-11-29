@@ -25,7 +25,7 @@ export type ArtisanWeapon = {
 
 const weapons = new Map<string, ArtisanWeapon>();
 const armamentPaths = new Map<string,string>();
-export const setArmament = (name: string) => armamentPaths.get(name);
+export const setArmament = (name: string) => armamentPaths.get(name.replace(/ · Ascensión$/, ''));
 const armor = new Map<string, { base: string; color: number }>();
 export const ARTISAN_CATALOG: ShopItemDef[] = [];
 const armorSlots: [ItemSlot,string][] = [
@@ -104,5 +104,11 @@ ARTISAN_CATALOG.push({
   luck: false, excellentOpt: 'Alas de exploración', zenCost: 22500, vendorRoles: ['blacksmith','magic'],
 });
 
-export function artisanWeapon(name?: string) { return name ? weapons.get(name) : undefined; }
-export function artisanArmor(name?: string) { return name ? armor.get(name) : undefined; }
+export const EVENT_SET_SUFFIX = ' · Ascensión';
+export function artisanWeapon(name?: string) { return name ? weapons.get(name.replace(/ · Ascensión$/, '')) : undefined; }
+export function artisanArmor(name?: string) {
+  if (!name) return;
+  const base = armor.get(name.replace(/ · Ascensión$/, ''));
+  return base && name.endsWith(EVENT_SET_SUFFIX)
+    ? { ...base, color: (base.color ^ 0x6090af) | 0x383838 } : base;
+}

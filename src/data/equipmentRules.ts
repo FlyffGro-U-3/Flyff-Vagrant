@@ -1,6 +1,6 @@
 import type {MuCharacter, MuItem} from '../types/game.ts';
 
-type Gear = Pick<MuItem,'slot'|'requiredLevel'|'sourceLevel'|'enhanceLevel'|'name'|'classFilter'|'sexFilter'>;
+type Gear = Pick<MuItem,'slot'|'requiredLevel'|'sourceLevel'|'enhanceLevel'|'name'|'classFilter'|'sexFilter'|'attributeTotal'>;
 export function equipmentRequirements(item: Gear) {
   const level = Math.max(1, Math.min(99,item.requiredLevel ?? item.sourceLevel ?? (1 + item.enhanceLevel * 4)));
   const weapon = item.slot === 'weapon', wings = item.slot === 'wings';
@@ -10,7 +10,11 @@ export function equipmentRequirements(item: Gear) {
 }
 export function canEquip(c: MuCharacter, item: Gear) {
   const req = equipmentRequirements(item);
-  return item.slot !== 'consumable' && (!item.classFilter || item.classFilter.includes(c.classType)) &&
-    (!item.sexFilter || item.sexFilter === c.sex) &&
+  return item.slot !== 'consumable' && itemFits(c,item) &&
+    c.str+c.agi+c.vit+c.ene+c.cmd >= (item.attributeTotal ?? 0) &&
     (Object.keys(req) as (keyof typeof req)[]).every(key => c[key] >= req[key]);
+}
+
+export function itemFits(c: Pick<MuCharacter,'classType'|'sex'>, item: Pick<Gear,'slot'|'classFilter'|'sexFilter'>) {
+  return !['weapon','shield'].includes(item.slot) || ((!item.classFilter || item.classFilter.includes(c.classType)) && (!item.sexFilter || item.sexFilter === c.sex));
 }

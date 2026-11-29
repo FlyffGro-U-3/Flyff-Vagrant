@@ -1,8 +1,23 @@
+import { globalPost, updateGlobalFeed, CHAT_TTL } from './chat.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { CODE, MAX_BODY, signal } from './protocol.mjs';
 
 export class FlyffSignal extends DurableObject {
   async fetch(request) {
+    if (new URL(request.url).pathname==='/chat') {
+      const now=Date.now();
+      const incoming=request.method==='POST'?globalPost(await request.json()):null;
+      if(request.method==='POST'&&!incoming)return Response.json({error:'Mensaje inválido.'},{status:400});
+      const result=await this.ctx.storage.transaction(async tx=>{
+        const next=updateGlobalFeed(await tx.get('chat')??[],incoming,now);
+        if(incoming&&!next.limited)await tx.put('chat',next.messages);
+        return next;
+      });
+      if(incoming&&!result.limited && await this.ctx.storage.getAlarm()===null)
+        await this.ctx.storage.setAlarm(now+CHAT_TTL);
+      return Response.json(result.limited?{error:'Espera unos segundos para volver a escribir.'}:{messages:result.messages},
+        {status:result.limited?429:200});
+    }
     // Only the Worker can route to this internal directory object.
     if (new URL(request.url).pathname === '/directory') {
       const update=request.method==='POST' ? await request.json() : null;
@@ -48,6 +63,13 @@ export class FlyffSignal extends DurableObject {
   }
   async alarm() {
     await this.ctx.storage.transaction(async tx => {
+      const chat=await tx.get('chat');
+      if(chat){
+        const live=updateGlobalFeed(chat,null,Date.now()).messages;
+        if(live.length){await tx.put('chat',live);await tx.setAlarm(live[0].at+CHAT_TTL);}
+        else await tx.delete('chat');
+        return;
+      }
       const room = await tx.get('room');
       if (room?.expires > Date.now()) await tx.setAlarm(room.expires);
       else {
@@ -70,7 +92,13 @@ export default {
       const response=await dir.fetch('https://internal/directory');
       return new Response(response.body,{status:response.status,headers:{...cors,'Content-Type':'application/json'}});
     }
-    if (new URL(request.url).pathname !== '/api/invite/signal') return new Response(null,{status:404,headers:cors});
+    const path=new URL(request.url).pathname;
+    const global=path==='/api/chat/global';
+    if(global && request.method==='GET'){
+      const response=await env.ROOMS.get(env.ROOMS.idFromName('global-chat')).fetch('https://internal/chat');
+      return new Response(response.body,{status:response.status,headers:{...cors,'Content-Type':'application/json'}});
+    }
+    if (!global && path !== '/api/invite/signal') return new Response(null,{status:404,headers:cors});
     if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:cors});
     if (request.method !== 'POST') return new Response(null,{status:405,headers:cors});
     try {
@@ -86,6 +114,14 @@ export default {
         raw += decoder.decode(value,{stream:true});
       }
       const body = JSON.parse(raw+decoder.decode());
+      if(global){
+        const post=globalPost(body);
+        if(!post)return Response.json({error:'Mensaje inválido.'},{status:400,headers:cors});
+        const {success}=await env.ADMISSIONS.limit({key:'chat:'+(request.headers.get('CF-Connecting-IP')||'local')});
+        if(!success)return Response.json({error:'Demasiados mensajes.'},{status:429,headers:cors});
+        const response=await env.ROOMS.get(env.ROOMS.idFromName('global-chat')).fetch('https://internal/chat',{method:'POST',body:JSON.stringify(post)});
+        return new Response(response.body,{status:response.status,headers:{...cors,'Content-Type':'application/json'}});
+      }
       if (typeof body?.code !== 'string' || !CODE.test(body.code)) throw Error('Código inválido.');
       if (['create','reserve'].includes(body.action)) {
         const key = request.headers.get('CF-Connecting-IP') || 'local';

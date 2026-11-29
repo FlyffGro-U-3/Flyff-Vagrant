@@ -1,3 +1,6 @@
+import { SHOP_SETS, equipmentNameClass, jewelPrices } from '../data/legendarySets';
+import { SetPreview } from './SetPreview';
+import { itemFits } from '../data/equipmentRules';
 import {isBeltSupply} from '../data/supplyBelt';
 import { equipmentRequirements } from '../data/equipmentRules';
 import { ShopModel } from './ShopModel';
@@ -12,7 +15,7 @@ import { MU_CHAOS_WINGS_RECIPES } from '../data/muWorldData';
 import type { MuCharacter, MuItem, NpcDef, ShopItemDef } from '../types/game';
 
 const SECTIONS = [
-  ['all', 'Todo'], ['weapon', 'Armas'], ['armor', 'Sets y armaduras'], ['shield', 'Escudos'],
+  ['all', 'Todo'], ['sets','30 sets legendarios'], ['weapon', 'Armas'], ['armor', 'Sets y armaduras'], ['shield', 'Escudos'],
   ['wings', 'Alas'], ['pet', 'Mascotas'], ['jewelry', 'Joyería'], ['consumable', 'Consumibles'],
 ] as const;
 type Section = typeof SECTIONS[number][0];
@@ -25,6 +28,8 @@ interface NpcShopModalProps {
   items: MuItem[];
   statusMessage: string | null;
   onClose: () => void;
+  onBuySet: (name:string) => void;
+  economyBusy: boolean;
   onBuyItem: (shopItem: ShopItemDef) => void;
   onBuyJewel: (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', cost: number) => void;
   onSellItem: (itemId: string | string[]) => void;
@@ -38,7 +43,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
   items,
   statusMessage,
   onClose,
-  onBuyItem,
+  onBuyItem, onBuySet, economyBusy,
   onBuyJewel,
   onSellItem,
   onChaosMixWing,
@@ -46,6 +51,8 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
   const [picked,setPicked]=useState<string>();
   const [sale,setSale] = useState<{ids:string[];total:number}|null>(null);
   useEffect(()=>{setPicked(undefined);setSale(null)},[open,npc?.id,character.id]);
+  const [setIndex,setSetIndex] = useState(0);
+  const [previewSex,setPreviewSex] = useState(character.sex);
   const [section, setSection] = useState<Section>('all');
   const [preview,setPreview]=useState<string|null>(null);
   const [tab, setTab] = useState<'buy' | 'jewels' | 'sell' | 'chaos'>(
@@ -61,8 +68,8 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
     .filter(item => {
       if (item.id === 'flyff_heal_pack') return true;
       if (item.dropExclusive) return false;
-      if (item.sexFilter && item.sexFilter !== character.sex) return false;
-      if (item.classFilter && !item.classFilter.includes(character.classType)) return false;
+      if (!itemFits(character,item)) return false;
+      if (item.legend==='npc') return true;
       if (item.vendorIds?.length) return item.vendorIds.includes(npc.id) &&
         (!customStock || Object.hasOwn(customStock, item.id));
       if (item.sourceLevel !== undefined && !item.vendorRoles.length) return false;
@@ -76,9 +83,11 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
       Math.round(item.zenCost * (Number.isFinite(priceMultiplier) && priceMultiplier >= 0 ? priceMultiplier : 1)) }));
   },[open,npc,character.sex,character.classType]);
   if (!open || !npc) return null;
-  const availableSections = SECTIONS.filter(([id]) => id === 'all' || catalogForNpc.some(item => sectionOf(item) === id));
+  const availableSections = SECTIONS.filter(([id]) => id === 'all' || id === 'sets' || catalogForNpc.some(item => sectionOf(item) === id));
   const selectedSection = availableSections.some(([id]) => id === section) ? section : 'all';
-  const visibleStock = catalogForNpc.filter(item => selectedSection === 'all' || sectionOf(item) === selectedSection);
+  const featured = SHOP_SETS[setIndex];
+  const setCost = featured.pieces.reduce((sum,item)=>sum+item.zenCost,0);
+  const visibleStock = selectedSection==='sets' ? [] : catalogForNpc.filter(item => selectedSection === 'all' || sectionOf(item) === selectedSection);
   const sellableItems = items.filter((i) => !i.isEquipped && !isBeltSupply(i));
 
   const jewelOffers: Array<{
@@ -88,9 +97,9 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
     desc: string;
     color: string;
   }> = [
-    { key: 'bless', name: 'Jewel of Bless', cost: 2500, desc: 'Mejora hasta +6', color: 'text-violet-300' },
-    { key: 'soul', name: 'Jewel of Soul', cost: 3500, desc: 'Hasta +9; combinar joyas para +10 a +13', color: 'text-pink-300' },
-    { key: 'life', name: 'Jewel of Life', cost: 5500, desc: 'Añade opciones o pierde una al azar', color: 'text-amber-300' },
+    { key: 'bless', name: 'Jewel of Bless', cost: jewelPrices.bless, desc: 'Mejora hasta +6', color: 'text-violet-300' },
+    { key: 'soul', name: 'Jewel of Soul', cost: jewelPrices.soul, desc: 'Hasta +9; combinar joyas para +10 a +13', color: 'text-pink-300' },
+    { key: 'life', name: 'Jewel of Life', cost: jewelPrices.life, desc: 'Añade opciones o pierde una al azar', color: 'text-amber-300' },
   ];
 
   return (
@@ -168,6 +177,30 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                 className={`rounded border border-amber-700/60 px-2 py-1.5 text-xs ${selectedSection === id ? 'bg-amber-700 text-white' : 'text-slate-300'}`}
               >{label}</button>)}
             </nav>
+            {selectedSection==='sets' && <section aria-label="Sets completos" className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2 rounded border border-violet-500/60 p-3">
+                <label className="block text-xs">Elige uno de los 30 sets completos
+                  <select className="mt-1 block w-full bg-slate-900 p-2" value={setIndex} onChange={e=>setSetIndex(Number(e.target.value))}>
+                    {SHOP_SETS.map((set,i)=><option key={set.name} value={i}>{set.name}</option>)}
+                  </select>
+                </label>
+                <div className="flex gap-2 text-xs">
+                  <button className="realm-button p-2" aria-pressed={previewSex==='male'} onClick={()=>setPreviewSex('male')}>Modelo masculino</button>
+                  <button className="realm-button p-2" aria-pressed={previewSex==='female'} onClick={()=>setPreviewSex('female')}>Modelo femenino</button>
+                </div>
+                <SetPreview key={featured.name+previewSex} set={featured} sex={previewSex}/>
+              </div>
+              <div className="rounded border border-violet-500/60 p-3 text-sm">
+                <h3 className="legend-npc font-bold">{featured.name} +0</h3>
+                <p>Nv. {featured.pieces[0].requiredLevel} · {featured.pieces[0].attributeTotal.toLocaleString()} puntos de atributos · {featured.pieces[0].element}</p>
+                <p className="my-2 text-xs">{featured.pieces[0].excellentOpt}</p>
+                <ul className="mb-2 text-xs">{featured.pieces.map(p=><li key={p.id} className="flex justify-between gap-2 py-1">
+                  <span className="legend-npc">{p.name}</span>
+                  <button className="realm-button px-2" disabled={economyBusy||character.zen<p.zenCost} onClick={()=>onBuyItem(p)}>{p.zenCost.toLocaleString()} Zen</button>
+                </li>)}</ul>
+                <button className="realm-button w-full p-2" disabled={economyBusy||character.zen<setCost} onClick={()=>onBuySet(featured.name)}>Comprar set completo · {setCost.toLocaleString()} Zen</button>
+              </div>
+            </section>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {visibleStock.map((s) => (
                 <div
@@ -186,11 +219,11 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                     </div>
                     <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold text-amber-200">
+                      <span className={`text-xs font-bold ${equipmentNameClass(s)}`}>
                         {s.name.replace(/ \+\d+$/, '')} {s.quantity ? '×' + s.quantity : '+' + s.enhanceLevel}
                       </span>
                       <span className="text-[10px] font-mono-tabular uppercase text-slate-300">
-                        {s.rarity}
+                        {s.legend==='npc'?'Legendario':s.rarity}
                       </span>
                     </div>
                     <div className="text-[11px] font-mono-tabular text-slate-300 mt-1">
@@ -199,9 +232,9 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                       {s.defense > 0 && `Def +${s.defense}`}
                     </div>
                     {itemAssets(s.name)?.appearance && <div className="text-[11px] text-slate-300">Apariencia: {itemAssets(s.name)?.appearance}</div>}
-                    {s.slot !== 'consumable' && <div className="text-[11px] text-amber-200">Requiere: {Object.entries(equipmentRequirements(s)).map(([key,n])=>({level:'Nv.',str:'FUE',agi:'AGI',vit:'VIT',ene:'ENE',cmd:'CMD'}[key]+' '+n)).join(' · ')}</div>}
+                    {s.slot !== 'consumable' && <div className="text-[11px] text-amber-200">Requiere: {s.attributeTotal ? s.attributeTotal.toLocaleString()+' puntos totales · ' : ''}{Object.entries(equipmentRequirements(s)).map(([key,n])=>({level:'Nv.',str:'FUE',agi:'AGI',vit:'VIT',ene:'ENE',cmd:'CMD'}[key]+' '+n)).join(' · ')}</div>}
                     {s.setName && <div className="mt-1 text-[11px] text-slate-300">Conjunto: {s.setName}</div>}
-                    {s.classFilter?.length ? <div className="mt-1 text-[11px] text-slate-300">Clases: {s.classFilter.join(', ')}</div> : null}
+                    {['weapon','shield'].includes(s.slot) && s.classFilter?.length ? <div className="mt-1 text-[11px] text-slate-300">Clases: {s.classFilter.join(', ')}</div> : null}
                     {s.luck && <div className="text-[11px] text-amber-300">Suerte</div>}
                     <div className="text-[11px] text-emerald-300 mt-0.5">{s.excellentOpt}</div>
                     </div>
@@ -211,7 +244,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                     {preview===s.id && <ShopModel key={s.id} item={s} file={previewModelFile(s, character.sex)} />}
                   <button
                     onClick={() => onBuyItem(s)}
-                    disabled={character.zen < s.zenCost}
+                    disabled={economyBusy || character.zen < s.zenCost}
                     className="min-h-[38px] px-3 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 font-bold text-xs cursor-pointer"
                   >
                     Comprar ({s.zenCost.toLocaleString()} Zen)
@@ -238,7 +271,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                   </div>
                   <button
                     onClick={() => onBuyJewel(j.key, j.cost)}
-                    disabled={character.zen < j.cost}
+                    disabled={economyBusy || character.zen < j.cost}
                     className="min-h-[38px] px-3 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 font-bold text-xs shrink-0 cursor-pointer"
                   >
                     {j.cost.toLocaleString()} Zen

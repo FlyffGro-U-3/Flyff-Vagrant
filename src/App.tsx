@@ -1,9 +1,16 @@
+import { GlobalChat } from './components/GlobalChat';
+import type { GlobalMessage } from './services/peerRoom';
+import { SocialPanel, TradeWindow } from './components/SocialPanel';
+import { validBasket, type PartyView, type TradeDecision, type TradeView } from './services/social';
+import { settleBilateralTrade, holdBilateralTrade, listBilateralHolds } from './db/dexieStore';
+import { SHOP_SETS } from './data/legendarySets';
+import { exclusiveAction } from './services/exclusiveAction';
 import { setInviteClock } from './services/inviteClock';
 import { assetName, validInviteAsset, type InviteOffer, type InviteTransfer } from './services/inviteTrade';
 import {isBeltSupply} from './data/supplyBelt';
 import { equippedGearBonuses } from './data/flyffEconomy';
 import { watchWebUpdates } from './services/githubOtaService';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useMemo, useCallback, useEffect, useRef, useState } from 'react';
 import { Bluetooth, RotateCw, ShieldAlert, Wifi } from 'lucide-react';
 import {
   DEFAULT_BUTTON_LAYOUTS,
@@ -18,7 +25,7 @@ import {
   approveInviteTransfer, completeInviteTransfer, pendingInviteTransfers, receiveInviteTransfer, reserveInviteTransfer,
   db,
   allocateStatPoint,
-  buyJewelFromNpc,
+  buyJewelFromNpc, buyShopSet, claimEventPiece,
   buyShopItem,
   addCatalogItem,
   applyGearHealth,
@@ -208,12 +215,35 @@ export default function App() {
   const [inviteOffers,setInviteOffers]=useState<InviteTransfer[]>([]);
   const [invitePending,setInvitePending]=useState<InviteOffer[]>([]);
   const [roomChat,setRoomChat]=useState<Array<{name:string;text:string}>>([]);
+  const [speech,setSpeech]=useState<GlobalMessage[]>([]);
+  const [,refreshSpeech]=useState(0);
+  const showSpeech=useCallback((row:GlobalMessage)=>{
+    setSpeech(rows=>[...rows.filter(r=>r.sender!==row.sender).slice(-31),row]);
+    window.setTimeout(()=>setSpeech(rows=>rows.filter(r=>r.id!==row.id)),6000);
+  },[]);
+  useEffect(()=>{
+    if(!speech.length)return;
+    const timer=setInterval(()=>refreshSpeech(v=>v+1),100);
+    return()=>clearInterval(timer);
+  },[speech.length]);
+  const [showSocial,setShowSocial]=useState(false);
+  const [bilateral,setBilateral]=useState<TradeView>();
+  const [party,setParty]=useState<PartyView>();
+  const partyRef=useRef<PartyView | undefined>(undefined);
+  const [socialInvite,setSocialInvite]=useState<{id:string;kind:'trade'|'party';name:string;expires:number}>();
+  const recoveryRoom=useRef('');
   const issuedTrades=useRef(new Map<string,InviteOffer>());
   const roomCharacter=useRef<string|null>(null);
   const roomMapLoad=useRef<string|null>(null);
   const lastRoomPose=useRef({sentAt:0,gear:""});
-  const pendingRoomHealth=useRef<Array<{id:string;hp:number;map:string;reward:boolean}>>([]);
+  const pendingRoomHealth=useRef<Array<{id:string;hp:number;map:string;reward:boolean;shared:boolean;drops?:import("./services/eventDrops").EventDrop[]}>>([]);
   const [roomState, setRoomState] = useState<RoomState | null>(null);
+  const [eventWinner,setEventWinner] = useState<{name:string;id:number}>();
+  const announceEvent = useCallback((name:string)=>{
+    const id=Date.now();
+    setEventWinner({name,id});
+    window.setTimeout(()=>setEventWinner(current=>current?.id===id?undefined:current),6000);
+  },[]);
   const [banners, setBanners] = useState<FloatingBanner[]>([]);
   const [activeEffects, setActiveEffects] = useState<ActiveEffect[]>([]);
   const [targetMonster, setTargetMonster] = useState<TargetMonsterInfo | null>(null);
@@ -633,7 +663,10 @@ export default function App() {
               if(roomRef.current?.code!==code) return;
               roomMapLoad.current=null;
               setCharacter(c=>c && {...c,currentMapId:host.currentMapId,lastX:host.x+1,lastZ:host.z});
-              for(const state of pendingRoomHealth.current) engineRef.current?.applyGroupHealth(state.id,state.hp,state.map,false);
+              for(const state of pendingRoomHealth.current) {
+                engineRef.current?.applyGroupHealth(state.id,state.hp,state.map,state.shared && state.reward,state.shared);
+                state.drops?.forEach(drop=>engineRef.current?.addEventDrop(drop));
+              }
               pendingRoomHealth.current=[];
               void engineRef.current?.syncRemotePeers(roomRef.current.peers,syncRef.current?.peerId ?? '').catch(console.error);
             }).catch(()=>{
@@ -644,6 +677,15 @@ export default function App() {
         }
         roomRef.current=room;
         setRoomState(room);
+        const characterId=roomCharacter.current;
+        if (characterId && recoveryRoom.current!==room.code) {
+          recoveryRoom.current=room.code;
+          void listBilateralHolds(characterId).then(holds=>{
+            if (roomRef.current?.code!==room.code) return;
+            holds.filter(h=>h.host===room.hostPeerId).forEach(h=>syncRef.current?.social({type:'social:recover',id:h.id,host:h.host,partner:h.partner}));
+            if(holds.some(h=>h.host!==room.hostPeerId))pushBanner('Hay un TRADE pendiente. Vuelve a una sala del anfitrión original para recuperarlo.');
+          }).catch(console.error);
+        }
         engineRef.current?.setEventActive(room.activeEvent, room.eventType);
         if (syncRef.current) {
           engineRef.current?.syncRemotePeers(room.peers, syncRef.current.peerId).catch(console.error);
@@ -662,12 +704,24 @@ export default function App() {
         }).then(async () => setEventHistory(await getEventSessions()));
       },
       lookupMob:(peer,id)=>engineRef.current?.groupMobHealth(peer,id) ?? null,
-      onMobState:(id,hp,map,reward)=>{
+      onEventClaimed:(drop,winner)=>{
+        engineRef.current?.removeEventDrop(drop.id);
+        const character=charRef.current, item=ITEM_BY_ID.get(drop.catalogId);
+        if (winner!==syncRef.current?.peerId || character?.id!==roomCharacter.current || !character || !item)return;
+        void claimEventPiece(character,drop.id,item).then(async saved=>{
+          if (saved && charRef.current?.id===character.id) {
+            setItems(await getItemsForCharacter(character.id)); pushBanner(item.name+' · Exelents','#caff57');
+          }
+        }).catch(()=>pushBanner('No se pudo guardar la pieza.','#f87171'));
+      },
+      onMobState:(id,hp,map,reward,eventKill,drops)=>{
+        if (eventKill) announceEvent(eventKill);
         if(roomMapLoad.current) {
-          if(pendingRoomHealth.current.length<4096)pendingRoomHealth.current.push({id,hp,map,reward});
+          if(pendingRoomHealth.current.length<4096)pendingRoomHealth.current.push({id,hp,map,reward,shared:!!eventKill,drops});
           return;
         }
-        engineRef.current?.applyGroupHealth(id,hp,map,reward);
+        engineRef.current?.applyGroupHealth(id,hp,map,reward,!!eventKill);
+        drops?.forEach(drop=>engineRef.current?.addEventDrop(drop));
       },
       onPeerMoved: (peer) => {
         const room=roomRef.current, manager=syncRef.current;
@@ -686,72 +740,65 @@ export default function App() {
         setRoomState(room);
         engineRef.current?.setEventActive(false);
         soundSynth.playTradeSync();
-        const activeChar = charRef.current;
-        if (activeChar) {
-          const updated: MuCharacter = {
-            ...activeChar,
-            zen: activeChar.zen + reward.zenBonus,
-            bless: activeChar.bless + reward.blessBonus,
-            soul: activeChar.soul + reward.soulBonus,
-          };
-          const savedChar = await updateCharacter(updated);
-          setCharacter(savedChar);
-
-          const rewardItem: MuItem = {
-            id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            charId: savedChar.id,
-            name: reward.itemName,
-            slot: reward.eventType === 'free_trade' ? 'wings' : reward.eventType === 'chaos_castle' ? 'shield' : 'weapon',
-            category: reward.eventType === 'free_trade' ? 'wings' : reward.eventType === 'chaos_castle' ? 'armor' : 'weapon',
-            requiredLevel: 45,
-            setName: 'Evento de Madrigal',
-            rarity: 'excellent',
-            enhanceLevel: 7,
-            minDmg: 54,
-            maxDmg: 82,
-            defense: 42,
-            magicPower: 68,
-            luck: true,
-            excellentOpt: 'Recompensa de Evento Guardada en IndexedDB',
-            isEquipped: false,
-            originalOwner: room.hostName,
-            sharedFromSession: room.code,
-            acquiredAt: new Date().toISOString(),
-          };
-          const nextItems = await addItemToCharacter(savedChar.id, rewardItem);
-          setItems(nextItems);
-
-          await recordSharedLedger({
-            id: `led-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-            sessionId: room.code,
-            transportMode: room.transport,
-            partnerName: room.hostName,
-            role: room.hostPeerId === syncRef.current?.peerId ? 'host' : 'guest',
-            direction: 'event_reward',
-            itemId: rewardItem.id,
-            itemName: `${rewardItem.name} +7`,
-            itemSnapshotJson: JSON.stringify(rewardItem),
-            status: 'committed',
-            createdAt: new Date().toISOString(),
-          });
-          await upsertEventSession({
-            id: `sess-${room.code}`,
-            sessionCode: room.code,
-            eventType: reward.eventType,
-            hostName: room.hostName,
-            transportMode: room.transport,
-            startedAt: new Date().toISOString(),
-            endedAt: null,
-            wavesCleared: reward.wave,
-            bossDefeated: true,
-            lootSummary: `${reward.itemName} +7 · +${reward.zenBonus} Zen`,
-          });
-          setLedger(await getSharedLedger());
-          setEventHistory(await getEventSessions());
-        }
-        pushBanner(`¡Evento completado! Recibido ${reward.itemName} +7`, '#34d399');
+        announceEvent(reward.killer);
+        const current=charRef.current;
+        if (!current || reward.winner!==syncRef.current?.peerId) return;
+        const saved=await updateCharacter({...current,zen:current.zen+reward.zenBonus,
+          bless:current.bless+reward.blessBonus,soul:current.soul+reward.soulBonus},reward.zenBonus);
+        if (charRef.current?.id===current.id) setCharacter(saved);
+        await upsertEventSession({id:`sess-${room.code}`,sessionCode:room.code,eventType:reward.eventType,
+          hostName:room.hostName,transportMode:room.transport,startedAt:new Date().toISOString(),endedAt:null,
+          wavesCleared:reward.wave,bossDefeated:true,lootSummary:`+${reward.zenBonus} Zen`});
+        setEventHistory(await getEventSessions());
       },
-      onChat:(name,text)=>setRoomChat(rows=>[...rows.slice(-49),{name,text}]),
+      onChat:(name,text,peerId)=>{
+        setRoomChat(rows=>[...rows.slice(-49),{name,text}]);
+        showSpeech({id:crypto.randomUUID(),sender:peerId,name,text,at:Date.now()});
+      },
+      onSocial:msg=>{
+        const me=syncRef.current?.peerId, character=charRef.current, room=roomRef.current;
+        if(!me||!room||!character||character.id!==roomCharacter.current)return;
+        const send=(m:{type:string;[key:string]:unknown})=>{
+          if(roomRef.current?.code===room.code)syncRef.current?.social(m);
+        };
+        if(msg.type==='social:invitation'){
+          const invite=msg.invite as {id:string;kind:'trade'|'party';to:string;expires:number};
+          if(invite.to!==me)return;
+          const row={...invite,name:String(msg.name)};
+          setSocialInvite(row);
+          window.setTimeout(()=>setSocialInvite(current=>current?.id===row.id?undefined:current),Math.max(0,row.expires-Date.now()));
+        } else if (msg.type==='social:party'){
+          partyRef.current=(msg.party as PartyView|null)??undefined;
+          setParty(partyRef.current);
+        } else if(msg.type==='social:notice')pushBanner(String(msg.text));
+        else if(msg.type==='social:trade'){
+          const t=msg.trade as TradeView;
+          if(t.host!==room.hostPeerId || !t.players.includes(me) || !t.baskets.every(validBasket))return;
+          setShowSocial(false);
+          setBilateral(t);
+          if(t.phase==='prepare'){
+            const index=t.players[0]===me?0:1;
+            void holdBilateralTrade(character.id,{id:t.id,host:t.host,partner:t.players[1-index],outgoing:t.baskets[index],incoming:t.baskets[1-index]})
+              .then(()=>send({type:'social:prepared',id:t.id,revision:t.revision}))
+              .catch(error=>{pushBanner(String(error),'#f87171');send({type:'social:cancel',id:t.id});});
+          }
+        }else if(msg.type==='social:decision'){
+          const d=msg.decision as TradeDecision;
+          if(d.host!==room.hostPeerId || !d.players.includes(me))return;
+          setBilateral(current=>current?.id===d.id?undefined:current);
+          void settleBilateralTrade(character.id,me,d).then(async saved=>{
+            if(charRef.current?.id!==character.id)return;
+            if(saved){
+              const row=await db.characters.get(character.id), inventory=await getItemsForCharacter(character.id);
+              if(row && charRef.current?.id===character.id){
+                setCharacter(v=>v?.id===row.id?{...v,zen:row.zen,inventory:row.inventory,equipment:row.equipment}:v);
+                itemsRef.current=inventory;setItems(inventory);
+              }
+            }
+            pushBanner(d.commit?'TRADE confirmado.':'TRADE rechazado o cancelado.',d.commit?'#34d399':'#fbbf24');
+          }).catch(()=>pushBanner('TRADE pendiente: vuelve a la sala del mismo anfitrión.','#f87171'));
+        }
+      },
       onInviteTrade:(phase,offer)=>{
         const c=charRef.current;
         if (!c || c.id!==roomCharacter.current || !validInviteAsset(offer) || !roomRef.current) return;
@@ -804,8 +851,10 @@ export default function App() {
       onRoomEnded: async (message) => {
         setInviteClock();
         setRoomState(null);
+        recoveryRoom.current='';setBilateral(undefined);setSocialInvite(undefined);partyRef.current=undefined;setParty(undefined);
         roomRef.current=null; roomMapLoad.current=null; pendingRoomHealth.current=[]; issuedTrades.current.clear(); lastRoomPose.current={sentAt:0,gear:""}; setRoomChat([]); setInviteOffers([]);
         engineRef.current?.setEventActive(false);
+        engineRef.current?.clearEventDrops();
         engineRef.current?.syncRemotePeers([], syncRef.current?.peerId || '');
         setSyncMessage(message);
         pushBanner('Invitación finalizada · Puedes seguir en tu partida local', '#fbbf24');
@@ -818,7 +867,7 @@ export default function App() {
       manager.disconnect();
       setInviteClock();
     };
-  }, [pushBanner]);
+  }, [pushBanner,announceEvent]);
 
   // The login screen uses artwork. Release its GPU context when signing out.
   const needsWorldEngine = Boolean(currentAccount);
@@ -835,16 +884,18 @@ export default function App() {
         setCharacter(prev => prev?.id === char.id ? { ...applyGearHealth(prev, next), equipment: next.filter(i=>i.isEquipped), inventory: next.filter(i=>!i.isEquipped) } : prev);
         void wearEquipment(char.id, slot, durability, next.find(i => i.isEquipped && i.slot === slot)?.id).catch(error => pushBanner(String(error), '#f87171'));
       },
+      onEventClaim:id=>syncRef.current?.claimEventDrop(id),
+      onEventKill:announceEvent,
       onGroupHit:(id,damage,maxHp)=>{
         const room=roomRef.current;
         const map=engineRef.current?.getHeroPose().mapId;
-        if (roomMapLoad.current || !room || room.peers.length<2 || !syncRef.current || map!==room.peers.find(p=>p.peerId===room.hostPeerId)?.currentMapId) return false;
+        if (roomMapLoad.current || !room || (room.peers.length<2 && !id.startsWith('event-')) || !syncRef.current || map!==room.peers.find(p=>p.peerId===room.hostPeerId)?.currentMapId) return false;
         syncRef.current.hitMob(id,damage,maxHp);return true;
       },
       onKillMonster: async (xp, zen, invasion) => {
         const c = charRef.current;
         if (!c) return;
-        let nextXp = c.xp + xp * ((roomRef.current?.peers.length ?? 0)>1 ? 2 : 1);
+        let nextXp = c.xp + xp * ((partyRef.current?.members.length ?? 0)>1 || (roomRef.current?.peers.length ?? 0)>1 ? 2 : 1);
         let nextLevel = c.level;
         let nextXpToNext = c.xpToNext;
         let nextMaxHp = c.maxHp;
@@ -1078,7 +1129,7 @@ export default function App() {
       engineRef.current = null;
       if (import.meta.env.DEV) delete (window as any).__muEngine;
     };
-  }, [needsWorldEngine, checkAndGrantAchievements, pushBanner, pushDamageNumber]);
+  }, [needsWorldEngine, checkAndGrantAchievements, pushBanner, pushDamageNumber, announceEvent]);
 
   const computeBonusStatPower = (c: MuCharacter) =>
     computeHeroDamageStats(c, itemsRef.current).avgAttack;
@@ -1548,7 +1599,15 @@ export default function App() {
     soundSynth.playPotion();
   };
 
-  const handleUpgrade = async (itemId: string, jewel: 'bless' | 'soul' | 'life' | 'harmony') => {
+  const [economyBusy,setEconomyBusy] = useState(false);
+  const economyGate = useMemo(()=>exclusiveAction(),[]);
+  const runEconomy = (action:()=>Promise<void>) => economyGate(async()=>{
+    setEconomyBusy(true);
+    try { await action(); }
+    catch (error) { pushBanner(error instanceof Error ? error.message : 'No se pudo completar la operación.', '#f87171'); }
+    finally { setEconomyBusy(false); }
+  });
+  const handleUpgrade = async (itemId: string, jewel: 'bless' | 'soul' | 'life' | 'harmony') => runEconomy(async()=>{
     if (!character) return;
     const result = await upgradeItemWithJewel(character, itemId, jewel);
     setCharacter(result.character);
@@ -1561,7 +1620,7 @@ export default function App() {
       result.character.sex,
       result.character.appearanceId,
     ).catch(console.error);
-  };
+  });
 
   const handleAllocateStat = async (stat: 'str' | 'agi' | 'vit' | 'ene' | 'cmd', amount: number) => {
     if (!character) return;
@@ -1679,25 +1738,35 @@ export default function App() {
     await executeDuelAgainstChallenge(parsed, transport);
   };
 
-  const handleBuyShopItem = async (shopItem: ShopItemDef) => {
+  const handleBuyShopItem = async (shopItem: ShopItemDef) => runEconomy(async()=>{
     if (!character) return;
     const res = await buyShopItem(character, shopItem);
     setCharacter(res.character);
     setItems(res.items);
     setNpcStatusMessage(res.message);
     soundSynth.playForge(res.ok);
-  };
+  });
 
-  const handleBuyJewel = async (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', cost: number) => {
+  const handleBuySet = async (name:string) => runEconomy(async()=>{
+    const set=SHOP_SETS.find(s=>s.name===name);
+    if(!character||!set)return;
+    const updated=await buyShopSet(character,set.pieces);
+    if(charRef.current?.id!==character.id)return;
+    if(!updated){setNpcStatusMessage('Zen insuficiente para comprar el set completo.');return;}
+    setCharacter(updated); setItems(await getItemsForCharacter(character.id));
+    setNpcStatusMessage('Compraste '+name+' (+0). Las diez piezas están en tu inventario.');
+  });
+
+  const handleBuyJewel = async (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', cost: number) => runEconomy(async()=>{
     if (!character) return;
     const res = await buyJewelFromNpc(character, jewel, cost);
     if (charRef.current?.id !== character.id) return;
     if (res.ok) setCharacter(prev => prev && {...prev, zen: res.character.zen, [jewel]: res.character[jewel]});
     setNpcStatusMessage(res.message);
     soundSynth.playJewelDrop();
-  };
+  });
 
-  const handleSellItem = async (itemId: string | string[]) => {
+  const handleSellItem = async (itemId: string | string[]) => runEconomy(async()=>{
     if (!character) return;
     const res = await sellInventoryItem(character, itemId);
     if (charRef.current?.id !== character.id) return;
@@ -1705,16 +1774,16 @@ export default function App() {
     setItems(res.items);
     setNpcStatusMessage(res.message);
     soundSynth.playTradeSync();
-  };
+  });
 
-  const handleChaosMixWing = async (tier: 1 | 2 | 3 | 4) => {
+  const handleChaosMixWing = async (tier: 1 | 2 | 3 | 4) => runEconomy(async()=>{
     if (!character) return;
     const res = await executeChaosMixWing(character, tier);
     setCharacter(res.character);
     setItems(res.items);
     setNpcStatusMessage(res.message);
     soundSynth.playForge(res.ok);
-  };
+  });
 
   const invitePeerId = (charId:string) => {
     const key='flyff:invite-peer:'+charId;
@@ -1758,7 +1827,7 @@ export default function App() {
     return {
       peerId: invitePeerId(c.id),
       name: c.name,
-      worldRevision:getLiveWorld().revision,
+      worldRevision:getLiveWorld().revision+"|social-v2",
       classType: c.classType,
       sex: c.sex ?? 'male',
       appearanceId:c.appearanceId,
@@ -1847,6 +1916,29 @@ export default function App() {
 
       {(screenStage === 'playing' || screenStage === 'paused') && character && (
         <>
+          <div className="fixed right-2 top-[22%] z-20 flex gap-1">
+            <GlobalChat key={character.id} sender={invitePeerId(character.id)} name={character.name}
+              onlineRoom={!!roomState && !roomState.manual} onMessage={showSpeech} onRoomSend={roomState?text=>syncRef.current?.chat(text):undefined}/>
+            <button className="realm-button px-2 py-1 text-xs" onClick={()=>setShowSocial(v=>!v)}>TRADE</button>
+            {party && <span className="rounded bg-slate-950/75 p-1 text-xs text-sky-200">Party {party.members.length}/32 · EXP ×2</span>}
+          </div>
+          {speech.map(row=>{
+            const at=engineRef.current?.chatPosition(row.sender===invitePeerId(character.id)?undefined:row.sender);
+            if(!at)return null;
+            return <span key={row.id} className="pointer-events-none fixed z-20 max-w-48 -translate-x-1/2 -translate-y-full break-words rounded border border-sky-600 bg-slate-950/90 px-2 py-1 text-center text-xs" style={{left:at.x,top:at.y}}>{row.text}</span>;
+          })}
+          {showSocial && <SocialPanel peers={(roomState?.peers??[]).filter(p=>p.peerId!==syncRef.current?.peerId)} party={party}
+            onClose={()=>setShowSocial(false)} send={m=>syncRef.current?.social(m)}/>}
+          {socialInvite && <section className="fixed left-1/2 top-[25%] z-[60] w-72 -translate-x-1/2 rounded border border-amber-500 bg-slate-950 p-3" aria-label="Invitación">
+            <p>{socialInvite.name} te invita a {socialInvite.kind==='trade'?'TRADE':'Party'} · 10 s</p>
+            <div className="flex gap-2">{[true,false].map(accept=><button key={String(accept)} className="realm-button p-2" onClick={()=>{
+              syncRef.current?.social({type:'social:respond',id:socialInvite.id,accept});setSocialInvite(undefined);
+            }}>{accept?'Aceptar':'Rechazar'}</button>)}</div>
+          </section>}
+          {bilateral && syncRef.current?.peerId && <TradeWindow key={bilateral.id} trade={bilateral} me={syncRef.current.peerId}
+            partner={roomState?.peers.find(p=>bilateral.players.includes(p.peerId)&&p.peerId!==syncRef.current?.peerId)?.name ?? 'Jugador'}
+            items={items} zen={character.zen} send={m=>syncRef.current?.social(m)}/>}
+          {eventWinner && <p role="status" className="pointer-events-none fixed inset-x-0 top-1/3 z-30 text-center text-lg font-bold text-lime-300 drop-shadow-lg">{eventWinner.name} derrotó al jefe del evento</p>}
           <MuHudOverlay
             room={roomState && (
             <div className="pointer-events-none flex flex-col items-center gap-1.5">
@@ -2003,7 +2095,7 @@ export default function App() {
             onEquip={handleEquip}
             onUse={handleUsePotion}
             onRepair={async () => { if (!character) return; try { const saved=await repairEquipment(character.id); await selectAndHydrateCharacter(saved); } catch(error) { setForgeMessage(String(error)); } }}
-            onUpgrade={handleUpgrade}
+            economyBusy={economyBusy} onUpgrade={handleUpgrade}
             forgeMessage={forgeMessage}
           />
 
@@ -2042,7 +2134,7 @@ export default function App() {
               setActiveDrawer('none');
               setNpcStatusMessage(null);
             }}
-            onBuyItem={handleBuyShopItem}
+            economyBusy={economyBusy} onBuySet={handleBuySet} onBuyItem={handleBuyShopItem}
             onBuyJewel={handleBuyJewel}
             onSellItem={handleSellItem}
             onChaosMixWing={handleChaosMixWing}
