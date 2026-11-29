@@ -1,7 +1,10 @@
-import { useState, type PointerEvent } from 'react';
-import type { MuItem, RoomPeer } from '../types/game';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import type { MuCharacter, MuItem, RoomPeer } from '../types/game';
 import { MAX_TRADE_ZEN, type PartyView, type SocialMessage, type TradeView } from '../services/social';
 import { equipmentNameClass, formatEquipmentName } from '../data/legendarySets';
+import { equipmentRequirements } from '../data/equipmentRules';
+import { equipmentLifeOptions, lifeOptions } from '../data/jewelForge';
+import { ItemPortrait } from './ItemPortrait';
 
 export function SocialPanel({peers,party,send,onClose}:{peers:RoomPeer[];party?:PartyView;send:(msg:SocialMessage)=>void;onClose:()=>void}) {
   const [mode,setMode]=useState<'trade'|'party'>('trade');
@@ -23,44 +26,137 @@ export function SocialPanel({peers,party,send,onClose}:{peers:RoomPeer[];party?:
   </section>;
 }
 
-export function TradeWindow({trade,me,partner,items,zen,send}:{trade:TradeView;me:string;partner:string;items:MuItem[];zen:number;send:(msg:SocialMessage)=>void}) {
+const tradeItemName = (item: MuItem) =>
+  `${formatEquipmentName(item)}${item.slot === 'consumable' ? '' : ' +'+item.enhanceLevel}${(item.quantity ?? 1)>1 ? ' ×'+item.quantity : ''}`;
+
+function TradeItemDetails({item,sex,onClose}:{item:MuItem;sex:MuCharacter['sex'];onClose:()=>void}) {
+  const detailRef=useRef<HTMLElement>(null);
+  useEffect(()=>{detailRef.current?.scrollIntoView({block:'nearest'});},[item.id]);
+  const req=equipmentRequirements({
+    ...item,
+    requiredLevel:typeof item.requiredLevel==='number'?item.requiredLevel:undefined,
+    sourceLevel:typeof item.sourceLevel==='number'?item.sourceLevel:undefined,
+  });
+  const options: string[]=item.lifeOptions == null || Array.isArray(item.lifeOptions)
+    ? equipmentLifeOptions(item).filter(key=>typeof key==='string' && Object.hasOwn(lifeOptions,key)).map(key=>lifeOptions[key][0])
+    : [];
+  if(typeof item.excellentOpt==='string' && item.excellentOpt) options.push(...item.excellentOpt.split(' · ').filter(Boolean));
+  const stats=[
+    item.maxDmg>0 ? `Daño: ${item.minDmg}–${item.maxDmg}` : '',
+    item.magicPower>0 ? `Magia: +${item.magicPower}` : '',
+    item.defense>0 ? `Defensa: ${item.defense}` : '',
+    typeof item.recovery?.hp==='number' && item.recovery.hp>0 ? `Recupera ${item.recovery.hp}% de HP` : '',
+    typeof item.recovery?.mp==='number' && item.recovery.mp>0 ? `Recupera ${item.recovery.mp}% de MP` : '',
+    typeof item.recovery?.hpFlat==='number' && item.recovery.hpFlat>0 ? `Recupera ${item.recovery.hpFlat} HP` : '',
+  ].filter(Boolean);
+  return <section ref={detailRef} aria-label="Detalles del objeto" className="space-y-1 rounded-lg border border-sky-600/55 bg-slate-950/65 p-2 text-xs">
+    <div className="flex items-start gap-2">
+      <ItemPortrait item={item} sex={sex}/>
+      <div className="min-w-0 flex-1 break-words">
+        <h3 className={'font-bold '+equipmentNameClass(item)}>{tradeItemName(item)}</h3>
+        <p>{item.legend==='npc'?'Legendario':item.legend==='event'?'Exelents':typeof item.rarity==='string'?item.rarity:''}
+          {item.setName ? ' · Set: '+item.setName : ''}{typeof item.element==='string' ? ' · '+item.element : ''}</p>
+      </div>
+      <button type="button" aria-label="Cerrar detalles" className="realm-button min-h-8 min-w-8" onClick={onClose}>×</button>
+    </div>
+    {stats.length>0 && <p>{stats.join(' · ')}</p>}
+    {item.slot!=='consumable' && <>
+      <p>Estado: {typeof item.durability==='number'?item.durability:100}%</p>
+      <p className="text-amber-200">Requiere nivel {req.level} · FUE {req.str} · AGI {req.agi} · VIT {req.vit} · ENE {req.ene} · CMD {req.cmd}
+        {typeof item.attributeTotal==='number' && item.attributeTotal>0 ? ' · '+item.attributeTotal.toLocaleString()+' puntos totales' : ''}
+        {['weapon','shield'].includes(item.slot) && <>
+          {Array.isArray(item.classFilter) && ' · '+item.classFilter.filter(value=>typeof value==='string').join('/')}
+          {item.sexFilter==='male'?' · Masculino':item.sexFilter==='female'?' · Femenino':''}
+        </>}
+      </p>
+    </>}
+    {(options.length>0 || item.luck===true) && <div className="text-emerald-200">
+      <strong>Opciones</strong>
+      <ul className="list-inside list-disc break-words">
+        {item.luck===true && <li>Suerte (crítico)</li>}
+        {options.map((option,index)=><li key={index}>{option}</li>)}
+      </ul>
+    </div>}
+  </section>;
+}
+
+export function TradeWindow({trade,me,partner,items,sex,zen,send}:{trade:TradeView;me:string;partner:string;items:MuItem[];sex:MuCharacter['sex'];zen:number;send:(msg:SocialMessage)=>void}) {
   const index=trade.players[0]===me?0:1;
   const mine=trade.baskets[index], theirs=trade.baskets[1-index];
   const [ids,setIds]=useState<string[]>(mine.items.map(item=>item.id));
   const [amount,setAmount]=useState(mine.zen ? String(mine.zen) : '');
+  const [inspection,setInspection]=useState<{source:'inventory'|'mine'|'theirs';id:string}>();
   const changed=Number(amount)!==mine.zen||ids.join()!==mine.items.map(i=>i.id).join();
-  const packageItems=ids.flatMap(id=>{const item=items.find(i=>i.id===id&&!i.isEquipped);return item?[item]:[];});
+  const inventory=new Map(items.map(item=>[item.id,item]));
+  const packageItems=ids.flatMap(id=>{const item=inventory.get(id);return item&&!item.isEquipped?[item]:[];});
   const numeric=Number(amount), valid=Number.isSafeInteger(numeric)&&numeric>=0&&numeric<=Math.min(zen,MAX_TRADE_ZEN)&&packageItems.length===ids.length;
+  const published=!!(mine.items.length||mine.zen||theirs.items.length||theirs.zen);
+  const editing=trade.phase==='offer';
+  const inspected=inspection && (inspection.source==='inventory' ? inventory.get(inspection.id) :
+    (inspection.source==='mine'?mine:theirs).items.find(item=>item.id===inspection.id));
   const message=(type:string,extra:Record<string,unknown>={})=>send({type:'social:'+type,id:trade.id,revision:trade.revision,...extra});
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-2">
-    <section role="dialog" aria-label="Intercambio TRADE" className="w-full max-w-lg space-y-2 rounded border border-amber-600 bg-slate-950 p-3">
-      <h2 className="font-bold text-amber-300">TRADE con {partner}</h2>
-      <div className="grid grid-cols-2 divide-x divide-slate-700 rounded border border-slate-700">
-        <div className="min-w-0 space-y-2 p-2">
-          <strong>Tu inventario</strong>
-          <p className="text-[10px] text-slate-400">Desequipa las piezas antes de ofrecerlas.</p>
-          {trade.phase==='offer'?<div className="max-h-[34dvh] overflow-auto">{items.filter(i=>!i.isEquipped).map(item=><label key={item.id} className="block break-words py-1 text-xs">
-            <input type="checkbox" checked={ids.includes(item.id)} disabled={ids.length>=24&&!ids.includes(item.id)}
-              onChange={e=>setIds(e.target.checked?[...ids,item.id]:ids.filter(id=>id!==item.id))}/> <span className={equipmentNameClass(item)}>{formatEquipmentName(item)} +{item.enhanceLevel}{item.quantity? ' ×'+item.quantity:''}</span>
-          </label>)}</div>:<p className="text-sm">Guardando el intercambio…</p>}
-          <label className="block text-xs">Zen (hasta 1 millón)
-            <input inputMode="numeric" disabled={trade.phase!=='offer'} className="block w-full bg-slate-900 p-2" placeholder="Cantidad" value={amount}
-              onChange={e=>setAmount(e.target.value.replace(/\D/g,'').slice(0,7))}/>
-          </label>
-          <button disabled={!changed||!valid||trade.phase!=='offer'} className="realm-button p-2 disabled:opacity-50" onClick={()=>message('basket',{basket:{items:packageItems,zen:numeric}})}>Colocar oferta</button>
-        </div>
-        <div className="min-w-0 p-2">
-          <strong>{partner}</strong>
-          <ul className="max-h-[34dvh] break-words overflow-auto text-xs">{theirs.items.map(i=><li key={i.id} className={equipmentNameClass(i)}>{formatEquipmentName(i)} +{i.enhanceLevel}{i.quantity?' ×'+i.quantity:''}</li>)}</ul>
-          <p>{theirs.zen.toLocaleString()} Zen</p>
-          {trade.ready.includes(trade.players[1-index]) && <p>✓ Aceptó</p>}
-        </div>
+  const inspectButton=(item:MuItem,source:'inventory'|'mine'|'theirs')=><button type="button"
+    aria-label={`Ver detalles de ${tradeItemName(item)}`}
+    aria-pressed={inspected!=null && inspection?.source===source && inspection.id===item.id}
+    className="flex min-w-0 flex-1 items-center gap-1.5 rounded p-1 text-left focus-visible:outline-2 focus-visible:outline-sky-300 aria-pressed:bg-sky-900/60"
+    onClick={()=>setInspection({source,id:item.id})}>
+    <ItemPortrait item={item} sex={sex}/>
+    <span className={'min-w-0 break-words text-xs '+equipmentNameClass(item)}>{tradeItemName(item)}</span>
+  </button>;
+  return <div className="fixed inset-0 z-[65] grid place-items-center bg-black/45 p-2">
+    <section role="dialog" aria-modal="true" aria-label="Intercambio TRADE" className="flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-amber-600/80 bg-slate-950/85 text-slate-100 shadow-2xl">
+      <h2 className="shrink-0 break-words border-b border-slate-700 px-3 py-2 font-bold text-amber-300">TRADE con {partner}</h2>
+      <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain p-2 sm:p-3">
+        <section aria-label="Mesa de intercambio" className="rounded-lg border border-slate-600 bg-slate-900/45 p-2">
+          <h3 className="mb-1 text-sm font-bold text-amber-200">Mesa de intercambio</h3>
+          <p className="mb-2 text-xs text-slate-300">Solo se comparten los objetos y el Zen que coloques en la oferta. Toca un objeto para ver sus detalles.</p>
+          <div className="grid grid-cols-2 gap-2">
+            {([{source:'mine',title:'Tu oferta',basket:mine,player:me},{source:'theirs',title:`Oferta de ${partner}`,basket:theirs,player:trade.players[1-index]}] as const).map(({source,title,basket,player})=>
+              <section key={source} aria-label={title} className="min-w-0 rounded border border-slate-600 bg-slate-950/40 p-1.5">
+                <h4 className="break-words text-sm font-semibold text-sky-100">{title}</h4>
+                <p className="text-xs text-amber-200">{basket.zen.toLocaleString('es')} Zen
+                  {trade.ready.includes(player) && <span className="ml-1 text-emerald-300">✓ Aceptó</span>}</p>
+                {basket.items.length ? <ul className="max-h-36 overflow-y-auto">{basket.items.map(item=>
+                  <li className="flex border-t border-slate-700/60" key={item.id}>{inspectButton(item,source)}</li>
+                )}</ul> : <p className="py-2 text-xs text-slate-300">Sin objetos ofrecidos</p>}
+              </section>
+            )}
+          </div>
+        </section>
+        {inspected && <TradeItemDetails item={inspected} sex={sex} onClose={()=>setInspection(undefined)}/>}
+        <section aria-label="Tu inventario privado" className="space-y-1 rounded-lg border border-slate-600 bg-slate-900/45 p-2">
+          <h3 className="text-sm font-bold">Tu inventario <span className="ml-1 text-xs font-normal text-sky-200">Privado</span></h3>
+          <p className="text-xs text-slate-300">Marca hasta 24 objetos y pulsa «Colocar oferta». Desequipa las piezas para poder marcarlas.</p>
+          {items.length ? <ul className="grid max-h-[28dvh] grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2" aria-label="Objetos de tu inventario">
+            {items.map(item=><li key={item.id} className="flex min-w-0 items-stretch rounded border border-slate-700/70 bg-slate-950/40">
+              <label className="grid min-w-10 place-items-center">
+                <input type="checkbox" className="h-4 w-4 accent-sky-400" aria-label={`Ofrecer ${tradeItemName(item)}`}
+                  checked={ids.includes(item.id)} disabled={!editing||item.isEquipped||(ids.length>=24&&!ids.includes(item.id))}
+                  onChange={e=>setIds(e.target.checked?[...ids,item.id]:ids.filter(id=>id!==item.id))}/>
+              </label>
+              {inspectButton(item,'inventory')}
+              {item.isEquipped && <span className="self-center pr-1 text-[10px] text-slate-300">Equipado</span>}
+            </li>)}
+          </ul> : <p className="text-xs text-slate-300">Tu inventario está vacío.</p>}
+          <div className="flex flex-wrap items-end gap-2 pt-1">
+            <label className="min-w-32 flex-1 text-xs">Zen (hasta 1 millón)
+              <input inputMode="numeric" disabled={!editing} className="block w-full rounded bg-slate-950/75 p-2 text-base" placeholder="Cantidad" value={amount}
+                onChange={e=>setAmount(e.target.value.replace(/\D/g,'').slice(0,7))}/>
+            </label>
+            <button disabled={!changed||!valid||!editing} className="realm-button min-h-10 p-2 text-sm disabled:opacity-50"
+              onClick={()=>message('basket',{basket:{items:packageItems,zen:numeric}})}>Colocar oferta</button>
+          </div>
+          {!valid && <p role="status" className="text-xs text-rose-200">Revisa el Zen disponible o desmarca los objetos que ya no puedes ofrecer.</p>}
+        </section>
       </div>
-      <p className="text-xs">Si cambia una oferta, los dos deben aceptar de nuevo.</p>
-      <div className="flex flex-wrap gap-2">
-        <button disabled={!valid||changed||trade.phase!=='offer'||trade.ready.includes(me)} className="realm-button p-2 disabled:opacity-50" onClick={()=>message('accept')}>{trade.ready.includes(me)?'Esperando al otro jugador':'Aceptar TRADE'}</button>
-        <button className="realm-button p-2" onClick={()=>message('cancel')}>Rechazar TRADE</button>
-      </div>
+      <footer className="shrink-0 space-y-1 border-t border-slate-700 bg-slate-950/65 px-3 py-2">
+        <p className="text-xs">{!editing?'Guardando el intercambio…':'Si cambia una oferta, los dos deben aceptar de nuevo.'}</p>
+        <div className="flex flex-wrap gap-2">
+          <button disabled={!valid||changed||!editing||!published||trade.ready.includes(me)} className="realm-button min-h-10 p-2 text-sm disabled:opacity-50"
+            onClick={()=>message('accept')}>{trade.ready.includes(me)?'Esperando al otro jugador':'Aceptar TRADE'}</button>
+          <button className="realm-button min-h-10 p-2 text-sm" onClick={()=>message('cancel')}>Rechazar TRADE</button>
+        </div>
+      </footer>
     </section>
   </div>;
 }

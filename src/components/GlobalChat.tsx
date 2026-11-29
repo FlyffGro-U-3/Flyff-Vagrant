@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Cloud } from 'lucide-react';
 import { globalChat, type GlobalMessage } from '../services/peerRoom';
 
-export function GlobalChat({sender,name,onMessage,onRoomSend,onlineRoom}:{sender:string;name:string;onlineRoom:boolean;onMessage:(row:GlobalMessage)=>void;onRoomSend?:(text:string)=>void}) {
+export function GlobalChat({sender,name,onMessage,onRoomSend,onlineRoom,editing}:{editing:boolean;sender:string;name:string;onlineRoom:boolean;onMessage:(row:GlobalMessage)=>void;onRoomSend?:(text:string)=>void}) {
   const [open,setOpen]=useState(false), [local,setLocal]=useState(!navigator.onLine);
   const [text,setText]=useState(''),[error,setError]=useState(''),[feed,setFeed]=useState<GlobalMessage[]>([]);
   const seen=useRef(new Set<string>());
@@ -37,8 +38,8 @@ export function GlobalChat({sender,name,onMessage,onRoomSend,onlineRoom}:{sender
     finally{writing.current=false;setBusy(false);}
   };
   return <>
-    <button aria-label="Chat global" className="realm-button px-2 py-1" onClick={()=>setOpen(v=>!v)}><Cloud size={16}/></button>
-    {open && <section role="dialog" aria-label="Chat global" className="fixed right-2 top-[30%] z-40 w-72 max-w-[94vw] space-y-2 rounded border border-sky-700 bg-slate-950 p-3">
+    <button aria-label="Chat global" aria-expanded={open && !editing} className="realm-button grid min-h-10 min-w-10 place-items-center text-sky-200" onClick={()=>setOpen(v=>!v)}><Cloud size={16}/></button>
+    {open && !editing && createPortal(<section role="dialog" aria-label="Chat global" className="fixed right-2 top-[30%] z-40 w-72 max-w-[94vw] space-y-2 rounded border border-sky-700 bg-slate-950 p-3">
       <header className="flex justify-between"><strong>Chat global</strong><button onClick={()=>setOpen(false)}>Cerrar</button></header>
       {onRoomSend && <label className="text-xs"><input type="checkbox" checked={local} onChange={e=>{setLocal(e.target.checked);setError('');}}/> Enviar solo a la sala</label>}
       {!local && <ul className="max-h-[28dvh] overflow-auto text-xs">{feed.slice(-15).map(row=><li className="break-words" key={row.id}><b>{row.name}:</b> {row.text}</li>)}</ul>}
@@ -47,6 +48,6 @@ export function GlobalChat({sender,name,onMessage,onRoomSend,onlineRoom}:{sender
         <input className="min-w-0 flex-1 bg-slate-900 p-2" aria-label="Mensaje" maxLength={240} value={text} onChange={e=>setText(e.target.value)}/>
         <button className="realm-button p-2" disabled={busy||!text.trim()}>Enviar</button>
       </form>
-    </section>}
+    </section>, document.body)}
   </>;
 }

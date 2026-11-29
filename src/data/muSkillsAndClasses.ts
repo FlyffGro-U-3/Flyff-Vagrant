@@ -595,6 +595,8 @@ export function skillPresentation(classType: HeroClass, skill: SkillDef) {
 }
 
 export const DEFAULT_BUTTON_LAYOUTS: Record<HudButtonId, ButtonLayoutItem> = {
+  chat: {id:'chat',label:'Chat global',xPct:72,yPct:22,scale:1},
+  trade: {id:'trade',label:'TRADE / Party',xPct:90,yPct:22,scale:1},
   room: {id:'room',label:'Sala y jefe',xPct:50,yPct:4,scale:1},
   banners: {id:'banners',label:'Avisos de combate',xPct:50,yPct:23,scale:1},
   status: { id:'status', label:'Estado del héroe', xPct:15, yPct:6, scale:1 },
