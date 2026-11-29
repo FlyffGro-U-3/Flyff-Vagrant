@@ -67,6 +67,18 @@
 @media(orientation:portrait){.realm-auth{max-width:100%;margin:28vh 0 0}.realm-login{background-position:70% top;background-size:auto 73vh;background-repeat:no-repeat;background-color:#101629}.realm-roster{grid-template-columns:1fr;grid-template-rows:1fr auto auto}.realm-turn{grid-column:1;grid-row:1}.realm-controls{grid-row:2;max-height:38vh}.realm-enter{grid-row:3}.realm-load>div{margin-top:50vh;width:80vw}}
 @media(orientation:portrait){.realm-canvas{height:52vh;top:4vh}}
 
+/* Keep the default navigation usable on narrow phones without moving saved layouts. */
+@media (orientation: portrait) and (max-width: 600px) {
+  [data-portrait-default="true"] { top: 10% !important; width: 19vw !important; }
+  [data-portrait-default="true"] > button { width: 100%; padding-left: 2px; padding-right: 2px; font-size: 10px; justify-content: center; }
+  [data-portrait-default="true"]:not([data-hud-layout="settings"]) > button > svg { display: none; }
+  [data-portrait-default="true"][data-hud-layout="mapWarp"] { left: 10% !important; }
+  [data-portrait-default="true"][data-hud-layout="stats"] { left: 30% !important; }
+  [data-portrait-default="true"][data-hud-layout="sync"] { left: 50% !important; }
+  [data-portrait-default="true"][data-hud-layout="inventory"] { left: 70% !important; }
+  [data-portrait-default="true"][data-hud-layout="settings"] { left: 90% !important; }
+}
+
 .realm-button, button[data-testid^="hud-"].rounded-full {
   border-color: #b78b4d;
   background-image: linear-gradient(155deg, #e9d29a36, transparent 32%, #20120b61 77%, #b9965d30);

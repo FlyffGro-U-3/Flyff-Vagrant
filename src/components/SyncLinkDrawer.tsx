@@ -18,7 +18,7 @@ export function SyncLinkDrawer(props:Props) {
   const [code,setCode]=useState(()=>new URLSearchParams(location.search).get('sala')?.replace(/\D/g,'').slice(0,24) ?? '');
   const [itemId,setItemId]=useState(''), [zen,setZen]=useState(''), [target,setTarget]=useState(''),[chat,setChat]=useState('');
   const [offline,setOffline]=useState(false), [signalIn,setSignalIn]=useState(''),[signalOut,setSignalOut]=useState('');
-  const [listed,setListed]=useState(false), [rooms,setRooms]=useState<string[]|null>(null);
+  const [rooms,setRooms]=useState<string[]|null>(null);
   const [manualError,setManualError]=useState('');
   const [copied,setCopied]=useState(''), [busy,setBusy]=useState(false);
   if(!open) return null;
@@ -54,9 +54,15 @@ export function SyncLinkDrawer(props:Props) {
       {!roomState ? <>
         <p>Tu dispositivo aloja la partida para hasta 31 invitados. Déjala abierta mientras juegan.</p>
         <label className="block"><input type="checkbox" checked={offline} disabled={busy||!!signalOut} onChange={e=>setOffline(e.target.checked)} /> Sin Internet (misma red)</label>
-        <button disabled={busy||!!signalOut} className="realm-button p-2" onClick={()=>void submit(()=>onCreateRoom(offline,!offline && listed))}>Crear servidor (OFF)</button>
+        {offline ?
+          <button disabled={busy||!!signalOut} className="realm-button p-2 disabled:opacity-40" onClick={()=>void submit(()=>onCreateRoom(true,false))}>Crear sala sin Internet</button> :
+          <div className="space-y-2">
+            <button disabled={busy} className="realm-button p-2 disabled:opacity-40" onClick={()=>void submit(()=>onCreateRoom(false,true))}>Crear sala pública por Internet</button>
+            <p>Cualquier jugador podrá encontrarla en la lista de salas públicas.</p>
+            <button disabled={busy} className="realm-button p-2 disabled:opacity-40" onClick={()=>void submit(()=>onCreateRoom(false,false))}>Crear sala privada por Internet</button>
+            <p>Solo podrán entrar quienes tengan el código o el enlace.</p>
+          </div>}
         {!offline && <div className="space-y-2">
-          <label className="block"><input type="checkbox" checked={listed} onChange={e=>setListed(e.target.checked)}/> Mostrar mi sala al público (cualquiera puede entrar)</label>
           <button disabled={busy} onClick={()=>void submit(async()=>setRooms(await publicRooms()))}>Buscar salas públicas</button>
           {rooms?.length===0 && <p>No hay salas públicas activas.</p>}
           {rooms?.map(c=><button key={c} className="block" disabled={busy} onClick={()=>void submit(()=>onJoinRoom(c))}>Entrar · {c}</button>)}
@@ -76,11 +82,12 @@ export function SyncLinkDrawer(props:Props) {
         </div>}
       </> : <>
         <p>{roomState.hostName} · {roomState.peers.length}/32 {players.length>0 && '· EXP ×2'}</p>
+        <p>Código de invitación (24 dígitos)</p>
         <code className="block break-all select-all text-lg text-amber-200">{roomState.code}</code>
         <div className="flex flex-wrap gap-2">
           <button className="realm-button px-2" onClick={()=>void copy(roomState.code)}>Copiar código</button>
           <button className="realm-button px-2" onClick={()=>void copy(url.href)}>Copiar enlace</button>
-          <button className="realm-button px-2" onClick={end}>{roomState.hostPeerId===localPeerId?'Apagar servidor (ON)':'Salir del grupo'}</button>
+          <button className="realm-button px-2" onClick={end}>{roomState.hostPeerId===localPeerId?'Cerrar sala':'Salir del grupo'}</button>
         </div>
         {roomState.manual && roomState.hostPeerId===localPeerId && <div className="space-y-2">
           <p>Envía el código. Pega la solicitud de cada invitado y compártele su propia respuesta.</p>
