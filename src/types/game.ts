@@ -50,6 +50,8 @@ export type TransportMode = 'wifi' | 'bluetooth';
 export type EventType = 'blood_castle' | 'chaos_castle' | 'kundun_boss' | 'free_trade';
 
 export type HudButtonId =
+  | 'chat'
+  | 'trade'
   | 'status' | 'actions' | 'vitals' | 'talk'
   | 'helper'
   | 'joystick'

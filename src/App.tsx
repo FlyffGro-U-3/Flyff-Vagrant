@@ -1916,18 +1916,12 @@ export default function App() {
 
       {(screenStage === 'playing' || screenStage === 'paused') && character && (
         <>
-          <div className="fixed right-2 top-[22%] z-20 flex gap-1">
-            <GlobalChat key={character.id} sender={invitePeerId(character.id)} name={character.name}
-              onlineRoom={!!roomState && !roomState.manual} onMessage={showSpeech} onRoomSend={roomState?text=>syncRef.current?.chat(text):undefined}/>
-            <button className="realm-button px-2 py-1 text-xs" onClick={()=>setShowSocial(v=>!v)}>TRADE</button>
-            {party && <span className="rounded bg-slate-950/75 p-1 text-xs text-sky-200">Party {party.members.length}/32 · EXP ×2</span>}
-          </div>
           {speech.map(row=>{
             const at=engineRef.current?.chatPosition(row.sender===invitePeerId(character.id)?undefined:row.sender);
             if(!at)return null;
             return <span key={row.id} className="pointer-events-none fixed z-20 max-w-48 -translate-x-1/2 -translate-y-full break-words rounded border border-sky-600 bg-slate-950/90 px-2 py-1 text-center text-xs" style={{left:at.x,top:at.y}}>{row.text}</span>;
           })}
-          {showSocial && <SocialPanel peers={(roomState?.peers??[]).filter(p=>p.peerId!==syncRef.current?.peerId)} party={party}
+          {showSocial && !editMode && <SocialPanel peers={(roomState?.peers??[]).filter(p=>p.peerId!==syncRef.current?.peerId)} party={party}
             onClose={()=>setShowSocial(false)} send={m=>syncRef.current?.social(m)}/>}
           {socialInvite && <section className="fixed left-1/2 top-[25%] z-[60] w-72 -translate-x-1/2 rounded border border-amber-500 bg-slate-950 p-3" aria-label="Invitación">
             <p>{socialInvite.name} te invita a {socialInvite.kind==='trade'?'TRADE':'Party'} · 10 s</p>
@@ -1937,9 +1931,13 @@ export default function App() {
           </section>}
           {bilateral && syncRef.current?.peerId && <TradeWindow key={bilateral.id} trade={bilateral} me={syncRef.current.peerId}
             partner={roomState?.peers.find(p=>bilateral.players.includes(p.peerId)&&p.peerId!==syncRef.current?.peerId)?.name ?? 'Jugador'}
-            items={items} zen={character.zen} send={m=>syncRef.current?.social(m)}/>}
+            items={items} sex={character.sex} zen={character.zen} send={m=>syncRef.current?.social(m)}/>}
           {eventWinner && <p role="status" className="pointer-events-none fixed inset-x-0 top-1/3 z-30 text-center text-lg font-bold text-lime-300 drop-shadow-lg">{eventWinner.name} derrotó al jefe del evento</p>}
           <MuHudOverlay
+            chat={<GlobalChat key={character.id} sender={invitePeerId(character.id)} name={character.name} editing={editMode}
+              onlineRoom={!!roomState && !roomState.manual} onMessage={showSpeech} onRoomSend={roomState?text=>syncRef.current?.chat(text):undefined}/>}
+            trade={<button className="realm-button min-h-10 px-2 text-xs" aria-expanded={showSocial && !editMode}
+              onClick={()=>setShowSocial(v=>!v)}>TRADE{party && <span className="block text-[10px] text-sky-200">Party {party.members.length}/32 · EXP ×2</span>}</button>}
             room={roomState && (
             <div className="pointer-events-none flex flex-col items-center gap-1.5">
               <div className="rounded-lg bg-[#0e131d]/92 border border-sky-500/40 px-3 py-1 text-xs font-mono-tabular text-sky-200 flex items-center gap-2">

@@ -63,6 +63,8 @@ export interface WorldTelemetryInfo {
 }
 
 interface MuHudOverlayProps {
+  chat: React.ReactNode;
+  trade: React.ReactNode;
   room: React.ReactNode;
   banners: React.ReactNode;
   character: MuCharacter;
@@ -119,7 +121,7 @@ const LOOT_FILTER_OPTIONS: Array<{ key: LootFilterKey; label: string; colorClass
 ];
 
 export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
-  character, room, banners,
+  character, room, banners, chat, trade,
   comboConfig,
   comboArmed,
   helperEnabled,
@@ -345,6 +347,8 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
 
   return (
     <>
+      {wrapButton('chat', chat)}
+      {wrapButton('trade', trade)}
       {(room || editMode) && wrapButton('room', room || 'Sala y jefe')}
       {(banners || editMode) && wrapButton('banners', banners || 'Avisos de combate')}
       {/* DRAGGABLE & SCALABLE FLOATING COMBAT DAMAGE BOX */}
