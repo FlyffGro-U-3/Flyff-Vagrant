@@ -20,7 +20,15 @@ Entra a la misma sala y abre **TRADE**. Arrastra **TRADE** o **Party** al nombre
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-En TRADE, desequipa primero las piezas que quieras pasar. Selecciona los objetos, pon hasta 1.000.000 Zen y pulsa **Colocar oferta**. Las dos personas deben aceptar la misma oferta. Si alguna cambia, las dos confirman otra vez. Si hubo un cierre mientras se guardaba, vuelve a una sala del anfitrión original desde su mismo navegador para recuperar la decisión; conserva los datos de ambos dispositivos.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9d60ec32ed251184b6d88a317c9f33dfb54c4e641ee7d8d14e4183079693f217 -->
+
+En TRADE, desequipa primero las piezas que quieras pasar. Al marcar o desmarcar un objeto, la mesa se actualiza para los dos jugadores. Para ofrecer hasta 1.000.000 Zen, escribe el importe y pulsa **Colocar Zen**. La mochila sigue siendo privada. El indicador verde muestra quién aceptó. Las dos personas deben aceptar la misma oferta; si cambia, las dos confirman otra vez. Si hubo un cierre mientras se guardaba, vuelve a una sala del anfitrión original desde su mismo navegador para recuperar la decisión; conserva los datos de ambos dispositivos.
+
+En la web y la PWA, el inventario y el Zen se actualizan cuando ambas ventanas usan la misma base local. Si cambias de origen, de perfil del navegador o de dispositivo, utiliza el respaldo de cuenta o exporta e importa tu partida. GitHub guarda el código del juego.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 La nube abre el chat global. Los mensajes son públicos y se conservan hasta 15 minutos en el puente; el nombre es el del personaje local y no acredita una identidad. Si eliges **Enviar solo a la sala**, los mensajes viajan por la sala y también funcionan sin Internet con WebRTC.
 

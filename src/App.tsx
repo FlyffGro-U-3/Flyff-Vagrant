@@ -1,3 +1,4 @@
+import { liveQuery } from 'dexie';
 import { GlobalChat } from './components/GlobalChat';
 import type { GlobalMessage } from './services/peerRoom';
 import { SocialPanel, TradeWindow } from './components/SocialPanel';
@@ -369,6 +370,42 @@ export default function App() {
     ).catch(console.error);
     return { char: norm, charItems };
   }, []);
+
+  // The installed app and a browser tab may already be open on the same
+  // IndexedDB. Read items and Zen together so a sale appears atomically.
+  const inventoryCharacterId = character?.id;
+  useEffect(() => {
+    if (!inventoryCharacterId) return;
+    let lastItems: string | undefined;
+    let lastZen: number | undefined;
+    const subscription = liveQuery(() => db.transaction('r', db.characters, db.items, async () => {
+      const stored = await db.characters.get(inventoryCharacterId);
+      if (!stored) return;
+      return { zen: stored.zen, items: await getItemsForCharacter(inventoryCharacterId) };
+    })).subscribe({
+      next: snapshot => {
+        if (!snapshot || charRef.current?.id !== inventoryCharacterId) return;
+        const itemKey = JSON.stringify(snapshot.items);
+        const itemsChanged = itemKey !== lastItems;
+        const zenChanged = snapshot.zen !== lastZen;
+        lastItems = itemKey;
+        lastZen = snapshot.zen;
+        if (itemsChanged && itemKey !== JSON.stringify(itemsRef.current)) setItems(snapshot.items);
+        if (itemsChanged || zenChanged) {
+          setCharacter(current => current?.id === inventoryCharacterId ? {
+            ...current,
+            ...(zenChanged ? { zen: snapshot.zen } : {}),
+            ...(itemsChanged ? {
+              inventory: snapshot.items.filter(item => !item.isEquipped),
+              equipment: snapshot.items.filter(item => item.isEquipped),
+            } : {}),
+          } : current);
+        }
+      },
+      error: error => console.error('No se pudo actualizar el inventario local', error),
+    });
+    return () => subscription.unsubscribe();
+  }, [inventoryCharacterId]);
 
   const checkAndGrantAchievements = useCallback(
     async (
