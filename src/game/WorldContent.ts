@@ -1,3 +1,4 @@
+import { WingFlightPose, type WingPose } from './content/WingFlightPose';
 import { craterMaterial } from './content/CraterSurface';
 import { findHeroAppearance, heroAppearanceName, heroAppearancePath } from '../data/heroAppearances';
 import { HeroMotion } from './content/HeroMotion';
@@ -142,6 +143,8 @@ export class FlyffActor {
   public enhanceParticles: ParticleSystem[] = [];
   public wingScaleMultiplier = 1;
   private activeClip = '';
+  private flightPose?: WingFlightPose;
+  private airbornePose?: WingPose;
   private combatMotion: HeroMotion | null = null;
   private wingMode: 'stand' | 'walk' | 'landing' | '' = '';
 
@@ -149,9 +152,10 @@ export class FlyffActor {
     this.scene = scene;
     this.config = config;
     this.root = new TransformNode(`flyff_actor_${config.id}`, scene);
-    const restorePose = scene.onBeforeAnimationsObservable.add(() => this.combatMotion?.restore());
+    const restorePose = scene.onBeforeAnimationsObservable.add(() => { this.flightPose?.restore(); this.combatMotion?.restore(); });
     const followSpine = scene.onAfterAnimationsObservable.add(() => {
       this.combatMotion?.pose();
+      if (this.airbornePose) this.flightPose?.apply(this.airbornePose, this.wingPhase);
       this.wingRig?.update(this.wingPhase, this.wingMode === 'walk' || this.wingMode === 'landing');
     });
     this.root.onDisposeObservable.addOnce(() => {
@@ -244,6 +248,7 @@ export class FlyffActor {
       meshes: [...(bodyContainer?.meshes ?? [])],
     };
 
+    this.flightPose = new WingFlightPose(outfitContainer.transformNodes, this.root);
     this.combatMotion = new HeroMotion(this.config.classId, outfitContainer.transformNodes);
     this.playClip('idle', true);
   }
@@ -258,6 +263,8 @@ export class FlyffActor {
   }
 
   public playClip(name: string, loop = true): number {
+    this.airbornePose = name === 'wing-glide' || name === 'wing-hover' || name === 'wing-land' ? name : undefined;
+    if (this.airbornePose) name = 'idle';
     if (this.activeClip === name && loop && this.outfit.animations.some(g => g.name === name && g.isPlaying)) return 0;
     const lower = name.toLowerCase();
     const group =

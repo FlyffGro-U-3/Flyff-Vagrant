@@ -88,6 +88,7 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'landscape',
         start_url: './',
+        launch_handler: { client_mode: ['focus-existing'] },
         icons: [
           {
             src: './icon.svg',

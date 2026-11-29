@@ -13,9 +13,9 @@ export function ShopModel({item,file}:{item:Pick<MuItem, 'id' | 'name' | 'slot' 
     const canvas=ref.current;
     if (!canvas) return;
     let engine:Engine;
-    try { engine=new Engine(canvas,true,{stencil:true}); } catch { setFailed(true); return; }
+    try { engine=new Engine(canvas,true,{stencil:true,alpha:true}); } catch { setFailed(true); return; }
     const scene=new Scene(engine);
-    scene.clearColor=new Color4(.04,.06,.09,1);
+    scene.clearColor=new Color4(0,0,0,0);
     const camera=new ArcRotateCamera('preview',-Math.PI/2,1.25,3,Vector3.Zero(),scene);
     // FlyffWeb client/invpreview.ts (0a4780dd): white ambient and directional light.
     const fill = new HemisphericLight('shop-fill', Vector3.Up(), scene);
@@ -51,7 +51,8 @@ export function ShopModel({item,file}:{item:Pick<MuItem, 'id' | 'name' | 'slot' 
       camera.setTarget(Vector3.Center(min,max)); camera.radius=radius;
       camera.minZ=radius*.001; camera.maxZ=radius*12; camera.lowerRadiusLimit=radius*.35; camera.upperRadiusLimit=radius*3;
       camera.panningSensibility=0; camera.attachControl(canvas,true);
-      engine.runRenderLoop(()=>scene.render());
+      engine.resize();
+      engine.runRenderLoop(()=>{ if (!document.hidden) scene.render(); });
     };
     void setup().catch(()=>{if(!scene.isDisposed)setFailed(true)});
     return ()=>{scene.dispose();engine.dispose()};

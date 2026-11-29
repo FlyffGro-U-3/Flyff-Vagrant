@@ -349,6 +349,29 @@ export class MuWorldEngine {
 
   private onKeyDownBound: (e: KeyboardEvent) => void;
   private onKeyUpBound: (e: KeyboardEvent) => void;
+  private backgroundTimer?: number;
+  private readonly stopBackground = () => {
+    window.clearInterval(this.backgroundTimer);
+    this.backgroundTimer = undefined;
+  };
+  private readonly visibilityChanged = () => {
+    this.stopBackground();
+    this.lastFrameTime = performance.now();
+    if (!document.hidden || this.disposed) return;
+    this.keys.clear();
+    this.setJoystickVector(0, 0);
+    this.backgroundTimer = window.setInterval(() => {
+      const now = performance.now();
+      // Browsers may freeze a page for hours. Never replay that time as loot or combat.
+      const dt = Math.min(0.25, (now - this.lastFrameTime) / 1000);
+      this.lastFrameTime = now;
+      if (document.hidden && this.mode === 'playing' && dt > 0) {
+        this.elapsedFrame = dt;
+        this.step(dt);
+      }
+    }, 250);
+  };
+
   private onResizeBound: () => void;
 
   constructor(mount: HTMLElement, callbacks: EngineCallbacks, options?: { headless?: boolean }) {
@@ -428,8 +451,12 @@ export class MuWorldEngine {
     window.addEventListener('keyup', this.onKeyUpBound);
     window.addEventListener('resize', this.onResizeBound);
 
+    document.addEventListener('visibilitychange', this.visibilityChanged);
+    window.addEventListener('pagehide', this.stopBackground);
+    window.addEventListener('pageshow', this.visibilityChanged);
+    this.visibilityChanged();
     this.engine.runRenderLoop(() => {
-      if (this.disposed || document.hidden) return;
+      if (this.disposed || document.hidden || this.mode === 'title') return;
       const now = performance.now();
       const rawDt = Math.min(0.1, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       if (this.targetFps < 60 && rawDt < 1 / this.targetFps) {
@@ -795,7 +822,7 @@ export class MuWorldEngine {
         void entry.appearance?.apply(actor,gear).catch(()=>{});
       }
       const flying=(peer.altitude??0)>.65, power=/^(attack|cast_release|power_(?:[0-9]|1[01]))$/.test(peer.action);
-      const clip=power?peer.action:flying?'flight':peer.action==='run'?'run':'idle';
+      const clip=power?peer.action:flying?(peer.action === 'run' ? 'wing-glide' : 'wing-hover'):peer.action==='run'?'run':'idle';
       if(clip!==entry.clip) {actor.playClip(clip,!power);entry.clip=clip;}
       actor.wingPhase=(this.flyff.worldClock*1.2)%1;
       actor.playWingAnimation(flying?'walk':'stand');
@@ -1085,7 +1112,7 @@ export class MuWorldEngine {
     const model = item ? itemModelFile(item) ?? armorModelFile(item,sex) : ['soul','bless','life'].includes(kind) ? '../openmu/models/drop_'+kind+'.glb' : undefined;
     const icon = item ? itemAssets(item.name)?.icon ?? (item.recovery ? 'ui/hp_potion.png' : undefined) :
       kind === 'zen' ? 'ui/items/zen.webp' : ['soul','bless','life'].includes(kind) ? 'ui/items/jewel-'+kind+'.webp' : undefined;
-    const palette: Record<string,string> = {zen:'#e6bb53',bless:'#ed7564',soul:'#79a8ff',life:'#d183ef'};
+    const palette: Record<string,string> = {zen:'#e6bb53',bless:'#9973ef',soul:'#ed176d',life:'#f5bb38'};
     color = item?.recovery ? item.recovery.mp && !item.recovery.hp ? '#519bed' : '#d85560' : palette[kind] ?? color;
     const mesh = item?.recovery ? MeshBuilder.CreateLathe(id,{shape:[new Vector3(.11,0,0),new Vector3(.21,.07,0),new Vector3(.19,.26,0),new Vector3(.08,.32,0),new Vector3(.08,.41,0)],tessellation:10},this.scene) :
       item?.id==='flyff_cannonball' ? MeshBuilder.CreateSphere(id,{diameter:.38,segments:10},this.scene) :
@@ -1716,7 +1743,7 @@ export class MuWorldEngine {
 
     const manualInput = Math.hypot(moveX, moveZ) > 0.08;
     let helperCanAttack = false;
-    if (this.autoHuntEnabled && !document.hidden && !this.isInSafeCity()) {
+    if (this.autoHuntEnabled && !this.isInSafeCity()) {
       const mob = this.findNearestTarget(25);
       if (mob) {
         helperCanAttack = this.distanceToMob(mob) <= this.helperRange;
@@ -1855,7 +1882,7 @@ export class MuWorldEngine {
       if (!this.isGrounded) {
         this.flyff.actor.playClip(this.heroVelY > 0 ? 'jump_rise' : 'jump_fall', true);
       } else {
-        this.flyff.actor.playClip(flying ? 'flight' : moving ? (len < 0.5 ? 'walk' : 'run') : 'idle', true);
+        this.flyff.actor.playClip(flying ? (this.flightMode === 'landing' ? 'wing-land' : moving ? 'wing-glide' : 'wing-hover') : moving ? (len < 0.5 ? 'walk' : 'run') : 'idle', true);
       }
     }
 
@@ -2220,6 +2247,10 @@ export class MuWorldEngine {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.stopBackground();
+    document.removeEventListener('visibilitychange', this.visibilityChanged);
+    window.removeEventListener('pagehide', this.stopBackground);
+    window.removeEventListener('pageshow', this.visibilityChanged);
     soundSynth.setShoreline(0);
     window.removeEventListener('keydown', this.onKeyDownBound);
     window.removeEventListener('keyup', this.onKeyUpBound);

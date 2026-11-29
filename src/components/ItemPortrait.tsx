@@ -10,7 +10,7 @@ export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:Ite
   const slot=item.slot, finish=artisanArmor(item.setName);
   const config=getAdminConfigSync();
   const file=itemModelFile(item);
-  const armor = armorModelFile(item,sex);
+  const armor = armorModelFile(item,sex) ?? armorModelFile(item,sex === 'male' ? 'female' : 'male');
   const key=(file || armor)?.split('/').pop()?.replace(/\.glb$/,'') || artisanWeapon(item.name)?.key;
   const original = itemAssets(item.name)?.icon;
   const src = original ? './flyff-vagrant/' + original :

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from PIL import Image
+from item_portraits import portrait
 
 import convertir as c
 from descargar import ENTRIES, REV, fetch
@@ -36,7 +37,7 @@ def save_icon(name, file):
     path = "Item/" + file
     with Image.open(resource(path)) as image:
         dest = f"ui/items/{name}.webp"
-        image.convert("RGBA").save(OUT / dest, lossless=True)
+        portrait(image).save(OUT / dest, lossless=True)
     return dest
 
 def convert_model(model):
