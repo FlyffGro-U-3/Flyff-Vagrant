@@ -1,3 +1,4 @@
+import { networkDeadline } from './networkDeadline';
 import {restoreEquipment} from '../data/madrigalEquipment';
 import Dexie from 'dexie';
 import { discoverSharedServer, isPublishedClient, sharedServerOrigin } from './serverConnection';
@@ -18,6 +19,8 @@ type DataAppliedListener = () => void;
 class CloudSyncManager {
   private statusListeners = new Set<StatusListener>();
   private dataAppliedListeners = new Set<DataAppliedListener>();
+  private backupProbeAt = 0;
+  private sameOriginBackup = false;
   private activeAccountId: string | null = null;
   private pollTimer: number | null = null;
   private syncing = false;
@@ -62,7 +65,7 @@ class CloudSyncManager {
     }
     let failure: string | undefined;
     for (const id of ids) {
-      if (id === this.activeAccountId) continue;
+      if (id === this.activeAccountId || id === 'acc-world-admin' || id === 'acc-lorencia-demo') continue;
       if (!navigator.onLine) {
         if (background) throw new Error('Sin conexión');
         break;
@@ -80,6 +83,7 @@ class CloudSyncManager {
 
   private onOnline = () => {
     this.apiProbeState = 'unknown';
+    this.backupProbeAt = 0;
     this.updateStatus({ isOnline: true, isOfflineMode: false });
     void this.syncPending().catch(() => {});
   };
@@ -117,6 +121,7 @@ class CloudSyncManager {
 
   public resetApiProbe(): void {
     this.apiProbeState = 'unknown';
+    this.backupProbeAt = 0;
     this.updateStatus({ cloudUrl: getConfiguredCloudApiUrl() });
   }
 
@@ -226,9 +231,21 @@ class CloudSyncManager {
   }
 
   private async backupEndpoint(): Promise<URL> {
-    const base = await this.resolveApiBase();
-    if (base === null) throw new Error('No hay conexión con un servidor de cuentas. Si la partida está en otro dispositivo, abre Web / APK-WEB allí, exporta el respaldo e impórtalo aquí.');
-    return new URL(base + '/api/private-backup', location.origin);
+    await discoverSharedServer();
+    const configured = getConfiguredCloudApiUrl();
+    if (configured) return new URL('/api/private-backup',configured);
+    if (navigator.onLine && !isPublishedClient(location.hostname)) {
+      if (Date.now() >= this.backupProbeAt) {
+        this.backupProbeAt = Date.now()+30_000;
+        try {
+          const res = await fetch('/api/account-service?protocol=2',{cache:'no-store',redirect:'error',signal:networkDeadline(2500)});
+          const info = res.ok && res.headers.get('content-type')?.includes('application/json') ? await res.json() : null;
+          this.sameOriginBackup = info?.service === 'flyff-vagrant-accounts' && info.recovery === true;
+        } catch { this.sameOriginBackup = false; }
+      }
+      if (this.sameOriginBackup) return new URL('/api/private-backup',location.origin);
+    }
+    throw new Error('El respaldo en línea todavía no está configurado. Tu partida se guarda en este dispositivo.');
   }
 
   private async snapshot(id: string): Promise<{ account: MuAccount; characters: MuCharacter[] }> {
@@ -410,8 +427,8 @@ class CloudSyncManager {
     if (!navigator.onLine || !id) return { ok: false, message: 'Progreso disponible en este dispositivo.' };
     this.syncing = true;
     try {
+      if (id === 'acc-lorencia-demo' || id === 'acc-world-admin') return {ok:false, message:'Cuenta local.'};
       const endpoint = await this.backupEndpoint();
-      if (id === 'acc-lorencia-demo') return {ok:false, message:'Demo local.'};
       const saved = await db.transaction('rw', db.kvMeta, async () => {
         const key = 'privateBackup:' + id;
         const previous = await getKvSetting<{endpoint:string;code:string} | null>(key,null);

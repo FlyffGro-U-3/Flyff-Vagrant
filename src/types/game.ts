@@ -106,6 +106,7 @@ interface FlyffItemRules {
 }
 
 export interface MuItem extends FlyffItemRules {
+  boughtFromNpc?: true;
   forgeSteps?: number;
   id: string;
   charId: string;
@@ -233,7 +234,7 @@ export interface NpcDef {
   id: string;
   name: string;
   title: string;
-  role: 'potion' | 'blacksmith' | 'magic' | 'chaos_goblin' | 'guard';
+  role: 'potion' | 'blacksmith' | 'magic' | 'chaos_goblin' | 'guard' | 'pets' | 'jewels';
   mapId: MapId;
   x: number;
   z: number;

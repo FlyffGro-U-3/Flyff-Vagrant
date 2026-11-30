@@ -1,0 +1,24 @@
+import { ITEM_CATALOG } from './itemCatalog';
+import { itemFits } from './equipmentRules';
+import { SHOP_SETS, vendorEquipment } from './legendarySets';
+import type { MuCharacter, NpcDef } from '../types/game';
+
+const petPrice = SHOP_SETS.find(set => set.tier === 2)!.pieces.slice(0,3)
+  .reduce((sum, piece) => sum + piece.zenCost,0);
+
+export function npcStock(npc: NpcDef, character: Pick<MuCharacter,'sex'|'classType'>, multiplier: number) {
+  return ITEM_CATALOG.filter(item => {
+    if (item.dropExclusive || !itemFits(character,item)) return false;
+    if (!item.vendorIds?.length && !item.vendorRoles.length && !item.legend && !npc.stock) return false;
+    if (npc.role === 'blacksmith') return ['weapon','shield','helm','armor','pants','gloves','boots','pendant','ring1','ring2'].includes(item.slot);
+    if (npc.role === 'pets') return item.slot === 'pet';
+    if (npc.role === 'potion') return item.slot === 'consumable';
+    return false;
+  }).filter(item => !npc.stock || Object.hasOwn(npc.stock,item.id))
+    .map(item => {
+      const price = npc.stock?.[item.id] ?? (item.fixedPrice ? item.zenCost :
+        Math.round(item.zenCost * (Number.isFinite(multiplier) && multiplier >= 0 ? multiplier : 1)));
+      const offer = vendorEquipment({...item,zenCost:price});
+      return npc.role === 'pets' ? {...offer,zenCost:Math.max(petPrice,offer.zenCost)} : offer;
+    });
+}

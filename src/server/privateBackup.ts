@@ -21,7 +21,11 @@ export function mountPrivateBackup(app: Express, directory?: string, browserOrig
   const recoveryKey = /^[a-f0-9]{64}$/i.test(recoverySecret) ? Buffer.from(recoverySecret,'hex') : null;
   app.get('/api/account-service', (req,res) => {
     const origin = req.get('origin');
-    if (origin && !allowedOrigins.has(origin)) { res.sendStatus(403); return; }
+    let sameHost = false;
+    if (origin) {
+      try { sameHost = new URL(origin).host === req.get('host'); } catch { /* reject malformed origin */ }
+      if (!sameHost && !allowedOrigins.has(origin)) { res.sendStatus(403); return; }
+    }
     if (origin) res.set('Access-Control-Allow-Origin',origin).vary('Origin');
     res.set('Cache-Control','no-store');
     try {

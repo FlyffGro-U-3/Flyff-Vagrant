@@ -270,7 +270,17 @@ export default function App() {
   const settingsRef = useRef<GameSettings>(INITIAL_SETTINGS);
   const screenStageRef = useRef(screenStage);
   const [updateState,setUpdateState] = useState('');
-  useEffect(() => watchWebUpdates(setUpdateState), []);
+  const economyInFlight = useRef(false);
+  const checkpointPose = useRef<(() => Promise<void>) | null>(null);
+  useEffect(() => watchWebUpdates(setUpdateState, async () => {
+    if (roomRef.current || economyInFlight.current || worldLoadRef.current) return false;
+    await checkpointPose.current?.();
+    // Wait for queued writes from loot, inventory, and account state.
+    await db.transaction('rw',db.characters,db.items,db.accounts,db.kvMeta,async()=>{
+      if (charRef.current) await db.characters.get(charRef.current.id);
+    });
+    return !roomRef.current && !economyInFlight.current && !worldLoadRef.current;
+  }), []);
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
@@ -637,7 +647,7 @@ export default function App() {
   // Persist exact player coordinates continuously so re-entering resumes in the exact same spot
   useEffect(() => {
     if (screenStage !== 'playing') return;
-    const saveCurrentPose = () => {
+    const saveCurrentPose = async () => {
       const c = charRef.current;
       const pose = engineRef.current?.getHeroPose();
       if (!c || !pose || worldLoadRef.current) return;
@@ -647,19 +657,27 @@ export default function App() {
         Math.hypot(pose.x - c.lastX, pose.z - c.lastZ) >= 0.75;
       if (!movedEnough) return;
       const next = { ...c, currentMapId:pose.mapId,lastX: Number(pose.x.toFixed(2)), lastZ: Number(pose.z.toFixed(2)), lastRotY: Number(pose.rotY.toFixed(3)) };
-      charRef.current = next;
-      void db.characters.update(c.id,{currentMapId:next.currentMapId,lastX:next.lastX,lastZ:next.lastZ,lastRotY:next.lastRotY,
-        updatedAt:Date.now(),isSynced:false});
+      await db.transaction('rw',db.characters,async()=>{
+        const stored = await db.characters.get(c.id);
+        if (!stored) return;
+        await db.characters.update(c.id,{currentMapId:next.currentMapId,lastX:next.lastX,lastZ:next.lastZ,lastRotY:next.lastRotY,
+          updatedAt:Math.max(Date.now(),stored.updatedAt+1),isSynced:false});
+      });
+      if (charRef.current?.id === c.id) charRef.current = {...charRef.current,
+        currentMapId:next.currentMapId,lastX:next.lastX,lastZ:next.lastZ,lastRotY:next.lastRotY};
     };
-    const timer = window.setInterval(saveCurrentPose, 2400);
-    const checkpointHidden = () => { if (document.hidden) saveCurrentPose(); };
+    checkpointPose.current = saveCurrentPose;
+    const checkpoint = () => { void saveCurrentPose().catch(console.warn); };
+    const timer = window.setInterval(checkpoint, 2400);
+    const checkpointHidden = () => { if (document.hidden) checkpoint(); };
     document.addEventListener('visibilitychange', checkpointHidden);
-    window.addEventListener('pagehide', saveCurrentPose);
+    window.addEventListener('pagehide', checkpoint);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', checkpointHidden);
-      window.removeEventListener('pagehide', saveCurrentPose);
-      saveCurrentPose();
+      window.removeEventListener('pagehide', checkpoint);
+      checkpointPose.current = null;
+      checkpoint();
     };
   }, [screenStage]);
 
@@ -1640,10 +1658,11 @@ export default function App() {
   const [economyBusy,setEconomyBusy] = useState(false);
   const economyGate = useMemo(()=>exclusiveAction(),[]);
   const runEconomy = (action:()=>Promise<void>) => economyGate(async()=>{
+    economyInFlight.current = true;
     setEconomyBusy(true);
     try { await action(); }
     catch (error) { pushBanner(error instanceof Error ? error.message : 'No se pudo completar la operación.', '#f87171'); }
-    finally { setEconomyBusy(false); }
+    finally { economyInFlight.current = false; setEconomyBusy(false); }
   });
   const handleUpgrade = async (itemId: string, jewel: 'bless' | 'soul' | 'life' | 'harmony') => runEconomy(async()=>{
     if (!character) return;
@@ -1786,7 +1805,7 @@ export default function App() {
   };
 
   const handleBuyShopItem = async (shopItem: ShopItemDef) => runEconomy(async()=>{
-    if (!character) return;
+    if (!character || !activeNpc || !['blacksmith','potion','pets'].includes(activeNpc.role)) return;
     const res = await buyShopItem(character, shopItem);
     setCharacter(res.character);
     setItems(res.items);
@@ -1796,7 +1815,7 @@ export default function App() {
 
   const handleBuySet = async (name:string) => runEconomy(async()=>{
     const set=SHOP_SETS.find(s=>s.name===name);
-    if(!character||!set)return;
+    if(!character||!set||activeNpc?.role!=='blacksmith'||activeNpc.stock)return;
     const updated=await buyShopSet(character,set.pieces);
     if(charRef.current?.id!==character.id)return;
     if(!updated){setNpcStatusMessage('Zen insuficiente para comprar el set completo.');return;}
@@ -1805,7 +1824,7 @@ export default function App() {
   });
 
   const handleBuyJewel = async (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', quantity: number) => runEconomy(async()=>{
-    if (!character) return;
+    if (!character || activeNpc?.role!=='jewels') return;
     const res = await buyJewelFromNpc(character, jewel, quantity);
     if (charRef.current?.id !== character.id) return;
     if (res.ok) setCharacter(prev => prev && {...prev, zen: res.character.zen, [jewel]: res.character[jewel]});
@@ -1814,7 +1833,7 @@ export default function App() {
   });
 
   const handleSellItem = async (itemId: string | string[]) => runEconomy(async()=>{
-    if (!character) return;
+    if (!character || activeNpc?.role!=='blacksmith') return;
     const res = await sellInventoryItem(character, itemId);
     if (charRef.current?.id !== character.id) return;
     setCharacter(prev=>prev && {...prev,zen:res.character.zen,equipment:res.character.equipment,inventory:res.character.inventory});
@@ -1823,9 +1842,9 @@ export default function App() {
     soundSynth.playTradeSync();
   });
 
-  const handleChaosMixWing = async (tier: 1 | 2 | 3 | 4) => runEconomy(async()=>{
-    if (!character) return;
-    const res = await executeChaosMixWing(character, tier);
+  const handleChaosMixWing = async (variant:number,sacrifice:string,catalyst:string) => runEconomy(async()=>{
+    if (!character || activeNpc?.role!=='chaos_goblin') return;
+    const res = await executeChaosMixWing(character, variant, sacrifice, catalyst);
     setCharacter(res.character);
     setItems(res.items);
     setNpcStatusMessage(res.message);
@@ -1874,7 +1893,7 @@ export default function App() {
     return {
       peerId: invitePeerId(c.id),
       name: c.name,
-      worldRevision:getLiveWorld().revision+"|social-v2|camps-v2|invasion-v3",
+      worldRevision:getLiveWorld().revision+"|social-v2|camps-v2|invasion-v3|shops-v1",
       classType: c.classType,
       sex: c.sex ?? 'male',
       appearanceId:c.appearanceId,

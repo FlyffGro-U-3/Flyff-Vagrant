@@ -457,9 +457,10 @@ export class MuWorldEngine {
       this.keys.delete(e.code);
     };
     this.onResizeBound = () => {
-      this.engine.resize();
+      this.resizeView();
     };
 
+    this.resizeView();
     window.addEventListener('keydown', this.onKeyDownBound);
     window.addEventListener('keyup', this.onKeyUpBound);
     window.addEventListener('resize', this.onResizeBound);
@@ -531,7 +532,17 @@ export class MuWorldEngine {
     this.activeBonuses = bonuses;
   }
 
-  public resizeView() { this.engine.resize(); }
+  public resizeView() {
+    if (this.canvas) {
+      const shorterSide = Math.min(this.canvas.clientWidth, this.canvas.clientHeight);
+      if (shorterSide > 0) {
+        const ratio = Math.max(1, Math.min(2, window.devicePixelRatio || 1, 1024 / shorterSide));
+        const scale = 1 / ratio;
+        if (this.engine.getHardwareScalingLevel() !== scale) this.engine.setHardwareScalingLevel(scale);
+      }
+    }
+    this.engine.resize();
+  }
   public rotatePreview(delta: number) {
     if (this.mode === 'character_select') this.camera.alpha -= delta * .013;
   }
@@ -738,12 +749,12 @@ export class MuWorldEngine {
     return Number.isFinite(value) ? Math.max(1, Math.min(500, value)) : 500;
   }
 
-  private craterNpcZones: { x: number; z: number; radius: number }[] = [];
+  private npcSafeZones: { x: number; z: number; radius: number }[] = [];
 
   private isSafePoint(x: number, z: number, margin = 0): boolean {
     const rules = getAdminConfigSync()['world-rules'];
     return MU_MAPS.some(map => (x - map.spawn.x) ** 2 + (z - map.spawn.z) ** 2 <= (this.cityRadius(map, rules) + margin) ** 2) ||
-      inProtectedArea(x, z, margin, this.craterNpcZones);
+      inProtectedArea(x, z, margin, this.npcSafeZones);
   }
 
   public isInSafeCity(): boolean {
@@ -1377,7 +1388,6 @@ export class MuWorldEngine {
     this.campMarkers = [];
     this.eventMobs = []; this.eventKey = '';
     this.npcs = [];
-    this.craterNpcZones = [];
     if (this.lastNearbyNpcId !== null) this.callbacks.onNearbyNpcChange?.(null);
     this.lastNearbyNpcId = null;
     this.loots = [];
@@ -1417,7 +1427,8 @@ export class MuWorldEngine {
     await Promise.all([this.flyff.world.ensureManifest(), ...npcGlbs.map(g=>this.getOrLoadEntityContainer(g))]);
     if (token !== this.entityBuildToken || this.disposed) return;
 
-    this.craterNpcZones = npcList.filter(npc => npc.mapId === 'crater_ceniza')
+    const oldFlarisMarket = [[1322,1294],[1350,1294],[1336,1302],[1324,1268],[1330,1288]];
+    this.npcSafeZones = [...npcList, ...oldFlarisMarket.map(([x,z])=>({x,z}))]
       .map(({ x, z }) => ({ x, z, radius: CRATER_NPC_SAFE_RADIUS }));
 
     for (const npcDef of npcList) {
@@ -2385,7 +2396,6 @@ export class MuWorldEngine {
     this.campMarkers = [];
     this.eventMobs = []; this.eventKey = '';
     this.npcs = [];
-    this.craterNpcZones = [];
     this.loots = [];
     this.remotePeers.clear();
     this.flyff.dispose();

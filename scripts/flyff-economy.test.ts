@@ -79,3 +79,32 @@ test('forge charges all ingredients and handles both sides of the success bounda
   assert.equal(new Set(life.options).size,3);
   assert.equal(forge({...item,lifeOptions:life.options},wallet,'life',()=>.9)?.options.length,2);
 });
+
+test('the four capitals have separate shops and Flaris merchants use the requested coordinates', async () => {
+  const {default:config} = await import('../ADMIN/npcs.json',{with:{type:'json'}});
+  const roles = ['blacksmith','chaos_goblin','jewels','pets','potion'];
+  for (const name of ['flaris','robledal','puerto','ceniza']) {
+    assert.deepEqual(config.npcs.filter(n=>n.mapId===name).map(n=>n.role).sort(),roles);
+  }
+  const flaris = config.npcs.filter(n=>n.mapId==='flaris');
+  assert.deepEqual(flaris.map(n=>[n.role,n.x,n.z]), [
+    ['blacksmith',1337,1192],['pets',1319,1192],['potion',1334,1202],
+    ['chaos_goblin',1325,1204],['jewels',1328,1187],
+  ]);
+});
+
+test('new wings require two distinct owned and unequipped items, a +13 from a shop, and the exact materials', async () => {
+  const {canCraftWing} = await import('../src/data/wingCraft.ts');
+  const hero = {id:'owner',soul:932,bless:643,life:433,zen:1_000_000} as import('../src/types/game.ts').MuCharacter;
+  const gear = {id:'a',charId:hero.id,slot:'armor',isEquipped:false,enhanceLevel:0} as import('../src/types/game.ts').MuItem;
+  const catalyst = {...gear,id:'b',enhanceLevel:13,boughtFromNpc:true as const};
+  assert.equal(canCraftWing(hero,gear,catalyst),true);
+  assert.equal(canCraftWing(hero,catalyst,catalyst),false);
+  assert.equal(canCraftWing(hero,gear,{...catalyst,enhanceLevel:12}),false);
+  assert.equal(canCraftWing(hero,gear,{...catalyst,boughtFromNpc:undefined,legend:'event'}),false);
+  assert.equal(canCraftWing(hero,gear,{...catalyst,charId:'other'}),false);
+  assert.equal(canCraftWing(hero,{...gear,isEquipped:true},catalyst),false);
+  for (const key of ['soul','bless','life','zen'] as const) {
+    assert.equal(canCraftWing({...hero,[key]:hero[key]-1},gear,catalyst),false);
+  }
+});
