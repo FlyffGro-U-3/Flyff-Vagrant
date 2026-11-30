@@ -1,5 +1,6 @@
 export const CAMP_SIZE = 5;
 export const CAMP_MIN_SPACING = 100;
+export const EXTRA_CAMP_MIN_SPACING = 45;
 export const CAMP_RESPAWN_SECONDS = 4;
 const CELL = 64;
 const MARGIN = 40;
@@ -13,6 +14,7 @@ export interface CampMember {
   x: number;
   z: number;
   heading: number;
+  extra?: true;
 }
 
 // Select existing monster definitions along a low-to-high path away from a capital.
@@ -54,6 +56,7 @@ export interface HuntingRegion {
   id: string;
   count: number;
   groupSize?: number;
+  doubleCamps?: boolean;
   contains(x: number, z: number): boolean;
   allows(x: number, z: number): boolean;
 }
@@ -68,14 +71,16 @@ export function populateRegionalCamps(size: number, regions: readonly HuntingReg
   const pitch = CAMP_MIN_SPACING;
   const rowSpacing = pitch * Math.sqrt(3) / 2;
   const edge = MARGIN + CAMP_MEMBER_STEP * Math.sqrt(CAMP_SIZE - 1);
-  const place = (x: number, z: number) => {
+  const limits = new Map<string, number>();
+  const place = (x: number, z: number, extra = false, preferred?: HuntingRegion) => {
     const region = regions.find(candidate => candidate.contains(x, z));
-    if (!region) return;
+    if (!region || (preferred && region !== preferred) || (extra && !region.doubleCamps)) return;
     const members = result.get(region.id)!;
     const groupSize=region.groupSize ?? CAMP_SIZE;
-    if (members.length >= region.count * groupSize) return;
-    for (const other of centers.near(x, z, pitch)) {
-      if ((other.x - x) ** 2 + (other.z - z) ** 2 < (pitch - 1e-8) ** 2) return;
+    if (members.length >= (extra ? limits.get(region.id)! : region.count * groupSize)) return;
+    const spacing = extra ? EXTRA_CAMP_MIN_SPACING : pitch;
+    for (const other of centers.near(x, z, spacing)) {
+      if ((other.x - x) ** 2 + (other.z - z) ** 2 < (spacing - 1e-8) ** 2) return;
     }
     const camp = members.length / groupSize;
     const group: CampMember[] = [];
@@ -93,7 +98,7 @@ export function populateRegionalCamps(size: number, regions: readonly HuntingReg
       const radius = Math.sqrt(i) * CAMP_MEMBER_STEP;
       const mx = x + Math.cos(heading) * radius, mz = z + Math.sin(heading) * radius;
       if (!region.contains(mx, mz) || !region.allows(mx, mz)) return;
-      group.push({ camp, x: mx, z: mz, heading, site });
+      group.push({ camp, x: mx, z: mz, heading, site, ...(extra ? {extra: true} : {}) });
     }
     centers.add(x, z, group[0]);
     members.push(...group);
@@ -103,6 +108,35 @@ export function populateRegionalCamps(size: number, regions: readonly HuntingReg
   for (const offset of [0, 0.5]) {
     for (let row = 0, z = edge + offset * rowSpacing; z <= size - edge; row++, z += rowSpacing) {
       for (let x = edge + ((row % 2) + offset) * pitch / 2; x <= size - edge; x += pitch) place(x, z);
+    }
+  }
+  // Keep existing camps and add a second layer in the gaps, aiming for twice
+  // the count that actually fit on the terrain, rather than twice the cap.
+  for (const region of regions) if (region.doubleCamps) limits.set(region.id, 2 * result.get(region.id)!.length);
+  if (limits.size) {
+    for (const region of regions) {
+      if (!region.doubleCamps) continue;
+      const groupSize = region.groupSize ?? CAMP_SIZE;
+      const members = result.get(region.id)!;
+      const originalLength = members.length;
+      for (let i = 0; i < originalLength; i += groupSize) {
+        const anchor = members[i];
+        for (let j = 0; j < 12; j++) {
+          const angle = anchor.heading + j * Math.PI / 6;
+          const before = members.length;
+          place(anchor.x + 48 * Math.cos(angle), anchor.z + 48 * Math.sin(angle), true, region);
+          if (members.length > before) break;
+        }
+      }
+    }
+    const step = 18;
+    const needsMore = () => [...limits].some(([id, limit]) => result.get(id)!.length < limit);
+    for (const offset of [0.5, 0]) {
+      for (let z = edge + step * offset; z <= size - edge && needsMore(); z += step) {
+        // Fill any groups that did not fit next to their original camp.
+        const row = Math.round((z-edge)/step);
+        for (let x = edge + ((row % 3) + offset) * step; x <= size - edge; x += step) place(x, z, true);
+      }
     }
   }
   return result;

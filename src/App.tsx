@@ -1876,7 +1876,7 @@ export default function App() {
     return {
       peerId: invitePeerId(c.id),
       name: c.name,
-      worldRevision:getLiveWorld().revision+"|social-v2",
+      worldRevision:getLiveWorld().revision+"|social-v2|camps-v2",
       classType: c.classType,
       sex: c.sex ?? 'male',
       appearanceId:c.appearanceId,

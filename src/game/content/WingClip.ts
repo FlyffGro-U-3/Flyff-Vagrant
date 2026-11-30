@@ -7,7 +7,7 @@ const from = Quaternion.Identity(), to = Quaternion.Identity();
 let samples:Float32Array;
 let loading:Promise<void> | undefined;
 export function loadReferenceClips() {
-  return loading ??= fetch('./flyff-vagrant/animaciones/movimientos.f32').then(async response=>{
+  return loading ??= fetch('./flyff-vagrant/animaciones/movimientos-fbb80a56.f32').then(async response=>{
     if(!response.ok) throw Error('No se pudieron cargar las animaciones');
     samples=new Float32Array(await response.arrayBuffer());
   }).catch(error=>{loading=undefined;throw error;});
@@ -24,7 +24,7 @@ export class WingClipFrame {
     this.clip = clips[name];
     const times = this.clip.times;
     const duration = times[times.length - 1];
-    const t = name === 'Despegue' ? Math.min(time, duration) : time % duration;
+    const t = Math.max(0, Math.min(time, duration));
     let lo = 0, hi = times.length - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
@@ -54,6 +54,9 @@ export class WingClipFrame {
   // collision; retain the small up/down motion relative to each clip's poses.
   visualLift(name: WingClipName) {
     const base = cruiseHeight[name];
-    return base ? this.translation('root',1)-base : 0;
+    if (base !== undefined) return this.translation('root',1) - base;
+    // Translation from airborne transitions is already handled by flight physics.
+    if (/^(TransicionTierraVuelo|Despegue|AleteoDespegue|Descenso|AterrizajeAlas|DescenderRecoger)/.test(name)) return 0;
+    return this.translation('root',1);
   }
 }
