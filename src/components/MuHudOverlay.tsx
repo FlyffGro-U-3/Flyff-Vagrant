@@ -76,7 +76,6 @@ interface MuHudOverlayProps {
   editMode: boolean;
   measuredFps: number;
   free3dCamera: boolean;
-  autoAimAssist: boolean;
   activeEffects: ActiveEffect[];
   targetMonster: TargetMonsterInfo | null;
   skillCooldowns: Record<string, number>;
@@ -130,7 +129,6 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   editMode,
   measuredFps,
   free3dCamera,
-  autoAimAssist,
   activeEffects,
   targetMonster,
   skillCooldowns,
@@ -520,7 +518,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
                   {targetMonster.stats.scaledLevel !== undefined && 'Level '+targetMonster.stats.scaledLevel+' · '}{targetMonster.stats.name}
                 </div>
                 <span className="text-[10px] font-mono-tabular px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 shrink-0">
-                  Aim {targetMonster.autoAimPct}% · {targetMonster.dist}m
+                  {targetMonster.dist}m
                 </span>
               </div>
               <div className="h-2 w-full rounded bg-slate-900 overflow-hidden border border-slate-700">

@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Camera,
-  Crosshair,
   Gauge,
   Maximize2,
   Move,
@@ -181,18 +180,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <Camera className="w-3.5 h-3.5" />
                 Cámara Libre: {settings.free3dCamera ? 'ON' : 'OFF'}
               </button>
-              <button
-                type="button"
-                onClick={() => patch({ autoAimAssist: !(settings.autoAimAssist ?? true) })}
-                className={`min-h-[40px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                  settings.autoAimAssist ?? true
-                    ? 'bg-amber-600/30 border-amber-400 text-amber-100'
-                    : 'bg-[#0c111d] border-slate-700 text-slate-300'
-                }`}
-              >
-                <Crosshair className="w-3.5 h-3.5" />
-                Auto-Aim: {settings.autoAimAssist ?? true ? 'ON' : 'OFF'}
-              </button>
+
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-slate-800">

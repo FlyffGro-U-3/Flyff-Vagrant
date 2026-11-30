@@ -58,5 +58,5 @@ export function ShopModel({item,file}:{item:Pick<MuItem, 'id' | 'name' | 'slot' 
     return ()=>{scene.dispose();engine.dispose()};
   },[file,item.id,item.name,item.slot,item.setName,item.enhanceLevel]);
   return failed ? <p className="text-xs text-slate-300">La vista 3D requiere WebGL. El retrato del objeto sigue disponible.</p> :
-    <canvas aria-label={'Vista 3D de '+item.name} ref={ref} className="w-full h-40 touch-none rounded" />;
+    <canvas data-madrigal-art="" aria-label={'Vista 3D de '+item.name} ref={ref} className="w-full h-40 touch-none rounded" />;
 }

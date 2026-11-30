@@ -3,7 +3,7 @@ import source from '../../../public/flyff-vagrant/animaciones/alas.json' with { 
 
 export type WingClipName = keyof typeof source;
 const clips: Record<WingClipName,{times:number[];tracks:Record<string,number>}> = source;
-const from = Quaternion.Identity(), to = Quaternion.Identity();
+const identity = Quaternion.Identity(), from = Quaternion.Identity(), to = Quaternion.Identity();
 let samples:Float32Array;
 let loading:Promise<void> | undefined;
 export function loadReferenceClips() {
@@ -36,6 +36,13 @@ export class WingClipFrame {
   }
 
   rotation(name: string, result: Quaternion) {
+    // The reference has shoulder and tip tracks; interpolate the extra feather joints of the game rigs.
+    const middle = /^wing_([LR])_(mid|lower)$/.exec(name);
+    if (middle) {
+      this.rotation('wing_'+middle[1]+'_tip', result);
+      Quaternion.SlerpToRef(identity, result, middle[2] === 'mid' ? .42 : .26, result);
+      return;
+    }
     const mapped=name.replace(/^wing_([LR])_tip$/, 'wing_tip_$1');
     const offset=this.clip.tracks[mapped+'.rotation'];
     if(offset===undefined) { result.set(0,0,0,1); return; }

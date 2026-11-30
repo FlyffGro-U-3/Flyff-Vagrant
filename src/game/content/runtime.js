@@ -204,6 +204,7 @@ export class FlyffEffectRuntime {
       mats: createdMats,
       age: 0,
       duration, tracks, fps, target: root.position.clone(), origin: casterPos?.clone(),
+      travel: casterPos ? Math.min(duration * .72, Math.max(.16, Vector3.Distance(casterPos, root.position) / 32)) : 0,
     });
   }
 
@@ -212,7 +213,7 @@ export class FlyffEffectRuntime {
       const inst = this.activeInstances[i];
       inst.age += dt;
       const t = Math.min(1, inst.age / inst.duration);
-      if (inst.origin) Vector3.LerpToRef(inst.origin, inst.target, Math.min(1, inst.age / 0.18), inst.root.position);
+      if (inst.origin) Vector3.LerpToRef(inst.origin, inst.target, Math.min(1, inst.age / inst.travel), inst.root.position);
       const frame = inst.age * inst.fps;
       for (const track of inst.tracks) {
         const { keys, frames, plane, mat } = track;

@@ -150,6 +150,7 @@ export class FlyffActor {
   private referencePose?: ReferenceFlightPose;
   private referenceClip?: WingClipName;
   private referenceTime = 0;
+  private referenceRate = 1;
   private referenceAction = '';
   private referenceSequence: WingClipName[] = [];
   private referenceLoop = true;
@@ -279,7 +280,7 @@ export class FlyffActor {
     if(action!==this.referenceAction || !loop) {
       const sequence:Record<string,WingClipName[]> = {
         idle:['IdleEspera01','IdleEspera02','IdleEspera03','IdleEspera04','IdleEspera05','IdleEspera06'],
-        'wing-idle':['IdleAlasTierra','AleteoTierra'], walk:['Caminar'], run:['Correr'],
+        'wing-idle':['IdleAlasTierra','IdleEspera01','AleteoTierra','IdleEspera03','IdleEspera05'], walk:['Caminar'], run:['Correr'],
         'wing-takeoff':['TransicionTierraVuelo','Despegue','AleteoDespegue'], 'wing-hover':['Flotar','AleteoFlotar'],
         'wing-glide':['Vuelo','AleteoVuelo'], 'wing-fast':['VueloRapido'], 'wing-land':['AterrizajeAlas'],
         'wing-down':['Descenso'], 'pickup-low':['AgacharseRecoger'], 'pickup-stand':['RecogerDePie'],
@@ -293,6 +294,7 @@ export class FlyffActor {
         sequence[action]=[(('Ataque'+(near?'Cercano':'Lejano'))+String(slot+1).padStart(2,'0')) as WingClipName];
       }
       this.referenceSequence=sequence[action] ?? [];
+      this.referenceRate = action.startsWith('pickup-') ? .8 : ['wing-hover','wing-glide','wing-fast','wing-idle'].includes(action) ? .68 : action.startsWith('power_') ? 1.08 : 1;
       this.referenceTime=0;this.referenceClip=this.referenceSequence[0];
       this.referenceAction=action;this.referenceLoop=loop && action!=='wing-land';
     }
@@ -322,7 +324,7 @@ export class FlyffActor {
       return 0;
     }
     const fps = group.targetedAnimations[0]?.animation.framePerSecond || 30;
-    if (clip && !loop) return clipDuration(clip);
+    if (clip && !loop) return clipDuration(clip) / this.referenceRate;
     return Math.max(0.16, (group.to - group.from) / (fps * (loop ? 1 : 1.18)));
   }
 
@@ -408,7 +410,7 @@ export class FlyffActor {
 
   public update(dt: number, groundInfo: { height?: number } = { height: 0 }): void {
     if (this.referenceClip) {
-      this.referenceTime+=dt;
+      this.referenceTime+=dt*this.referenceRate;
       const duration=clipDuration(this.referenceClip);
       if(this.referenceTime>=duration) {
         const next=this.referenceSequence.indexOf(this.referenceClip)+1;
