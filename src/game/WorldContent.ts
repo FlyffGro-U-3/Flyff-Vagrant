@@ -294,7 +294,7 @@ export class FlyffActor {
       }
       this.referenceSequence=sequence[action] ?? [];
       this.referenceTime=0;this.referenceClip=this.referenceSequence[0];
-      this.referenceAction=action;this.referenceLoop=loop;
+      this.referenceAction=action;this.referenceLoop=loop && action!=='wing-land';
     }
     const clip=this.referenceClip;
     this.airbornePose = name === 'wing-glide' || name === 'wing-hover' || name === 'wing-land' ? name : undefined;
@@ -414,8 +414,8 @@ export class FlyffActor {
         const next=this.referenceSequence.indexOf(this.referenceClip)+1;
         if(next<this.referenceSequence.length || this.referenceLoop) {
           this.referenceClip=this.referenceSequence[next%this.referenceSequence.length];
-          this.referenceTime%=duration;
-        } else this.referenceTime=duration-0.000001;
+          this.referenceTime-=duration;
+        } else this.referenceTime=duration;
       }
     }
     this.combatMotion?.tick(dt);

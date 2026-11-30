@@ -46,7 +46,8 @@ export class ReferenceFlightPose {
     const spine = add('spine', 'Spine', hips, {child:'Spine1',axis:up});
     const chest = add('chest', 'Spine1', spine, {child:'Spine2',axis:up});
     const neck = add('neck', 'Neck', chest, {child:'Head',axis:up});
-    add('head', 'Head', neck);
+    const head = add('head', 'Head', neck);
+    for (const side of ['L','R']) add('eyelid_'+side, side+' Eyelid', head);
     for (const side of ['L','R']) {
       const clavicle = find(side + ' Clavicle');
       const arm = find(side + ' UpperArm');

@@ -1,4 +1,4 @@
-"""Extract animation tracks only from FlyffGro-U-3/Animaciones-de-alas- (15f0c6cc)."""
+"""Extract animation tracks only from FlyffGro-U-3/Animaciones-de-alas- (fbb80a56)."""
 import json
 from pathlib import Path
 import struct
@@ -45,5 +45,5 @@ if __name__ == '__main__':
             offsets[channel] = len(buf)//4
             buf.extend(struct.pack(f'<{len(samples)}f', *samples))
         index[name] = {'times': clip['times'], 'tracks': offsets}
-    (folder/'movimientos.f32').write_bytes(buf)
+    (folder/'movimientos-fbb80a56.f32').write_bytes(buf)
     (folder/'alas.json').write_text(json.dumps(index, separators=(',', ':'))+'\n')

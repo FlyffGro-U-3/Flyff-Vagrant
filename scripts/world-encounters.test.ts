@@ -140,3 +140,34 @@ test('level gaps apply after reset and offensive skills respect the class reach'
   for(const cls of Object.keys(MU_SKILLS) as (keyof typeof MU_SKILLS)[])
     assert(MU_SKILLS[cls].filter(s=>!s.isBuff).every(s=>s.range===combatReach[cls]));
 });
+
+test('extra camps double the hunting groups without moving the original camps or filling protected terrain', () => {
+  const regions = ['flaris', 'robledal', 'puerto_bruma', 'crater_ceniza'].map((id, i) => ({
+    id, count: 80, groupSize: i === 3 ? 10 : 5,
+    contains: (x: number, z: number) => (x >= 480 ? 1 : 0) + (z >= 480 ? 2 : 0) === i,
+    allows: (x: number, z: number) => z >= 120 && (x < 290 || x > 390),
+  }));
+  const original = populateRegionalCamps(960, regions, []);
+  const expanded = populateRegionalCamps(960, regions.map((region, i) => ({...region, doubleCamps: i < 3})), []);
+  for (const [i, region] of regions.entries()) {
+    const base = original.get(region.id)!;
+    const next = expanded.get(region.id)!;
+    assert.ok(base.length > 0);
+    assert.deepEqual(next.slice(0, base.length), base);
+    assert.equal(next.length, base.length * (i < 3 ? 2 : 1));
+    assert.ok(next.slice(base.length).every(m => m.extra && region.contains(m.x, m.z) && region.allows(m.x, m.z)));
+  }
+});
+
+test('agility increases movement, with less acceleration and a lower ceiling at high values', async () => {
+  const {agilityMovementMultiplier} = await import('../src/game/huntingRules.ts');
+  const old = (points: number) => 1 + points / (180 + points);
+  assert.equal(agilityMovementMultiplier(0), 1);
+  assert.equal(agilityMovementMultiplier(-50), 1);
+  let previous = 1;
+  for (const points of [25, 100, 180, 1_000, 10_000, 65_535]) {
+    const speed = agilityMovementMultiplier(points);
+    assert.ok(speed > previous && speed < old(points) && speed < 1.5);
+    previous = speed;
+  }
+});

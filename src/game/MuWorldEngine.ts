@@ -1,7 +1,7 @@
-import { earnsHuntingXp, unlockLevel, combatReach } from './huntingRules';
+import { earnsHuntingXp, unlockLevel, combatReach, agilityMovementMultiplier } from './huntingRules';
 import { drawEventPieces, formatEquipmentName } from '../data/legendarySets';
 import type { EventDrop } from '../services/eventDrops';
-import { TAKEOFF_DURATION } from './content/WingClip';
+import { clipDuration, TAKEOFF_DURATION } from './content/WingClip';
 import { inviteNow } from '../services/inviteClock';
 import { itemAssets, itemModelFile, armorModelFile } from '../data/itemVisualAssets';
 import { flightAltitude, type FlightMode } from './flight';
@@ -278,6 +278,7 @@ export class MuWorldEngine {
   private flightMode: FlightMode = 'auto';
   private wasFlying = false;
   private takeoffTime = 0;
+  private landingTime = 0;
 
   public toggleFlight(): void {
     if (this.mode !== 'playing') return;
@@ -294,7 +295,7 @@ export class MuWorldEngine {
     this.altitude = this.hoverOffset = this.wingLift = 0;
     this.flightMode = 'auto';
     this.wasFlying = false;
-    this.takeoffTime = 0;
+    this.takeoffTime = this.landingTime = 0;
   }
   private wingLift = 0;
   private openSky = 0;
@@ -846,37 +847,27 @@ export class MuWorldEngine {
         const gear=entry.gear?.filter(i=>i && i.isEquipped && typeof i.name==='string' && typeof i.setName==='string') ?? [];
         void entry.appearance?.apply(actor,gear).catch(()=>{});
       }
-      const flying=(peer.altitude??0)>.65, power=/^(attack|cast_release|power_(?:[0-9]|1[01]))$/.test(peer.action);
-      const authored = /^(wing-takeoff|wing-hover|wing-glide|wing-fast|wing-down|wing-land|pickup-low|pickup-stand|pickup-air|pickup-dive)$/.test(peer.action);
-      const clip=power||authored?peer.action:flying?(peer.action === 'run' ? 'wing-glide' : 'wing-hover'):peer.action==='run'?'run':'idle';
-      if(clip!==entry.clip) {actor.playClip(clip,!power);entry.clip=clip;}
-      actor.wingPhase=(this.flyff.worldClock*1.2)%1;
-      actor.playWingAnimation(clip==='wing-land'?'landing':flying||authored?'walk':'stand');
+      const flying = (peer.altitude ?? 0) > .65;
+      const oneShot = /^(attack|cast_release|power_(?:[0-9]|1[01])|wing-land|pickup-(low|stand|air|dive))$/.test(peer.action);
+      const authoredFlight = /^wing-(takeoff|hover|glide|fast|down)$/.test(peer.action);
+      const moving = peer.action === 'run' || peer.action === 'walk';
+      const clip = oneShot || authoredFlight || /^jump_(rise|fall)$/.test(peer.action) ? peer.action : flying ? (moving ? 'wing-glide' : 'wing-hover') : moving ? peer.action : 'idle';
+      if (clip !== entry.clip) { actor.playClip(clip, !oneShot); entry.clip = clip; }
+      actor.wingPhase = (this.flyff.worldClock * 1.2) % 1;
+      actor.playWingAnimation(clip === 'wing-land' || clip === 'wing-down' ? 'landing' : flying || authoredFlight ? 'walk' : 'stand');
       actor.update(dt,{height:y});
     }
   }
 
   private resolveHeroSkillClip(skill: SkillDef): string {
-    const cls = this.heroStats?.classType || 'DK';
-    const actor = this.flyff.actor;
-    if (!actor) return skill.isBuff ? 'cast_release' : 'attack';
-
-    const slotIdx = Math.max(0, Math.min(11, Number(skill.keyHint || 1) - 1));
-    const clip = 'power_'+slotIdx;
-    if (!skill.isBuff) return clip;
-    if (actor.hasClip('cast_release')) return 'cast_release';
-    if (actor.hasClip(clip)) return clip;
-    if ((skill.isBuff || cls === 'DW' || (cls === 'DL' && slotIdx >= 1) || (cls === 'MG' && slotIdx >= 2)) && actor.hasClip('cast_release')) return 'cast_release';
-    return 'attack';
+    return 'power_' + Math.max(0, Math.min(11, Number(skill.keyHint || 1) - 1));
   }
 
   public executeSkill(skill: SkillDef, _comboStep = 1, baseStatPower = 40): void {
     if (this.mode !== 'playing') return;
     if (!skill.isBuff && this.isInSafeCity()) return;
-    const skillIndex = Math.max(0, Number(skill.keyHint) - 1);
     const clipName = this.attackClip = this.resolveHeroSkillClip(skill);
     this.attackSwingTimer = this.flyff.actor?.playClip(clipName, false) || 0.48;
-    if (!clipName.startsWith('power_')) this.flyff.actor?.setCombatMotion(this.attackSwingTimer, skillIndex, !!skill.isBuff);
 
     const version=this.mapVersion, actorId=this.heroStats?.id;
     window.setTimeout(()=>{
@@ -998,7 +989,9 @@ export class MuWorldEngine {
   }
 
   private lootGoal: ActiveLoot | null = null;
+  private lootApproachClip?: string;
   public collectAutoLoot(filters: LootFilterSettings): void {
+    const previous = this.lootGoal;
     this.lootGoal = null;
     let best = Infinity;
     for (const loot of this.loots) {
@@ -1009,13 +1002,16 @@ export class MuWorldEngine {
         best = d;
       }
     }
+    if (this.lootGoal !== previous) this.lootApproachClip = this.lootGoal && this.hoverOffset > 1 ?
+      (this.altitude > 2 ? 'pickup-dive' : 'pickup-air') : undefined;
   }
-  public cancelLootApproach() { this.lootGoal = null; }
+  public cancelLootApproach() { this.lootGoal = null; this.lootApproachClip = undefined; }
 
   private pickupLootIndex(idx: number): void {
     const loot = this.loots[idx];
     if (!loot) return;
-    this.attackClip=this.hoverOffset>1 ? (this.altitude>2?'pickup-dive':'pickup-air') : (loot.info.kind==='equipment'?'pickup-low':'pickup-stand');
+    this.attackClip = this.lootApproachClip ?? (loot.info.kind === 'equipment' ? 'pickup-low' : 'pickup-stand');
+    this.lootApproachClip = undefined;
     this.attackSwingTimer=this.flyff.actor?.playClip(this.attackClip,false) ?? .6;
     if (loot.info.sharedEvent) {
       const now=performance.now();
@@ -1473,6 +1469,7 @@ export class MuWorldEngine {
       return {
         id: map.id,
         groupSize:map.id==='crater_ceniza'?10:CAMP_SIZE,
+        doubleCamps: map.id !== 'crater_ceniza',
         count: Math.max(1, Math.min(5000, Math.ceil(adminCfg['world-rules'].maps[key].targetMonsterCount / CAMP_SIZE))),
         contains: (x, z) => nearestRegion(MU_MAPS, x, z).id === map.id,
         allows: (x, z) => (map.id === puerto.id ? reachable(x, z) : land(x, z)) && !this.isSafePoint(x, z, 12),
@@ -1593,7 +1590,7 @@ export class MuWorldEngine {
       },
     );
     // Give each regional giant one existing camp slot, without adding extra camps.
-    const farCamps = placements.filter((p, i) => i % groupSize === 0 && !camps[i].site)
+    const farCamps = placements.filter((p, i) => i % groupSize === 0 && !camps[i].site && !camps[i].extra)
       .sort((a, b) => Math.hypot(b.mx - map.spawn.x, b.mz - map.spawn.z) -
         Math.hypot(a.mx - map.spawn.x, a.mz - map.spawn.z));
     templates.filter(entry => entry.def.isBoss).forEach((entry, i) => {
@@ -1840,7 +1837,7 @@ export class MuWorldEngine {
     if (loot && this.loots.includes(loot)) {
       const dx = loot.info.x-this.heroX, dz = loot.info.z-this.heroZ, d = Math.hypot(dx,dz);
       const height = Math.abs(this.heroY+this.hoverOffset-loot.info.y+.35);
-      if (d > 6 || height > 4.01) this.lootGoal = null;
+      if (d > 6 || height > 4.01) this.cancelLootApproach();
       else if (d <= .85 && height <= 1) {
         this.pickupLootIndex(this.loots.indexOf(loot)); this.lootGoal = null;
       } else if (!manualInput) {
@@ -1855,7 +1852,7 @@ export class MuWorldEngine {
 
     if (moving) {
       const speedMult = (1 + this.activeBonuses.speedBonusPct / 100) * wingSpeedMult;
-      const speed = baseSpeed * (1 + Math.max(0,this.heroStats?.agi ?? 0) / (180 + Math.max(0,this.heroStats?.agi ?? 0))) * speedMult * Math.min(1, len);
+      const speed = baseSpeed * agilityMovementMultiplier(this.heroStats?.agi ?? 0) * speedMult * Math.min(1, len);
       // ArcRotate alpha points from target to camera. Project screen right/up onto the ground.
       const a = this.camera.alpha;
       const nx = (-Math.sin(a) * moveX - Math.cos(a) * moveZ) / len;
@@ -1899,8 +1896,13 @@ export class MuWorldEngine {
     const flying = this.flightMode === 'auto' ? hasWings && !inCity : manualFlight && this.flightMode !== 'ground';
     if (!flying || this.flightMode === 'landing') this.takeoffTime = 0;
     else if (!this.wasFlying) this.takeoffTime = TAKEOFF_DURATION;
+    if (flying) this.landingTime = 0;
+    else if (this.wasFlying && hasWings) this.landingTime = clipDuration('AterrizajeAlas');
     this.wasFlying = flying;
-    const airborneClip = flying ? (this.flightMode === 'landing' ? (this.altitude>2?'wing-down':'wing-land') : this.takeoffTime > 0 ? 'wing-takeoff' : moving ? (len>.9?'wing-fast':'wing-glide') : 'wing-hover') : undefined;
+    const airborneClip = flying ? (this.flightMode === 'landing' ? 'wing-down' :
+      this.takeoffTime > 0 ? 'wing-takeoff' : moving ? (len > .9 ? 'wing-fast' : 'wing-glide') : 'wing-hover') :
+      this.landingTime > 0 ? 'wing-land' : undefined;
+    this.landingTime = Math.max(0, this.landingTime - dt);
     this.takeoffTime = Math.max(0, this.takeoffTime - dt);
     this.wingLift += ((flying ? 1 : 0) - this.wingLift) * (1 - Math.exp(-dt * 6));
     if (flying) {
@@ -1958,17 +1960,13 @@ export class MuWorldEngine {
     }
     this.camera.beta=Math.max(.08,pitch);
     this.camera.radius=radius;
-    if (this.attackSwingTimer > 0) {
-      this.attackSwingTimer = Math.max(0, this.attackSwingTimer - dt);
-    } else if (this.flyff.actor) {
-      if (!this.isGrounded) {
-        this.flyff.actor.playClip(this.heroVelY > 0 ? 'jump_rise' : 'jump_fall', true);
-      } else {
-        this.flyff.actor.playClip(airborneClip ?? (moving ? (len < 0.5 ? 'walk' : 'run') : 'idle'), true);
-      }
-    }
+    const movementClip = airborneClip ?? (!this.isGrounded ? (this.heroVelY > 0 ? 'jump_rise' : 'jump_fall') :
+      moving ? (len < .5 ? 'walk' : 'run') : 'idle');
+    const action = this.attackSwingTimer > 0 ? this.attackClip : movementClip;
+    if (this.attackSwingTimer > 0) this.attackSwingTimer = Math.max(0, this.attackSwingTimer - dt);
+    else this.flyff.actor?.playClip(movementClip, true);
 
-    const wingMode = this.flightMode === 'landing' ? 'landing' : flying ? 'walk' : 'stand';
+    const wingMode = this.flightMode === 'landing' || airborneClip === 'wing-land' ? 'landing' : flying ? 'walk' : 'stand';
     this.flyff.update(dt, this.heroY, wingMode, this.heroX, this.heroZ);
     this.updateRemotes(dt);
 
@@ -1995,7 +1993,7 @@ export class MuWorldEngine {
     this.syncMoveAccum += dt;
     if (this.syncMoveAccum >= 0.12) {
       this.syncMoveAccum = 0;
-      this.callbacks.onHeroMoveSync?.(this.heroX,this.heroZ,this.heroRotY,this.attackSwingTimer>0?this.attackClip:airborneClip ?? (moving?'run':'idle'));
+      this.callbacks.onHeroMoveSync?.(this.heroX,this.heroZ,this.heroRotY,action);
     }
 
     this.uiTickAccum += dt;
