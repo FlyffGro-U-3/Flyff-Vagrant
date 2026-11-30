@@ -645,8 +645,10 @@ export class EquipmentAppearance {
         const halfSpan = Math.max(.1,Math.abs(samples[samples.length-1].x));
         const fit = 1.03/halfSpan;
         wingAlign.position.copyFrom(pivot).scaleInPlace(-1);
-        const span = .90 + .20 * (evoFactor-1);
-        wingBackAnchor.scaling.set(fit*span,fit*.66,fit*.76);
+        // Spread the original model at its roots. The extra depth keeps the
+        // feather layers readable when seen from above or during a bank.
+        const span = 1.44 + .17 * (evoFactor - 1);
+        wingBackAnchor.scaling.set(fit * span, fit * .80, fit * .88);
         // Broad feather wings lie flat in the item file. Raise the tips
         // outward from the centre seam without rotating the actor's spine.
         wingBackAnchor.rotation.x = baseName.includes('feather') ? -.30 : -.12;
@@ -659,6 +661,10 @@ export class EquipmentAppearance {
         m.isPickable = false;
         if (m.material) {
           m.material.backFaceCulling = false;
+          const texture = m.material instanceof PBRMaterial ? m.material.albedoTexture :
+            m.material instanceof StandardMaterial ? m.material.diffuseTexture : null;
+          // Keep the original feather texture sharp at oblique viewing angles.
+          if (texture) texture.anisotropicFilteringLevel = Math.max(4, texture.anisotropicFilteringLevel);
         }
         applyEnhanceGlow(m, wingItem?.enhanceLevel ?? evoTier * 3, undefined, .32 * wingEffectStrength(wingItem?.enhanceLevel ?? 0));
         m.metadata = { ...(m.metadata || {}), equipmentFile: tag, dynamicGear: true, gearSlot: 'wings', evoTier };
@@ -667,8 +673,6 @@ export class EquipmentAppearance {
         actor.gear.wings.meshes.push(m);
       }
 
-      const fan=actor.wingRig.addFeathers(baseName,1.04 + .14 * (evoFactor-1),wingEffectStrength(wingItem?.enhanceLevel ?? 0));
-      actor.gear.wings.meshes.push(fan);
       actor.wingRig.addSkinned(container.transformNodes, wingBackAnchor);
       actor.wingAnimations = [...container.animationGroups];
       actor.resetWingMode();
@@ -754,7 +758,7 @@ export class EquipmentAppearance {
         light.parent = wingSocket;
         light.diffuse = col;
         light.specular = col;
-        light.intensity = 0.10 * glow;
+        light.intensity = 0.15 * glow;
         light.range = 3 + evoTier * .5;
         light.includedOnlyMeshes = [...actor.gear.wings.meshes];
         actor.wingLight = light;
@@ -770,8 +774,9 @@ export class EquipmentAppearance {
         tex.hasAlpha = true;
         ps.particleTexture = tex;
         ps.emitter = wingSocket as unknown as AbstractMesh;
-        ps.minEmitBox = new Vector3(-(.42 + evoTier * .24), -0.25, -0.25);
-        ps.maxEmitBox = new Vector3(0.42 + evoTier * .24, 0.45 * evoTier, 0.25);
+        const emitHalfSpan = .93 + .14 * (actor.wingScaleMultiplier - 1);
+        ps.minEmitBox = new Vector3(-emitHalfSpan, -.15, -.35);
+        ps.maxEmitBox = new Vector3(emitHalfSpan, .48, .12);
         ps.color1 = new Color4(col.r, col.g, col.b, 0.43);
         ps.color2 = new Color4(col.r, col.g, col.b, 0.26);
         ps.colorDead = new Color4(col.r, col.g, col.b, 0);
