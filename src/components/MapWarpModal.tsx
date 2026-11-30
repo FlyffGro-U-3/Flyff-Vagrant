@@ -1,5 +1,6 @@
 import React from 'react';
 import { Compass, MapPin, Shield, Skull, Sparkles, X } from 'lucide-react';
+import { unlockLevel } from '../game/huntingRules';
 import { MU_MAPS } from '../data/muWorldData';
 import type { MapId, MuCharacter } from '../types/game';
 
@@ -54,7 +55,7 @@ export const MapWarpModal: React.FC<MapWarpModalProps> = ({
               <button
                 key={m.id}
                 onClick={() => onWarpToMap(m.id)}
-                disabled={!canAfford}
+                disabled={!canAfford || character.level<unlockLevel[m.id]}
                 className={`p-3.5 rounded-xl border text-left transition-colors flex flex-col justify-between gap-2.5 ${
                   isCurrent
                     ? 'bg-amber-950/40 border-amber-500 text-amber-200 cursor-pointer'
@@ -104,7 +105,7 @@ export const MapWarpModal: React.FC<MapWarpModalProps> = ({
                     {m.warpZen === 0 ? 'Gratis' : `${m.warpZen.toLocaleString()} Zen`}
                   </span>
                   <span className="font-bold text-emerald-300">
-                    {isCurrent ? 'Volver a la capital' : 'Viajar →'}
+                    {character.level < unlockLevel[m.id] ? 'Se abre en Nv. '+unlockLevel[m.id] : isCurrent ? 'Volver a la capital' : 'Viajar →'}
                   </span>
                 </div>
               </button>

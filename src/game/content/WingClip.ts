@@ -1,16 +1,25 @@
 import { Quaternion } from '@babylonjs/core';
 import source from '../../../public/flyff-vagrant/animaciones/alas.json' with { type: 'json' };
 
-const clips: Record<string, {times: number[]; tracks: Record<string, number[]>}> = source;
+export type WingClipName = keyof typeof source;
+const clips: Record<WingClipName,{times:number[];tracks:Record<string,number>}> = source;
 const from = Quaternion.Identity(), to = Quaternion.Identity();
-
-export type WingClipName = 'IdleAlas' | 'Despegue' | 'Vuelo' | 'Flotar';
-export const TAKEOFF_DURATION = source.Despegue.times.at(-1)!;
+let samples:Float32Array;
+let loading:Promise<void> | undefined;
+export function loadReferenceClips() {
+  return loading ??= fetch('./flyff-vagrant/animaciones/movimientos.f32').then(async response=>{
+    if(!response.ok) throw Error('No se pudieron cargar las animaciones');
+    samples=new Float32Array(await response.arrayBuffer());
+  }).catch(error=>{loading=undefined;throw error;});
+}
+const cruiseHeight:Partial<Record<WingClipName,number>>={Vuelo:1.25,AleteoVuelo:1.25,VueloRapido:1.35,Flotar:1.05,AleteoFlotar:1.05};
+export const clipDuration=(name:WingClipName)=>clips[name].times.at(-1)!;
+export const TAKEOFF_DURATION = clipDuration('TransicionTierraVuelo')+clipDuration('Despegue')+clipDuration('AleteoDespegue');
 
 export class WingClipFrame {
   private index = 0;
   private fraction = 0;
-  private clip = clips.IdleAlas;
+  private clip = clips.IdleAlasTierra;
   set(name: WingClipName, time: number) {
     this.clip = clips[name];
     const times = this.clip.times;
@@ -27,22 +36,24 @@ export class WingClipFrame {
   }
 
   rotation(name: string, result: Quaternion) {
-    const values = this.clip.tracks[name + '.rotation'];
-    Quaternion.FromArrayToRef(values, this.index * 4, from);
-    Quaternion.FromArrayToRef(values, (this.index + 1) * 4, to);
+    const mapped=name.replace(/^wing_([LR])_tip$/, 'wing_tip_$1');
+    const offset=this.clip.tracks[mapped+'.rotation'];
+    if(offset===undefined) { result.set(0,0,0,1); return; }
+    Quaternion.FromArrayToRef(samples, offset + this.index * 4, from);
+    Quaternion.FromArrayToRef(samples, offset + (this.index + 1) * 4, to);
     Quaternion.SlerpToRef(from, to, this.fraction, result);
   }
 
-  height(name: 'root' | 'hips') {
-    const values = this.clip.tracks[name + '.translation'];
-    const i = this.index * 3 + 1;
-    return values[i] + (values[i+3] - values[i]) * this.fraction;
+  translation(name: 'root' | 'hips', axis:0|1|2) {
+    const offset = this.clip.tracks[name + '.translation'];
+    const i = offset + this.index * 3 + axis;
+    return samples[i] + (samples[i+3] - samples[i]) * this.fraction;
   }
 
   // Remove the demo's lift trajectory. The game owns world altitude and
   // collision; retain the small up/down motion relative to each clip's poses.
   visualLift(name: WingClipName) {
-    if (name !== 'Despegue') return this.height('root') - (name === 'Vuelo' ? 1.25 : name === 'Flotar' ? 1.05 : 0);
-    return 0;
+    const base = cruiseHeight[name];
+    return base ? this.translation('root',1)-base : 0;
   }
 }

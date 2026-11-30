@@ -382,8 +382,8 @@ export function computeHeroDamageStats(
       character.resets * 12,
   );
 
-  const physicalPower = Math.max(12, statPhysical + Math.round((eqMin + eqMax) * 0.5));
-  const magicPower = Math.max(10, statMagic + eqMagic);
+  const physicalPower = Math.max(12, statPhysical + (gear.physicalAttack ?? 0) + (gear.allAttack ?? 0) + Math.round((eqMin + eqMax) * 0.5));
+  const magicPower = Math.max(10, statMagic + eqMagic + (gear.magicAttack ?? 0) + (gear.allAttack ?? 0));
   const defense = Math.max(10, Math.round((statDefense + eqDef) * (1 + (gear.defensePct ?? 0) / 100)));
 
   const primaryAtk =

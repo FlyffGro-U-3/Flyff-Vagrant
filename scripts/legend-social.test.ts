@@ -18,7 +18,7 @@ test('30 distinct sale sets and 30 exclusive event sets with all 10 matching slo
       assert.deepEqual(set.pieces.map(i=>i.slot),[...SET_SLOTS]);
       assert(set.pieces.every(i=>i.setName===set.name && i.legend===origin && i.enhanceLevel===0 && i.excellentOpt.split(' · ').length===options));
       const cost=set.pieces.reduce((n,p)=>n+p.zenCost,0);
-      if(origin==='npc')assert(cost>=1_200_000 && cost<=3_000_000);
+      if(origin==='npc')assert(cost>=3_600_000 && cost<=9_000_000);
       else assert(set.pieces.every(p=>p.dropExclusive && p.vendorRoles.length===0));
     }
   }
@@ -27,7 +27,7 @@ test('30 distinct sale sets and 30 exclusive event sets with all 10 matching slo
   assert.equal(new Set(low).size,3);
   assert.equal(new Set(high).size,5);
   assert([...low,...high].every(id=>EVENT_SET_ITEMS.some(i=>i.id===id)));
-  assert.deepEqual(Object.values(jewelPrices),[400,1400,3500]);
+  assert.deepEqual(Object.values(jewelPrices),[6823,7933,6283]);
   const hero={classType:'MG',sex:'female',level:99,str:2500,agi:2500,vit:2500,ene:2500,cmd:2500} as MuCharacter;
   const dk=SHOP_SETS[0].pieces;
   assert(canEquip(hero,{...dk[0],classFilter:['DK'],sexFilter:'male'}));
@@ -131,4 +131,20 @@ test('party invitations require consent and keep membership up to 32', () => {
   assert(!events.get('peer32')?.some(m=>m.type==='social:party'));
   hub.leave(peers,'peer0');
   assert.equal(events.get('peer1')?.at(-1).party.leader,'peer1');
+});
+
+test('published bonuses and prices match the equipment delivered, without changing common loot', async()=>{
+  const {vendorEquipment,refreshLegend}=await import('../src/data/legendarySets.ts');
+  for(const [sets,count] of [[SHOP_SETS,7],[EVENT_SETS,10]] as const) for(const set of sets) for(const p of set.pieces){
+    const effects=Object.values(p.gearBonus);
+    assert.equal(effects.length,count);
+    const shown=p.excellentOpt.split(' · ').map(opt=>Number(opt.match(/\+(\d+)%?$/)?.[1]));
+    assert.deepEqual(shown,effects);
+    assert.deepEqual(refreshLegend({...p,id:'owned',enhanceLevel:9,excellentOpt:'antigua'} as any).gearBonus,p.gearBonus);
+  }
+  const raw={...SHOP_SETS[0].pieces[0],legend:undefined,zenCost:1300,rarity:'normal'} as const;
+  const offer=vendorEquipment(raw);
+  assert.equal(offer.zenCost,3900);assert.equal(offer.legend,'npc');
+  assert.equal(raw.zenCost,1300);assert.equal(raw.legend,undefined);
+  assert.equal(vendorEquipment({...raw,slot:'consumable'}).zenCost,1300);
 });

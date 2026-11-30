@@ -336,7 +336,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                             Rango {rank}/100
                           </span>
                           <span className="text-[10px] font-mono-tabular text-sky-300">
-                            Mult x{effMult} · CD {cd}s · MP {sk.mpCost}
+                            Mult x{effMult} · CD {cd}s · MP {sk.mpCost}{!sk.isBuff && ` · Alcance: 1–${sk.range} m`}
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400">{sk.description}</div>

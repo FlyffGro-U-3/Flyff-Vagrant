@@ -6,11 +6,11 @@ import { damageAgainstMonster, MONSTER_POWER_ENERGY, monsterCombatStats } from '
 import { flightHeight } from '../src/game/content/WingRig.ts';
 import { waterGeometry } from '../src/game/content/WaterSurface.ts';
 
-test('all four regions have repeatable camps of five, with global separation and coverage', () => {
+test('regions have repeatable camps of five or ten, with global separation and coverage', () => {
   const ids = ['flaris', 'robledal', 'puerto_bruma', 'crater_ceniza'];
   const sites = [{ x: 80, z: 140, model: 'aibatt', name: 'Aibatt', level: 1 }];
   const regions = ids.map((id, i) => ({
-    id, count: 100, contains: (x: number, z: number) => (x >= 480 ? 1 : 0) + (z >= 480 ? 2 : 0) === i,
+    id, count: 100, groupSize:i===3?10:5, contains: (x: number, z: number) => (x >= 480 ? 1 : 0) + (z >= 480 ? 2 : 0) === i,
     allows: (x: number, z: number) => z >= 120 && (x < 290 || x > 390),
   }));
   const create = () => populateRegionalCamps(960, regions, sites);
@@ -20,11 +20,11 @@ test('all four regions have repeatable camps of five, with global separation and
   for (const region of regions) {
     const members = camps.get(region.id)!;
     assert.ok(members.length > 40);
-    assert.equal(members.length % 5, 0);
+    assert.equal(members.length % region.groupSize, 0);
     members.forEach((member, i) => {
-      assert.equal(member.camp, Math.floor(i / 5));
+      assert.equal(member.camp, Math.floor(i / region.groupSize));
       assert.ok(region.contains(member.x, member.z) && region.allows(member.x, member.z));
-      if (i % 5 === 0) centers.push(member);
+      if (i % region.groupSize === 0) centers.push(member);
     });
   }
   assert.ok(camps.get('flaris')!.some(member => member.site?.model === 'aibatt'));
@@ -128,4 +128,15 @@ test('flight follows camera pitch, stays aloft, caps at 500 m and lands graduall
   assert.equal(h,4);
   assert.ok(flightAltitude('landing',h,1,1,.05) < h);
   assert.equal(flightAltitude('landing',1,1,1,.1),0);
+});
+
+test('level gaps apply after reset and offensive skills respect the class reach',async()=>{
+  const {earnsHuntingXp,unlockLevel,combatReach}=await import('../src/game/huntingRules.ts');
+  const {MU_SKILLS}=await import('../src/data/muSkillsAndClasses.ts');
+  assert(!earnsHuntingXp(11,88));assert(!earnsHuntingXp(22,88));assert(earnsHuntingXp(1,10));assert(!earnsHuntingXp(1,11));
+  assert(earnsHuntingXp(88,88));assert(!earnsHuntingXp(88,70));
+  assert.deepEqual([unlockLevel.flaris,unlockLevel.robledal,unlockLevel.puerto_bruma,unlockLevel.crater_ceniza],[1,27,48,77]);
+  assert.deepEqual(combatReach,{DK:6,DL:6,DW:20,ELF:20,MG:16});
+  for(const cls of Object.keys(MU_SKILLS) as (keyof typeof MU_SKILLS)[])
+    assert(MU_SKILLS[cls].filter(s=>!s.isBuff).every(s=>s.range===combatReach[cls]));
 });

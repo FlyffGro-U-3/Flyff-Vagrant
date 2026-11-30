@@ -9,8 +9,8 @@ export const INVASIONS: Invasion[] = [
   {id:'red', name:'Meteonyker Carmesí', map:'flaris', count:5, hp:21, attack:6, zen:100000, levels:10, points:2000, pieces:2, model:'monstruos/meteonyker.glb', color:'#eb624c'},
   {id:'gold', name:'Meteonyker GOD', map:'robledal', count:5, hp:42, attack:12, zen:100000, levels:10, points:1000, pieces:4, model:'monstruos/meteonyker.glb', color:'#ffc849'},
   {id:'kundum', name:'Glaphan de BRUMA', map:'puerto_bruma', count:5, hp:126, attack:36, zen:130000, levels:15, points:1500, pieces:6, model:'monstruos/glaphan.glb', color:'#af66ff'},
-  {id:'selupan', name:'ClockWorks', map:'crater_ceniza', count:5, hp:1260, attack:180, zen:250000, levels:25, points:2500, pieces:10, model:'monstruos/clockwork.glb', color:'#72e5ff'},
-  {id:'medusa', name:'Kern de CENIZAs', map:'crater_ceniza', count:5, hp:630, attack:72, zen:150000, levels:23, points:1500, pieces:7, model:'monstruos/kern.glb', color:'#9bf686'},
+  {id:'selupan', name:'ClockWorks', map:'crater_ceniza', count:10, hp:1260, attack:180, zen:250000, levels:25, points:2500, pieces:10, model:'monstruos/clockwork.glb', color:'#72e5ff'},
+  {id:'medusa', name:'Kern de CENIZAs', map:'crater_ceniza', count:10, hp:630, attack:72, zen:150000, levels:23, points:1500, pieces:7, model:'monstruos/kern.glb', color:'#9bf686'},
 ];
 const PERIOD = 6 * 3600000;
 export const INVASION_DURATION = 35 * 60000;
@@ -36,6 +36,6 @@ export function invasionSites(event: Invasion, start: number, size: number, safe
 }
 
 export function invasionCombat(event: Invasion, base?: {hp:number;damage:number}) {
-  const attack = (base?.damage ?? 425)*event.attack;
-  return {hp:(base?.hp ?? 11400)*event.hp, attack, ranged:Math.round(attack*1.35)};
+  const attack = (base?.damage ?? 425)*event.attack*2;
+  return {hp:(base?.hp ?? 11400)*event.hp*4, attack, ranged:Math.round(attack*1.35)};
 }

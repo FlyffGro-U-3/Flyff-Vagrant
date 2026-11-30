@@ -1,3 +1,4 @@
+import { refreshLegend } from './legendarySets.ts';
 import type {HeroClass, MuItem, ItemSlot} from '../types/game.ts';
 import library from '../../public/flyff-vagrant/equipo.json' with {type:'json'};
 import market from '../../public/flyff-vagrant/market-assets.json' with {type:'json'};
@@ -11,6 +12,7 @@ export function madrigalPiece(slot: ItemSlot, cls:HeroClass, sex:'male'|'female'
   return {setName,name};
 }
 export function restoreEquipment(item:MuItem,cls:HeroClass,sex:'male'|'female'):MuItem {
+  if (item.legend) return refreshLegend(item);
   if (item.slot==='pet') return {...item,name:'Baby Aibatt',setName:'Mascotas de Flaris',excellentOpt:'Protección: defensa +12%'};
   if (nativeNames.has(item.name) || ['Wing of Spint','Wing of Storm','Wing of Vortex','Wing of Doom'].includes(item.name)) return item;
   const rewrite=(s:string)=>s.replace(/Lorencia/g,'Darkon').replace(/^(.*?)(DK|DW|ELF|DL|MG) (del |de la |de las )/,(_,prefix,cls:HeroClass,tail)=>prefix+({DK:'Slayer',DW:'Mentalist',ELF:'Crackshooter',DL:'Force Master',MG:'Arcanist'})[cls]+' '+tail);

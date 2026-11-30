@@ -1,3 +1,4 @@
+import { combatReach } from '../game/huntingRules.ts';
 import finalSkills from './finalJobSkills.json' with {type:'json'};
 import { madrigalPiece } from './madrigalEquipment.ts';
 import type { AttackStyle, MonsterElement } from './bestiary';
@@ -563,7 +564,7 @@ export const MU_SKILLS: Record<HeroClass, SkillDef[]> = Object.fromEntries(
     RAW_SKILLS[cls].map((sk,i) => {
       const rules: Record<string, Partial<Pick<SkillDef, 'mpCost' | 'agCost' | 'damageMultiplier' | 'cooldownSec'>>> = skillRules.classes[cls].skillOverrides;
       const media=finalSkills[cls][i];
-      return { ...sk, ...rules[sk.id], name:media.name,shortName:media.name,flyffEffect:media.effect,flyffSound:media.sound, badgeColor: sk.badgeColor || sk.colorHex };
+      return { ...sk, ...rules[sk.id], range: sk.isBuff ? sk.range : combatReach[cls], name:media.name,shortName:media.name,flyffEffect:media.effect,flyffSound:media.sound, badgeColor: sk.badgeColor || sk.colorHex };
     }),
   ]),
 ) as Record<HeroClass, SkillDef[]>;

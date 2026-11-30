@@ -1,4 +1,4 @@
-import { SHOP_SETS, equipmentNameClass, jewelPrices } from '../data/legendarySets';
+import { SHOP_SETS, equipmentNameClass, vendorEquipment, jewelLots, jewelPrices } from '../data/legendarySets';
 import { SetPreview } from './SetPreview';
 import { itemFits } from '../data/equipmentRules';
 import {isBeltSupply} from '../data/supplyBelt';
@@ -31,7 +31,7 @@ interface NpcShopModalProps {
   onBuySet: (name:string) => void;
   economyBusy: boolean;
   onBuyItem: (shopItem: ShopItemDef) => void;
-  onBuyJewel: (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', cost: number) => void;
+  onBuyJewel: (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', quantity: number) => void;
   onSellItem: (itemId: string | string[]) => void;
   onChaosMixWing: (tier: 1 | 2 | 3 | 4) => void;
 }
@@ -59,6 +59,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
     npc?.role === 'chaos_goblin' ? 'chaos' : 'buy',
   );
 
+  const [quantity,setQuantity] = React.useState(1);
   const catalogForNpc = useMemo(()=>{
     if (!open || !npc) return [];
 
@@ -80,7 +81,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
       return item.vendorRoles.includes(npc.role) || npc.role === 'guard';
     })
     .map(item => ({ ...item, zenCost: item.fixedPrice ? item.zenCost : customStock?.[item.id] ??
-      Math.round(item.zenCost * (Number.isFinite(priceMultiplier) && priceMultiplier >= 0 ? priceMultiplier : 1)) }));
+      Math.round(item.zenCost * (Number.isFinite(priceMultiplier) && priceMultiplier >= 0 ? priceMultiplier : 1)) })).map(vendorEquipment);
   },[open,npc,character.sex,character.classType]);
   if (!open || !npc) return null;
   const availableSections = SECTIONS.filter(([id]) => id === 'all' || id === 'sets' || catalogForNpc.some(item => sectionOf(item) === id));
@@ -193,7 +194,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
               <div className="rounded border border-violet-500/60 p-3 text-sm">
                 <h3 className="legend-npc font-bold">{featured.name} +0</h3>
                 <p>Nv. {featured.pieces[0].requiredLevel} · {featured.pieces[0].attributeTotal.toLocaleString()} puntos de atributos · {featured.pieces[0].element}</p>
-                <p className="my-2 text-xs">{featured.pieces[0].excellentOpt}</p>
+                <ul className="my-2 text-xs text-emerald-300">{featured.pieces[0].excellentOpt.split(' · ').map(opt=><li key={opt}>{opt}</li>)}</ul>
                 <ul className="mb-2 text-xs">{featured.pieces.map(p=><li key={p.id} className="flex justify-between gap-2 py-1">
                   <span className="legend-npc">{p.name}</span>
                   <button className="realm-button px-2" disabled={economyBusy||character.zen<p.zenCost} onClick={()=>onBuyItem(p)}>{p.zenCost.toLocaleString()} Zen</button>
@@ -257,6 +258,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
 
           {tab === 'jewels' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label className="col-span-full">Unidades por compra: <select className="bg-slate-900 p-2" value={quantity} onChange={e=>setQuantity(Number(e.target.value))}>{jewelLots.map(n=><option key={n}>{n}</option>)}</select></label>
               {jewelOffers.map((j) => (
                 <div
                   key={j.key} data-picked={picked===String(j.key)} onClick={()=>setPicked(String(j.key))} onFocus={()=>setPicked(String(j.key))}
@@ -270,11 +272,11 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                     {preview===j.key && <ShopModel key={j.key} item={{id:j.key,name:j.name,slot:'consumable',enhanceLevel:0,setName:''}} file={'../openmu/models/drop_'+j.key+'.glb'}/>}
                   </div>
                   <button
-                    onClick={() => onBuyJewel(j.key, j.cost)}
-                    disabled={economyBusy || character.zen < j.cost}
+                    onClick={() => onBuyJewel(j.key, quantity)}
+                    disabled={economyBusy || character.zen < j.cost * quantity}
                     className="min-h-[38px] px-3 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 font-bold text-xs shrink-0 cursor-pointer"
                   >
-                    {j.cost.toLocaleString()} Zen
+                    {quantity} × {j.cost.toLocaleString()} = {(quantity*j.cost).toLocaleString()} Zen
                   </button>
                 </div>
               ))}

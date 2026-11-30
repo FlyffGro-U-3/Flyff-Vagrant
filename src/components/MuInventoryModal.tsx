@@ -131,6 +131,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
             <div>
               <div className="text-[11px] font-semibold text-amber-300/90 mb-2 text-center">
                 Equipo + Joyería + Mascota ({character.classType})
+                <span className="mt-1 block text-amber-200 text-xs">{walletKeys.map(k=>k[0].toUpperCase()+k.slice(1)+': '+character[k].toLocaleString()).join(' · ')}</span>
               </div>
               <div className="grid grid-cols-3 grid-rows-4 gap-1.5">
                 {PAPER_DOLL_SLOTS.map(({ slot, label, gridArea }) => {
@@ -243,7 +244,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   {['weapon','shield'].includes(selectedItem.slot) && selectedItem.classFilter && ' · '+selectedItem.classFilter.join('/')} {['weapon','shield'].includes(selectedItem.slot) && selectedItem.sexFilter && (selectedItem.sexFilter==='male'?' · Masculino':' · Femenino')}</div>}
                 <div className="text-xs text-emerald-300">
                   {selectedItem.luck ? 'Suerte (crítico)' : 'Sin Suerte'}
-                  {equipmentLifeOptions(selectedItem).map(key => ' · ' + lifeOptions[key][0].split(" +")[0]).join('')}{selectedItem.excellentOpt ? ` · ${selectedItem.excellentOpt}` : ''}
+                  {equipmentLifeOptions(selectedItem).map(key => ' · ' + lifeOptions[key][0]).join('')}{selectedItem.excellentOpt ? ` · ${selectedItem.excellentOpt}` : ''}
                 </div>
 
                 <div className="text-[11px] text-slate-400">
