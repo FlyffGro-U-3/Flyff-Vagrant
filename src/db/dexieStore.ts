@@ -1,3 +1,4 @@
+import { canCraftWing, wingCraftCost, wingCraftNames } from '../data/wingCraft';
 import { refreshLegend, jewelPrices, jewelLots } from '../data/legendarySets';
 import { validBasket, type TradeBasket, type TradeDecision } from "../services/social";
 import { assetName, validInviteAsset, type InviteOffer, type InviteTransfer } from '../services/inviteTrade';
@@ -16,7 +17,6 @@ import {
   getStarterItemsForMuClass,
 } from '../data/muSkillsAndClasses';
 import {
-  MU_CHAOS_WINGS_RECIPES,
   displayItemName,
   getMapById,
 } from '../data/muWorldData';
@@ -788,7 +788,7 @@ export async function buyShopItem(
     const current = await db.characters.get(character.id);
     if (!current || shopItem.dropExclusive || !Number.isSafeInteger(shopItem.zenCost) ||
         shopItem.zenCost < 0 || current.zen < shopItem.zenCost) return null;
-    await storeStack(buildCatalogItem(current, shopItem));
+    await storeStack({...buildCatalogItem(current, shopItem), boughtFromNpc:true});
     await db.characters.update(current.id, { zen: current.zen - shopItem.zenCost });
     return touchCharacterWithItems(current.id);
   });
@@ -816,7 +816,7 @@ export async function buyShopSet(character: MuCharacter, pieces: ShopItemDef[]) 
     if (!current || pieces.length!==10 || new Set(pieces.map(i=>i.slot)).size!==10 ||
         pieces.some(i=>i.dropExclusive || i.legend!=='npc' || !Number.isSafeInteger(i.zenCost) || i.zenCost<=0) ||
         !Number.isSafeInteger(cost) || current.zen<cost) return;
-    await db.items.bulkAdd(pieces.map(item=>buildCatalogItem(current,item)));
+    await db.items.bulkAdd(pieces.map(item=>({...buildCatalogItem(current,item),boughtFromNpc:true as const})));
     await db.characters.update(current.id,{zen:current.zen-cost});
     return touchCharacterWithItems(current.id);
   });
@@ -861,63 +861,31 @@ export async function sellInventoryItem(
 }
 
 export async function executeChaosMixWing(
-  character: MuCharacter,
-  tier: 1 | 2 | 3 | 4,
+  character: MuCharacter, variant: number, sacrificeId: string, catalystId: string,
 ): Promise<{ ok: boolean; character: MuCharacter; items: MuItem[]; message: string }> {
   await initDexie();
-  const recipe = MU_CHAOS_WINGS_RECIPES.find((r) => r.tier === tier) || MU_CHAOS_WINGS_RECIPES[0];
-  if (
-    character.bless < recipe.blessCost ||
-    character.soul < recipe.soulCost ||
-    character.life < recipe.chaosCost ||
-    character.zen < recipe.zenCost
-  ) {
-    return {
-      ok: false,
-      character,
-      items: await getItemsForCharacter(character.id),
-      message: `Faltan materiales para Forja Evo ${tier}: ${recipe.blessCost} Bless, ${recipe.soulCost} Soul, ${recipe.chaosCost} Life y ${recipe.zenCost.toLocaleString()} Zen.`,
-    };
-  }
-
-  const wingName = recipe.wingNames[character.classType] || 'Alas de Flyff Vagrant';
-  const enhance = recipe.enhanceLevel;
-  const wingItem: MuItem = {
-    id: `wing-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    charId: character.id,
-    name: wingName,
-    slot: 'wings',
-    category: 'wings',
-    setName: `Alas Evo Lv.${tier}`,
-    rarity: tier >= 3 ? 'ancient' : tier === 2 ? 'excellent' : 'normal',
-    enhanceLevel: enhance,
-    minDmg: recipe.minDmg,
-    maxDmg: recipe.maxDmg,
-    defense: recipe.defense,
-    magicPower: recipe.magicPower,
-    luck: true,
-    excellentOpt: recipe.excellentOpt,
-    durability: 100,
-    isEquipped: false,
-    originalOwner: character.name,
-    acquiredAt: new Date().toISOString(),
-  };
-
-  await db.items.put(wingItem);
-  const updated = await updateCharacter({
-    ...character,
-    bless: character.bless - recipe.blessCost,
-    soul: character.soul - recipe.soulCost,
-    life: character.life - recipe.chaosCost,
-    zen: character.zen - recipe.zenCost,
+  return db.transaction('rw', db.characters, db.items, async () => {
+    const current = await db.characters.get(character.id);
+    const [sacrifice,catalyst]=await db.items.bulkGet([sacrificeId,catalystId]);
+    const name = Number.isInteger(variant) ? wingCraftNames[variant] : undefined;
+    if (!name || !current || !canCraftWing(current,sacrifice,catalyst)) {
+      return {ok:false, character:current ?? character, items:await getItemsForCharacter(character.id),
+        message:'Revisa tus joyas, el Zen y los dos objetos sin equipar. Uno debe ser de tienda y estar en +13.'};
+    }
+    const wing = buildCatalogItem(current,{
+      id:'forged-wing', name, slot:'wings', category:'wings', setName:'Alas Madrigal',
+      rarity:'excellent', enhanceLevel:0, minDmg:12, maxDmg:20, defense:26, magicPower:18,
+      luck:true, excellentOpt:'Alas forjadas', zenCost:0, vendorRoles:[],
+    });
+    await db.items.bulkDelete([sacrificeId,catalystId]);
+    await db.items.add(wing);
+    await db.characters.update(current.id,{
+      bless:current.bless-wingCraftCost.bless, soul:current.soul-wingCraftCost.soul,
+      life:current.life-wingCraftCost.life, zen:current.zen-wingCraftCost.zen,
+    });
+    const updated = (await touchCharacterWithItems(current.id))!;
+    return {ok:true,character:updated,items:await getItemsForCharacter(current.id),message:'Forjaste '+name+' (+0).'};
   });
-  const nextItems = await getItemsForCharacter(character.id);
-  return {
-    ok: true,
-    character: updated,
-    items: nextItems,
-    message: `¡Forja exitosa! Forjaste ${wingName} (+${enhance}).`,
-  };
 }
 
 export async function allocateStatPoint(

@@ -1,3 +1,4 @@
+import npcConfig from '../../ADMIN/npcs.json' with { type:'json' };
 import worldRules from '../../ADMIN/world-rules.json' with { type: 'json' };
 import type { HeroClass, MapDef, MapId, MonsterSpawnDef, MuItem, NpcDef, ShopItemDef } from '../types/game';
 
@@ -116,13 +117,9 @@ const COMMON_MONSTERS: Record<string, MonsterSpawnDef[]> = {
   ],
 };
 
-function makeNpcs(mapId: MapId, cx: number, cz: number): NpcDef[] {
-  return [
-    { id: `npc_${mapId}_potion`, name: 'Juria', title: 'Pociones & Buffs', role: 'potion', mapId, x: cx - 14, z: cz - 10, colorHex: '#4ade80' },
-    { id: `npc_${mapId}_smith`, name: 'Boboku el Herrero', title: 'Armas & Armaduras', role: 'blacksmith', mapId, x: cx + 14, z: cz - 10, colorHex: '#fb923c' },
-    { id: `npc_${mapId}_magic`, name: 'Marche la Maga', title: 'Báculos, Alas & Joyas', role: 'magic', mapId, x: cx - 12, z: cz + 14, colorHex: '#60a5fa' },
-    { id: `npc_${mapId}_goblin`, name: 'Artesano de Flaris', title: 'Forja de alas', role: 'chaos_goblin', mapId, x: cx + 12, z: cz + 14, colorHex: '#f43f5e' },
-  ];
+function makeNpcs(mapId: MapId): NpcDef[] {
+  return npcConfig.npcs.filter(n => n.mapId === ({puerto_bruma:'puerto',crater_ceniza:'ceniza'}[mapId as string] ?? mapId))
+    .map(n => ({...n, mapId, colorHex:'#fbbf24', role:n.role as NpcDef['role']}));
 }
 
 export const MU_MAPS: MapDef[] = [
@@ -139,7 +136,7 @@ export const MU_MAPS: MapDef[] = [
     spawn: { x: 1336, z: 1281 },
     skyColor: '#1e3554',
     groundTint: '#4d7c4a',
-    npcs: makeNpcs('flaris', 1336, 1281),
+    npcs: makeNpcs('flaris'),
     monsters: COMMON_MONSTERS.flaris,
   },
   {
@@ -155,7 +152,7 @@ export const MU_MAPS: MapDef[] = [
     spawn: { x: 520, z: 2440 },
     skyColor: '#1a3630',
     groundTint: '#3f6d48',
-    npcs: makeNpcs('robledal', 520, 2440),
+    npcs: makeNpcs('robledal'),
     monsters: COMMON_MONSTERS.robledal,
   },
   {
@@ -171,7 +168,7 @@ export const MU_MAPS: MapDef[] = [
     spawn: { x: 2300, z: 2390 },
     skyColor: '#1a2d48',
     groundTint: '#3b6472',
-    npcs: makeNpcs('puerto_bruma', 2300, 2390),
+    npcs: makeNpcs('puerto_bruma'),
     monsters: COMMON_MONSTERS.puerto_bruma,
   },
   {
@@ -187,7 +184,7 @@ export const MU_MAPS: MapDef[] = [
     spawn: { x: 2540, z: 490 },
     skyColor: '#2a161b',
     groundTint: '#5c3330',
-    npcs: makeNpcs('crater_ceniza', 2540, 490),
+    npcs: makeNpcs('crater_ceniza'),
     monsters: COMMON_MONSTERS.crater_ceniza,
   },
 ];
@@ -246,90 +243,6 @@ export const MU_SHOP_CATALOG: ShopItemDef[] = [
     excellentOpt: 'Protección: defensa +12%',
     zenCost: 3900,
     vendorRoles: ['potion', 'chaos_goblin'],
-  },
-];
-
-export interface ChaosWingRecipe {
-  tier: 1 | 2 | 3 | 4;
-  title: string;
-  blessCost: number;
-  soulCost: number;
-  chaosCost: number;
-  zenCost: number;
-  enhanceLevel: number;
-  minDmg: number;
-  maxDmg: number;
-  defense: number;
-  magicPower: number;
-  excellentOpt: string;
-  scaleLabel: string;
-  wingNames: Record<HeroClass, string>;
-}
-
-export const MU_CHAOS_WINGS_RECIPES: ChaosWingRecipe[] = [
-  {
-    tier: 1,
-    title: 'Forja de Alas Evo Lv.1 (Base Flaris)',
-    blessCost: 1,
-    soulCost: 1,
-    chaosCost: 1,
-    zenCost: 3500,
-    enhanceLevel: 5,
-    minDmg: 12,
-    maxDmg: 20,
-    defense: 26,
-    magicPower: 18,
-    excellentOpt: 'Vuelo +1m / Absorbe +14% Daño',
-    scaleLabel: 'Tamaño Base 1.0x',
-    wingNames: {DK: 'Wing of Spint', DW: 'Wing of Spint', ELF: 'Wing of Spint', DL: 'Wing of Spint', MG: 'Wing of Spint'},
-  },
-  {
-    tier: 2,
-    title: 'Forja de Alas Evo Lv.2 (2x Envergadura)',
-    blessCost: 2,
-    soulCost: 2,
-    chaosCost: 1,
-    zenCost: 8000,
-    enhanceLevel: 9,
-    minDmg: 22,
-    maxDmg: 36,
-    defense: 48,
-    magicPower: 32,
-    excellentOpt: 'Absorbe +24% Daño / Crítico +6%',
-    scaleLabel: 'Tamaño 2.0x (Doble Evo 1)',
-    wingNames: {DK: 'Wing of Storm', DW: 'Wing of Storm', ELF: 'Wing of Storm', DL: 'Wing of Storm', MG: 'Wing of Storm'},
-  },
-  {
-    tier: 3,
-    title: 'Forja Suprema Alas Evo Lv.3 (3x Evo 2)',
-    blessCost: 4,
-    soulCost: 4,
-    chaosCost: 2,
-    zenCost: 18000,
-    enhanceLevel: 11,
-    minDmg: 38,
-    maxDmg: 58,
-    defense: 82,
-    magicPower: 54,
-    excellentOpt: 'Ignora Defensa +5% / Absorbe +36%',
-    scaleLabel: 'Tamaño 6.0x (3x Evo 2)',
-    wingNames: {DK: 'Wing of Vortex', DW: 'Wing of Vortex', ELF: 'Wing of Vortex', DL: 'Wing of Vortex', MG: 'Wing of Vortex'},
-  },
-  {
-    tier: 4,
-    title: 'Forja Legendaria Alas Evo Lv.4 (Suprema > Evo 3)',
-    blessCost: 6,
-    soulCost: 6,
-    chaosCost: 3,
-    zenCost: 32000,
-    enhanceLevel: 15,
-    minDmg: 60,
-    maxDmg: 92,
-    defense: 124,
-    magicPower: 86,
-    excellentOpt: 'Ignora Defensa +10% / Absorbe +48% / Aura Real',
-    scaleLabel: 'Tamaño 7.5x (> Evo 3)',
-    wingNames: {DK: 'Wing of Doom', DW: 'Wing of Doom', ELF: 'Wing of Doom', DL: 'Wing of Doom', MG: 'Wing of Doom'},
   },
 ];
 

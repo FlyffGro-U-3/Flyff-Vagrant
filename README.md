@@ -80,7 +80,13 @@ GitHub Actions comprueba el proyecto y genera un artefacto descargable llamado *
 
 La Web y la PWA comprueban actualizaciones de la ubicación instalada al recuperar la conexión. En **Web / APK-WEB → Comprobar descarga sin conexión**, espera a que se complete la primera instalación antes de cerrar el juego. La partida se guarda por origen del navegador; para trasladarla del sitio anterior al nuevo, exporta e importa el archivo local o usa la copia privada.
 
-Puedes alternar entre la pestaña y la PWA instalada. Al minimizar, el juego guarda la posición y sigue simulando sin dibujar mientras el navegador permita ejecutar la ventana. Android puede congelarla o descartarla para liberar memoria; como anfitrión, mantén el juego visible si necesitas que la sala siga disponible. Al cerrar la ventana cesa su simulación. Las actualizaciones descargadas se aplican al volver a abrir o recargar la página.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8d8b120ef85a6b27edfd4559b30d70def112a605e759379f000392ac9e0ee159 -->
+
+Puedes alternar entre la pestaña y la PWA instalada. Al minimizar, el juego guarda la posición y sigue simulando sin dibujar mientras el navegador permita ejecutar la ventana. Android puede congelarla o descartarla para liberar memoria; como anfitrión, mantén el juego visible si necesitas que la sala siga disponible. Al cerrar la ventana cesa su simulación. A partir de esta versión, cuando la descarga sin conexión está completa, el juego guarda la partida y recarga automáticamente la ventana visible. Si hay una sala abierta, una transición de mapa o una compra o forja en curso, espera a que termine.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -139,7 +145,15 @@ Al recuperar la conexión, APK-WEB reintenta el respaldo pendiente. Si el navega
 
 <!-- coderabbit-ai-generated-section:v1:b77887828ffabb0d573445d8cc60ff947e43c8d5c961aff167f938dd66a23966 -->
 
-3. En GitHub → Settings → Secrets and variables → Actions → Variables, define `VITE_BACKUP_URL` con el origen HTTPS del servidor, sin ruta final. Ejecuta **Deploy GitHub Pages**. Puedes verificar la conexión consultando `/Flyff-Vagrant/server-connection.json` en Pages y `/api/ota/manifest` en el servidor.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:784d2ff7fdef5adcd6c0d2c387ec1198c8d5d3784226907b1895e2c8a712728d -->
+
+3. Si el juego se sirve desde el mismo servidor Node, la web y el icono instalado usan automáticamente su API privada cuando `/api/account-service?protocol=2` confirma que está disponible. Para mantener el juego en GitHub Pages, abre **Settings → Secrets and variables → Actions → Variables**, define `VITE_BACKUP_URL` con el origen HTTPS del servidor y ejecuta **Deploy GitHub Pages**. Verifica que `/Flyff-Vagrant/server-connection.json` indique ese origen.
+
+Con Internet y el servidor configurado, el cliente respalda la cuenta en segundo plano. Una vez completada la copia, puedes entrar en otro navegador o dispositivo con el mismo ID y contraseña para recuperar los personajes y su inventario sin transferir archivos. Si el servidor no está configurado, el progreso se guarda en el dispositivo. No borres el almacenamiento del navegador al hacer la prueba.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

@@ -139,31 +139,33 @@ export async function applyWebOtaUpdate(): Promise<boolean> {
   }
 }
 
-export function watchWebUpdates(status: (value:string) => void): () => void {
+export function watchWebUpdates(status: (value:string) => void, checkpoint: () => Promise<boolean>): () => void {
   if (!('serviceWorker' in navigator)) return () => {};
   const workers = navigator.serviceWorker;
   let stopped = false;
   let checking = false;
   let pendingCheck = false;
-  let readyForNextLaunch = false;
-  let previousController = workers.controller;
-  let replacement = false;
+  let reloading = false;
+  let retry: number | undefined;
 
   const inspectActiveWorker = async () => {
     // Read through the controller, so an online server response cannot cause
     // a reload before this release has finished downloading offline.
-    if (!workers.controller || readyForNextLaunch || stopped || document.hidden) return;
+    if (!workers.controller || reloading || stopped || document.hidden) return;
     if (checking) { pendingCheck = true; return; }
     checking = true;
     try {
       const active = await fetchJsonTimeout<{ version?: string }>('./ota-manifest.json');
-      if (!active?.version || (!replacement && active.version === LOCAL_VERSION)) return;
+      if (!active?.version || active.version === LOCAL_VERSION) return;
       if (!await offlineInstallReady(active.version)) return;
       if (!stopped) {
-        // Each open window keeps its running game. The installed worker serves
-        // the new client on the next navigation naturally.
-        readyForNextLaunch = true;
         status('Lista');
+        if (await checkpoint() && !stopped && !document.hidden) {
+          reloading = true;
+          location.reload();
+        } else if (!stopped && !document.hidden && retry === undefined) {
+          retry = window.setTimeout(() => { retry = undefined; void inspectActiveWorker(); }, 5000);
+        }
       }
     } catch {
       // Keep playing; a failed save or incomplete download is retried.
@@ -184,8 +186,6 @@ export function watchWebUpdates(status: (value:string) => void): () => void {
   const onCheck = () => { void check(); };
   const onControllerChange = () => {
     const controller = workers.controller;
-    replacement ||= Boolean(previousController && controller && previousController !== controller);
-    previousController = controller;
     if (controller?.state === 'activating') {
       controller.addEventListener('statechange', () => { void inspectActiveWorker(); }, { once: true });
     } else void inspectActiveWorker();
@@ -219,5 +219,6 @@ export function watchWebUpdates(status: (value:string) => void): () => void {
     window.removeEventListener('focus', onCheck);
     document.removeEventListener('visibilitychange', onCheck);
     window.clearInterval(timer);
+    window.clearTimeout(retry);
   };
 }
