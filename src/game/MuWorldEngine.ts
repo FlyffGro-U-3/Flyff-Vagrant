@@ -1,3 +1,4 @@
+import { FramePacer } from './FramePacer';
 import { earnsHuntingXp, unlockLevel, combatReach, groundMovementSpeed } from './huntingRules';
 import { drawEventPieces, formatEquipmentName } from '../data/legendarySets';
 import type { EventDrop } from '../services/eventDrops';
@@ -344,6 +345,7 @@ export class MuWorldEngine {
 
   private lastNearbyNpcId: string | null = null;
   private streamAccum = 0;
+  private streamOrigin?: { x: number; z: number };
   private streamingDetails = false;
   private uiTickAccum = 0;
   private syncMoveAccum = 0;
@@ -355,6 +357,10 @@ export class MuWorldEngine {
   private comboUntil = 0;
   private mapVersion = 0;
   private lastFrameTime = performance.now();
+  private readonly framePacer = new FramePacer();
+  private renderQuality = 1;
+  private frameWindowMs = 0;
+  private frameWindowCount = 0;
   private disposed = false;
   private eventActive = false;
   private currentEventType: EventType | null = null;
@@ -369,7 +375,7 @@ export class MuWorldEngine {
   };
   private readonly visibilityChanged = () => {
     this.stopBackground();
-    this.lastFrameTime = performance.now();
+    this.resetFrameTiming();
     if (!document.hidden || this.disposed) return;
     this.keys.clear();
     this.setJoystickVector(0, 0);
@@ -473,14 +479,13 @@ export class MuWorldEngine {
     this.engine.runRenderLoop(() => {
       if (this.disposed || document.hidden || this.mode === 'title') return;
       const now = performance.now();
-      const rawDt = Math.min(0.1, Math.max(0.001, (now - this.lastFrameTime) / 1000));
-      if (this.targetFps < 60 && rawDt < 1 / this.targetFps) {
-        return;
-      }
-      this.elapsedFrame = (now-this.lastFrameTime)/1000;
+      if (!this.framePacer.shouldRender(now, this.targetFps)) return;
+      const elapsed = now - this.lastFrameTime;
+      this.elapsedFrame = elapsed / 1000;
       this.lastFrameTime = now;
-      this.step(rawDt);
+      this.step(Math.min(0.1, Math.max(0.001, elapsed / 1000)));
       this.scene.render();
+      if (this.mode === 'playing' && elapsed < 250) this.adjustRenderQuality(elapsed);
     });
   }
 
@@ -520,7 +525,9 @@ export class MuWorldEngine {
   }
 
   public setTargetFps(fps: 30 | 45 | 60): void {
+    if (fps === this.targetFps) return;
     this.targetFps = fps;
+    this.resetFrameTiming();
   }
 
   public setAutoHuntEnabled(enabled: boolean, range = 3): void {
@@ -533,13 +540,36 @@ export class MuWorldEngine {
     this.activeBonuses = bonuses;
   }
 
+  private resetFrameTiming(): void {
+    this.lastFrameTime = performance.now();
+    this.framePacer.reset();
+    this.frameWindowMs = this.frameWindowCount = 0;
+  }
+
+  private adjustRenderQuality(elapsed: number): void {
+    this.frameWindowMs += elapsed;
+    this.frameWindowCount++;
+    if (this.frameWindowMs < 2400) return;
+    const fps = 1000 * this.frameWindowCount / this.frameWindowMs;
+    this.frameWindowMs = this.frameWindowCount = 0;
+    // Lower only when the game misses the requested rate for several seconds.
+    // Keep the chosen scale for the session to avoid repeated buffer reallocations.
+    if (fps < this.targetFps * .80 && this.renderQuality > .70) {
+      this.renderQuality = Math.max(.70, this.renderQuality - .15);
+      this.resizeView();
+    }
+  }
+
   public resizeView() {
     if (this.canvas) {
       const shorterSide = Math.min(this.canvas.clientWidth, this.canvas.clientHeight);
       if (shorterSide > 0) {
         const ratio = Math.max(1, Math.min(2, window.devicePixelRatio || 1, 1024 / shorterSide));
-        const scale = 1 / ratio;
-        if (this.engine.getHardwareScalingLevel() !== scale) this.engine.setHardwareScalingLevel(scale);
+        const scale = 1 / (ratio * this.renderQuality);
+        if (this.engine.getHardwareScalingLevel() !== scale) {
+          this.engine.setHardwareScalingLevel(scale); // Babylon resizes when the scale changes.
+          return;
+        }
       }
     }
     this.engine.resize();
@@ -548,6 +578,7 @@ export class MuWorldEngine {
     if (this.mode === 'character_select') this.camera.alpha -= delta * .013;
   }
   public setMode(mode: 'title' | 'character_select' | 'playing'): void {
+    if (mode !== this.mode) this.resetFrameTiming();
     this.mode = mode;
     if (mode !== 'playing') {
       soundSynth.setShoreline(0);
@@ -629,6 +660,8 @@ export class MuWorldEngine {
       this.heroRotY = Math.PI;
     }
 
+    this.streamOrigin = { x: this.heroX, z: this.heroZ };
+    this.streamAccum = 0;
     await this.flyff.world.stream(this.heroX, this.heroZ, 0, 450);
     if (version !== this.mapVersion || this.disposed) return;
     this.heroY = this.flyff.world.getGroundHeight(this.heroX, this.heroZ);
@@ -1992,11 +2025,17 @@ export class MuWorldEngine {
     this.updateRemotes(dt);
 
     this.streamAccum += dt;
-    if (this.streamAccum >= 0.25 && !this.streamingDetails && (moving || this.streamAccum > 2)) {
+    const origin = this.streamOrigin;
+    const needsStreaming = !origin || this.streamAccum >= 4 || (origin.x - this.heroX)**2 + (origin.z - this.heroZ)**2 >= 64;
+    if (this.streamAccum >= 0.25 && !this.streamingDetails && needsStreaming) {
+      this.streamOrigin = { x: this.heroX, z: this.heroZ };
       this.streamAccum = 0;
       this.streamingDetails = true;
       void this.flyff.world.stream(this.heroX, this.heroZ, 0, 450)
-        .catch((error: unknown) => console.warn('No se pudo cargar el terreno cercano', error))
+        .catch((error: unknown) => {
+          this.streamOrigin = undefined;
+          console.warn('No se pudo cargar el terreno cercano', error);
+        })
         .finally(() => { this.streamingDetails = false; });
     }
 

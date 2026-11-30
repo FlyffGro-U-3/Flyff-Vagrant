@@ -1,19 +1,20 @@
 import { Color3, Mesh, Quaternion, StandardMaterial, Texture, TransformNode, VertexBuffer, VertexData } from '@babylonjs/core';
 import type { WingClipFrame } from './WingClip';
 
-// Rounded vanes on both sides of each quill. All feathers share one draw call.
+// Overlapping feather vanes and raised quills share one draw call.
 export function createFeatherFan(parent: TransformNode, file: string, span: number, glow: number) {
   const scene = parent.getScene();
-  const amber = /feather02/.test(file), rose = /prophet01/.test(file), violet = /prophet/.test(file) && !rose;
-  const palette = amber ? ['#734323','#ffdb89'] : rose ? ['#63203b','#ffb2a7'] : violet ?
-    ['#44325d','#c5b0e9'] : /angel02/.test(file) ? ['#426283','#ccecff'] : ['#58647e','#f1e6d9'];
-  const shadow = Color3.FromHexString(palette[0]), tip = Color3.FromHexString(palette[1]);
+  const profile = /feather02/.test(file) ? { dark: '#715432', light: '#d9b879', lift: .84, sweep: .16, length: .98 }
+    : /prophet01/.test(file) ? { dark: '#704342', light: '#d6a199', lift: 1.05, sweep: .08, length: 1.02 }
+    : /prophet/.test(file) ? { dark: '#3e374e', light: '#a69ab7', lift: 1.17, sweep: .20, length: 1.08 }
+    : /angel02/.test(file) ? { dark: '#4d6678', light: '#c4d7dc', lift: .93, sweep: .07, length: 1 }
+    : { dark: '#777583', light: '#e0d8cb', lift: 1.05, sweep: .04, length: 1.04 };
+  const shadow = Color3.FromHexString(profile.dark), tip = Color3.FromHexString(profile.light);
   const material = new StandardMaterial('wing-vane',scene);
   material.diffuseTexture = new Texture('./flyff-vagrant/equipo/feather-barbs.svg',scene);
   material.diffuseTexture.anisotropicFilteringLevel = 4;
-  material.specularColor.set(.11,.10,.12);
-  material.specularPower = 36;
-  material.emissiveColor = tip.scale(.055*glow);
+  material.specularColor.set(.012,.012,.012);
+  material.emissiveColor = tip.scale(.021*glow);
   material.backFaceCulling = false;
   material.twoSidedLighting = true;
   material.maxSimultaneousLights = 2;
@@ -24,27 +25,29 @@ export function createFeatherFan(parent: TransformNode, file: string, span: numb
   mesh.scaling.set(span,1,1);
   const positions:number[]=[], colors:number[]=[], uvs:number[]=[], indices:number[]=[];
   const feathers:{start:number;end:number;side:number;x:number;z:number;lag:number}[]=[];
-  const ribs=7, across=5;
+  const ribs=6, across=5;
   for (const side of [-1,1]) for (let row=0;row<3;row++) {
     const count = [10,8,6][row];
     for (let i=0;i<count;i++) {
       const p=i/(count-1);
-      const x=.18 + 1.2*p, y=.07 + p*(.51+p*.29) + row*.025, z=-.13+row*.065-p*.09;
-      const length = (row===0 ? .44 + p*.59 : row===1 ? .28+p*.28 : .18+p*.18);
-      const direction = (-1.67 + p*1.89) + row*.07;
-      const width = row===0 ? .105+p*.035 : .105;
+      const x=.14+1.28*p-row*.075, y=.08+profile.lift*p*(.30+p*.40)+row*.04;
+      const z=-.19 + row*.10 - p*.13;
+      const variation = 1 + .045*Math.sin(i*2.4+row);
+      const length = variation*profile.length*(row===0 ? .46+p*.71 : row===1 ? .31+p*.40 : .19+p*.26);
+      const direction = -1.55 + p*(1.72+profile.sweep) + row*.07;
+      const width = row===0 ? .093+p*.027 : .094;
       const start=positions.length/3;
       for (let j=0;j<=ribs;j++) for (let k=0;k<across;k++) {
         const t=j/ribs, u=k/(across-1)*2-1;
-        const outline = .025 + .975 * Math.sin(Math.PI*(.08+.92*t))**.73;
+        const outline = .006 + Math.sin(Math.PI*(.05+.95*t))**.62*(1-.46*t);
         const w = width*outline*u*(u<0?.77:1);
-        const bend=.11*t*t;
+        const bend=(.08 + .04*p)*t*t;
         const px=x+Math.cos(direction)*length*t-Math.sin(direction)*w;
         const py=y+Math.sin(direction)*length*t+Math.cos(direction)*w-bend;
-        const ridge=.057*outline*(1-Math.abs(u));
+        const ridge=outline*(u===0 ? .023 : .009*(1-Math.abs(u)));
         positions.push(side*px,py,z+ridge-.12*t*t);
         uvs.push((u+1)/2,t);
-        const shade=Math.min(1,.28+.61*t+(.15-.13*Math.abs(u))*outline + (i%2)*.055 + row*.035);
+        const shade=.25+.54*t+(.13-.10*Math.abs(u))*outline + .048*Math.sin(i*1.71) + row*.025;
         const color=Color3.Lerp(shadow,tip,shade);
         colors.push(color.r,color.g,color.b,1);
         if (j<ribs && k<across-1) {
@@ -73,15 +76,17 @@ export function createFeatherFan(parent: TransformNode, file: string, span: numb
       for (const {start,end,x,z,lag,side:wing} of feathers) {
         if(wing!==side) continue;
         const pulse=Math.sin(t-lag);
-        const flex=pulse*(flying?.19:.07);
-        const c=Math.cos(flex), s=Math.sin(flex)*side;
+        const flex=pulse*(flying?.19:.064);
+        const angle=flap*side+flex*side;
+        const c=Math.cos(angle), s=Math.sin(angle);
+        const pivotX=cs*x-sn*z, pivotZ=sn*x+cs*z;
         for(let k=start*3;k<end*3;k+=3) {
           const dx=positions[k]-x, dz=positions[k+2]-z;
-          const px=x+c*dx-s*dz, pz=z+s*dx+c*dz;
-          moved[k]=cs*px-sn*pz; moved[k+1]=positions[k+1]+pulse*.025*Math.abs(positions[k]-x);
-          moved[k+2]=sn*px+cs*pz;
-          const nx=c*normals[k]-s*normals[k+2], nz=s*normals[k]+c*normals[k+2];
-          lit[k]=cs*nx-sn*nz; lit[k+2]=sn*nx+cs*nz;
+          moved[k]=pivotX+c*dx-s*dz;
+          moved[k+1]=positions[k+1]+pulse*.038*dx*dx;
+          moved[k+2]=pivotZ+s*dx+c*dz;
+          lit[k]=c*normals[k]-s*normals[k+2];
+          lit[k+2]=s*normals[k]+c*normals[k+2];
         }
       }
     }

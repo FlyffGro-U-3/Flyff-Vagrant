@@ -153,7 +153,7 @@ function getEnhanceVisualSpec(enhanceLevel: number): {
 }
 
 export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color?: number, strength?: number): void {
-  if ((enhanceLevel < 3 && color === undefined) || !mesh.material) return;
+  if ((enhanceLevel < 3 && color === undefined && strength === undefined) || !mesh.material) return;
   const spec = getEnhanceVisualSpec(enhanceLevel);
   const applyToMat = (mat: Material): Material => {
     const cloned = mat.clone(`${mat.name}_enh_${enhanceLevel}_${Math.random().toString(36).slice(2, 6)}`);
@@ -171,7 +171,13 @@ export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color
       (cloned as StandardMaterial).emissiveColor = (cloned as StandardMaterial).emissiveColor.add(Color3.Lerp(highlight, spec.color, 0.15).scale((strength ?? spec.emissive) * 0.24));
     }
     if ('specularColor' in cloned) {
-      (cloned as StandardMaterial).specularColor = highlight.scale(spec.specular * 0.6);
+      (cloned as StandardMaterial).specularColor = highlight.scale(strength === undefined ? spec.specular * .6 : .035);
+    }
+    if (strength !== undefined && cloned instanceof PBRMaterial) {
+      // Leave the model's source textures intact and keep highlights below the painted detail.
+      cloned.metallic = 0;
+      cloned.roughness = Math.max(.85, cloned.roughness ?? 0);
+      cloned.emissiveIntensity *= .45;
     }
     return cloned;
   };
@@ -654,14 +660,14 @@ export class EquipmentAppearance {
         if (m.material) {
           m.material.backFaceCulling = false;
         }
-        applyEnhanceGlow(m, wingItem?.enhanceLevel ?? evoTier * 3, undefined, wingEffectStrength(wingItem?.enhanceLevel ?? 0));
+        applyEnhanceGlow(m, wingItem?.enhanceLevel ?? evoTier * 3, undefined, .32 * wingEffectStrength(wingItem?.enhanceLevel ?? 0));
         m.metadata = { ...(m.metadata || {}), equipmentFile: tag, dynamicGear: true, gearSlot: 'wings', evoTier };
         m.setEnabled(true);
         actor.outfit.meshes.push(m);
         actor.gear.wings.meshes.push(m);
       }
 
-      const fan=actor.wingRig.addFeathers(baseName,.92 + .20 * (evoFactor-1),wingEffectStrength(wingItem?.enhanceLevel ?? 0));
+      const fan=actor.wingRig.addFeathers(baseName,1.04 + .14 * (evoFactor-1),wingEffectStrength(wingItem?.enhanceLevel ?? 0));
       actor.gear.wings.meshes.push(fan);
       actor.wingRig.addSkinned(container.transformNodes, wingBackAnchor);
       actor.wingAnimations = [...container.animationGroups];
@@ -748,8 +754,9 @@ export class EquipmentAppearance {
         light.parent = wingSocket;
         light.diffuse = col;
         light.specular = col;
-        light.intensity = 0.28 * glow;
-        light.range = 4.5 + evoTier * 3.0;
+        light.intensity = 0.10 * glow;
+        light.range = 3 + evoTier * .5;
+        light.includedOnlyMeshes = [...actor.gear.wings.meshes];
         actor.wingLight = light;
       } catch {
         // ignore in headless
@@ -765,14 +772,14 @@ export class EquipmentAppearance {
         ps.emitter = wingSocket as unknown as AbstractMesh;
         ps.minEmitBox = new Vector3(-(.42 + evoTier * .24), -0.25, -0.25);
         ps.maxEmitBox = new Vector3(0.42 + evoTier * .24, 0.45 * evoTier, 0.25);
-        ps.color1 = new Color4(col.r, col.g, col.b, 0.75);
-        ps.color2 = new Color4(1, 0.96, 0.8, 0.5);
+        ps.color1 = new Color4(col.r, col.g, col.b, 0.43);
+        ps.color2 = new Color4(col.r, col.g, col.b, 0.26);
         ps.colorDead = new Color4(col.r, col.g, col.b, 0);
         ps.minSize = 0.035;
-        ps.maxSize = .15 + evoTier * .025;
+        ps.maxSize = .082 + evoTier * .012;
         ps.minLifeTime = 0.45;
         ps.maxLifeTime = 1.1;
-        ps.emitRate = 40;
+        ps.emitRate = 24;
         ps.blendMode = ParticleSystem.BLENDMODE_ADD;
         ps.gravity = new Vector3(0, 0.35, 0);
         ps.emitRate *= glow;
