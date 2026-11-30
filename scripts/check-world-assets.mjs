@@ -114,15 +114,21 @@ for (const family of Object.values(equipment.sets)) {
 
 const wingClips = await readJSON('animaciones/alas.json');
 await asset('animaciones/alas.json');
-assert.deepEqual(Object.keys(wingClips), ['IdleAlas', 'Despegue', 'Vuelo', 'Flotar']);
+await asset('animaciones/movimientos.f32');
+const bytes=await readFile(new URL('animaciones/movimientos.f32',root));
+const packed=new Float32Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/4);
+assert.equal(Object.keys(wingClips).length,48);
+assert(packed.every(Number.isFinite));
+let offset=0;
 for (const [name, { times, tracks }] of Object.entries(wingClips)) {
   assert(times[0] === 0 && times.every((time, i) => !i || time > times[i-1]), name);
-  assert.equal(Object.keys(tracks).length, 29, name);
-  for (const [track, samples] of Object.entries(tracks)) {
-    assert.equal(samples.length, times.length * (track.endsWith('.rotation') ? 4 : 3), track);
-    assert(samples.every(Number.isFinite), track);
+  assert.equal(Object.keys(tracks).length, 26, name);
+  for (const [track, start] of Object.entries(tracks)) {
+    assert.equal(start,offset);
+    offset+=times.length*(track.endsWith('.rotation')?4:3);
   }
 }
+assert.equal(offset,packed.length);
 
 const {wingCatalog} = JSON.parse(await readFile(new URL('../ADMIN/items.json',import.meta.url),'utf8'));
 assert.equal(new Set(wingCatalog.map(w=>w.glb)).size,wingCatalog.length);

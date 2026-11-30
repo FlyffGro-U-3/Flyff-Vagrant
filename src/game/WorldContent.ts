@@ -1,5 +1,5 @@
 import { ReferenceFlightPose } from './content/ReferenceFlightPose';
-import { type WingClipName } from './content/WingClip';
+import { loadReferenceClips, clipDuration, type WingClipName } from './content/WingClip';
 import { WingFlightPose, type WingPose } from './content/WingFlightPose';
 import { craterMaterial } from './content/CraterSurface';
 import { findHeroAppearance, heroAppearanceName, heroAppearancePath } from '../data/heroAppearances';
@@ -150,6 +150,9 @@ export class FlyffActor {
   private referencePose?: ReferenceFlightPose;
   private referenceClip?: WingClipName;
   private referenceTime = 0;
+  private referenceAction = '';
+  private referenceSequence: WingClipName[] = [];
+  private referenceLoop = true;
   private combatMotion: HeroMotion | null = null;
   private wingMode: 'stand' | 'walk' | 'landing' | '' = '';
 
@@ -160,7 +163,7 @@ export class FlyffActor {
     const restorePose = scene.onBeforeAnimationsObservable.add(() => { this.wingRig?.restore(); this.referencePose?.restore(); this.flightPose?.restore(); this.combatMotion?.restore(); });
     const followSpine = scene.onAfterAnimationsObservable.add(() => {
       this.combatMotion?.pose();
-      const reference = this.referenceClip && this.gear.wings?.equipped ? this.referencePose : undefined;
+      const reference = this.referenceClip ? this.referencePose : undefined;
       if (reference) reference.apply(this.referenceClip!, this.referenceTime);
       else if (this.airbornePose) this.flightPose?.apply(this.airbornePose, this.wingPhase);
       this.wingRig?.update(this.wingPhase, this.wingMode === 'walk' || this.wingMode === 'landing', reference?.frame);
@@ -192,6 +195,7 @@ export class FlyffActor {
   }
 
   public async load(): Promise<void> {
+    await loadReferenceClips();
     const splitPath = (rel: string) => {
       const full = `./flyff-vagrant/${rel}`;
       const idx = full.lastIndexOf('/');
@@ -271,12 +275,31 @@ export class FlyffActor {
   }
 
   public playClip(name: string, loop = true): number {
-    const clip = name === 'wing-takeoff' ? 'Despegue' : name === 'wing-hover' ? 'Flotar' : name === 'wing-glide' ? 'Vuelo' :
-      name === 'idle' && this.gear.wings?.equipped ? 'IdleAlas' : undefined;
-    if (this.referenceClip !== clip) this.referenceTime = 0;
-    this.referenceClip = clip;
+    const action=name==='idle' && this.gear.wings?.equipped ? 'wing-idle' : name;
+    if(action!==this.referenceAction || !loop) {
+      const sequence:Record<string,WingClipName[]> = {
+        idle:['IdleEspera01','IdleEspera02','IdleEspera03','IdleEspera04','IdleEspera05','IdleEspera06'],
+        'wing-idle':['IdleAlasTierra','AleteoTierra'], walk:['Caminar'], run:['Correr'],
+        'wing-takeoff':['TransicionTierraVuelo','Despegue','AleteoDespegue'], 'wing-hover':['Flotar','AleteoFlotar'],
+        'wing-glide':['Vuelo','AleteoVuelo'], 'wing-fast':['VueloRapido'], 'wing-land':['AterrizajeAlas'],
+        'wing-down':['Descenso'], 'pickup-low':['AgacharseRecoger'], 'pickup-stand':['RecogerDePie'],
+        'pickup-dive':['DescenderRecogerSuelo'], 'pickup-air':['DescenderRecogerAire'],
+      };
+      const power=/^power_(\d+)$/.exec(action);
+      if(power) {
+        const slot=Number(power[1]);
+        const cls=this.config.classId;
+        const near=cls==='DK'||cls==='DL'||(cls==='MG' && [0,5,11].includes(slot));
+        sequence[action]=[(('Ataque'+(near?'Cercano':'Lejano'))+String(slot+1).padStart(2,'0')) as WingClipName];
+      }
+      this.referenceSequence=sequence[action] ?? [];
+      this.referenceTime=0;this.referenceClip=this.referenceSequence[0];
+      this.referenceAction=action;this.referenceLoop=loop;
+    }
+    const clip=this.referenceClip;
     this.airbornePose = name === 'wing-glide' || name === 'wing-hover' || name === 'wing-land' ? name : undefined;
-    if (this.airbornePose || clip) name = 'idle';
+    // Keep the native animation running underneath the retargeted joints.
+    if (this.airbornePose || (clip && !this.hasClip(name))) name = 'idle';
     if (this.activeClip === name && loop && this.outfit.animations.some(g => g.name === name && g.isPlaying)) return 0;
     const lower = name.toLowerCase();
     const group =
@@ -299,6 +322,7 @@ export class FlyffActor {
       return 0;
     }
     const fps = group.targetedAnimations[0]?.animation.framePerSecond || 30;
+    if (clip && !loop) return clipDuration(clip);
     return Math.max(0.16, (group.to - group.from) / (fps * (loop ? 1 : 1.18)));
   }
 
@@ -383,7 +407,17 @@ export class FlyffActor {
   }
 
   public update(dt: number, groundInfo: { height?: number } = { height: 0 }): void {
-    if (this.referenceClip) this.referenceTime += dt;
+    if (this.referenceClip) {
+      this.referenceTime+=dt;
+      const duration=clipDuration(this.referenceClip);
+      if(this.referenceTime>=duration) {
+        const next=this.referenceSequence.indexOf(this.referenceClip)+1;
+        if(next<this.referenceSequence.length || this.referenceLoop) {
+          this.referenceClip=this.referenceSequence[next%this.referenceSequence.length];
+          this.referenceTime%=duration;
+        } else this.referenceTime=duration-0.000001;
+      }
+    }
     this.combatMotion?.tick(dt);
     const normalizedGround = { height: groundInfo.height ?? 0 };
     for (let i = this.fragments.length - 1; i >= 0; i--) {

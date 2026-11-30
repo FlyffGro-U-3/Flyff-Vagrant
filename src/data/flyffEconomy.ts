@@ -3,7 +3,7 @@ import type { ItemSlot, MonsterSpawnDef, MuItem, ShopItemDef } from '../types/ga
 
 export interface GearBonuses {
   defensePct?: number; blockPct?: number; hpPct?: number; hp?: number; hpRecoveryPct?: number;
-  str?: number; critPct?: number; critDamagePct?: number; accuracyPct?: number; evasionPct?: number;
+  physicalAttack?: number; magicAttack?: number; allAttack?: number; str?: number; critPct?: number; critDamagePct?: number; accuracyPct?: number; evasionPct?: number;
   ignoreDefensePct?: number; reflectPct?: number;
 }
 
@@ -175,7 +175,7 @@ export function rollFlyffDrops(monster: Pick<MonsterSpawnDef, 'id' | 'name' | 'l
   return withJewels();
 }
 
-const bonusSources = Object.keys({ hp:0, hpPct:0, hpRecoveryPct:0, defensePct:0, blockPct:0, str:0, critPct:0,
+const bonusSources = Object.keys({ physicalAttack:0, magicAttack:0, allAttack:0, hp:0, hpPct:0, hpRecoveryPct:0, defensePct:0, blockPct:0, str:0, critPct:0,
   critDamagePct:0, accuracyPct:0, evasionPct:0, ignoreDefensePct:0, reflectPct:0 } satisfies Record<keyof GearBonuses, number>) as (keyof GearBonuses)[];
 
 export function equippedGearBonuses(items: readonly MuItem[]): GearBonuses {

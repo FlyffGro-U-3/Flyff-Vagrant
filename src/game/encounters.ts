@@ -53,6 +53,7 @@ export const MONSTER_WANDER_RADIUS = 6;
 export interface HuntingRegion {
   id: string;
   count: number;
+  groupSize?: number;
   contains(x: number, z: number): boolean;
   allows(x: number, z: number): boolean;
 }
@@ -71,11 +72,12 @@ export function populateRegionalCamps(size: number, regions: readonly HuntingReg
     const region = regions.find(candidate => candidate.contains(x, z));
     if (!region) return;
     const members = result.get(region.id)!;
-    if (members.length >= region.count * CAMP_SIZE) return;
+    const groupSize=region.groupSize ?? CAMP_SIZE;
+    if (members.length >= region.count * groupSize) return;
     for (const other of centers.near(x, z, pitch)) {
       if ((other.x - x) ** 2 + (other.z - z) ** 2 < (pitch - 1e-8) ** 2) return;
     }
-    const camp = members.length / CAMP_SIZE;
+    const camp = members.length / groupSize;
     const group: CampMember[] = [];
     let site: SpawnSite | undefined;
     let closest = (pitch / 2) ** 2;
@@ -86,7 +88,7 @@ export function populateRegionalCamps(size: number, regions: readonly HuntingReg
         site = candidate;
       }
     }
-    for (let i = 0; i < CAMP_SIZE; i++) {
+    for (let i = 0; i < groupSize; i++) {
       const heading = (x + z) % (Math.PI * 2) + i * 2.399963;
       const radius = Math.sqrt(i) * CAMP_MEMBER_STEP;
       const mx = x + Math.cos(heading) * radius, mz = z + Math.sin(heading) * radius;

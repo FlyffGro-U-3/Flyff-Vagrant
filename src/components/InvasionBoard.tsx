@@ -29,7 +29,7 @@ export function InvasionBoard() {
             </button>
             {expanded && <div className="px-3 pb-3 text-sm">
               <ShopModel item={{id:e.id,name:e.name,slot:'weapon',setName:'',enhanceLevel:0}} file={e.model}/>
-              <p>{getMapById(e.map).name} · Cinco jefes dispersos</p>
+              <p>{getMapById(e.map).name} · {e.count} jefes dispersos</p>
               <p>{w.active?'Activa hasta':'Comienza'} {new Date(w.active?w.end:w.next).toLocaleString()} · {INVASION_DURATION/60000} min</p>
               <p>Vida: {stats.hp.toLocaleString()} · Daño cercano: {stats.attack.toLocaleString()} · Daño a distancia: {stats.ranged.toLocaleString()}</p>
               <p>Premio al último golpe: {e.zen.toLocaleString()} Zen · {e.levels} niveles · {e.points} puntos</p>

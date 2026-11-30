@@ -8,19 +8,20 @@ export class ReferenceFlightPose {
   readonly frame = new WingClipFrame();
   private readonly joints: Joint[] = [];
   private readonly hips?: TransformNode;
-  private readonly hipsScale: number;
-  private originalHeight?: number;
+  private readonly originalPosition=Vector3.Zero();
+  private readonly positionDelta=Vector3.Zero();
+  private posed=false;
   private readonly relative = Matrix.Identity();
   private readonly inverse = Matrix.Identity();
   private readonly delta = Matrix.Identity();
   private readonly q = Quaternion.Identity();
+  private readonly rootRotation = Matrix.Identity();
   private readonly axis = Vector3.Zero();
 
   constructor(nodes: TransformNode[], private readonly actor: TransformNode) {
     const inverse = actor.computeWorldMatrix(true).clone().invert();
     const find = (name: string) => nodes.find(node => node.name === 'Bip02' + (name ? ' ' + name : ''));
     this.hips = find('');
-    this.hipsScale = (this.hips?.position.y ?? .855) / .855;
 
     const add = (name: string, bone: string, parent: number, direction?: {child: string; axis: Vector3}) => {
       const node = find(bone);
@@ -63,21 +64,32 @@ export class ReferenceFlightPose {
   }
 
   restore() {
-    if (this.originalHeight === undefined) return;
-    if (this.hips) this.hips.position.y = this.originalHeight;
+    if (!this.posed) return;
+    this.hips?.position.copyFrom(this.originalPosition);
     for (const j of this.joints) j.node.rotationQuaternion!.copyFrom(j.original);
-    this.originalHeight = undefined;
+    this.posed=false;
   }
 
   apply(name: WingClipName, time: number) {
     this.frame.set(name, time);
-    this.originalHeight = this.hips?.position.y ?? 0;
-    if (this.hips) this.hips.position.y += (this.frame.height('hips') - .855) * this.hipsScale + this.frame.visualLift(name);
+    this.posed=true;
     const actor = this.actor.computeWorldMatrix(true);
+    if(this.hips) {
+      this.originalPosition.copyFrom(this.hips.position);
+      this.positionDelta.set(this.frame.translation('hips',0)+this.frame.translation('root',0),
+        this.frame.translation('hips',1)-.855+this.frame.visualLift(name),
+        this.frame.translation('hips',2)+this.frame.translation('root',2));
+      Vector3.TransformNormalToRef(this.positionDelta,actor,this.positionDelta);
+      (this.hips.parent as TransformNode).computeWorldMatrix(true).invertToRef(this.inverse);
+      Vector3.TransformNormalToRef(this.positionDelta,this.inverse,this.positionDelta);
+      this.hips.position.addInPlace(this.positionDelta);
+    }
+    this.frame.rotation('root',this.q);
+    this.q.toRotationMatrix(this.rootRotation);
     for (const {name, parent, node, neutral, world, original} of this.joints) {
       this.frame.rotation(name, this.q);
       this.q.toRotationMatrix(world);
-      if (parent >= 0) world.multiplyToRef(this.joints[parent].world, world);
+      world.multiplyToRef(parent >= 0 ? this.joints[parent].world : this.rootRotation, world);
       // Transform the posed neutral basis back into the actual parent space.
       // Matrices preserve the reflection of the Babylon glTF import.
       original.copyFrom(node.rotationQuaternion!);

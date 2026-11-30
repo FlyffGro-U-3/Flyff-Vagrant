@@ -25,6 +25,7 @@ export interface TradeTransferPayload {
 }
 
 export interface EventRewardPayload {
+  drops?:EventDrop[];
   killer: string;
   winner: string;
   zenBonus: number;
@@ -39,7 +40,7 @@ export interface LocalSyncCallbacks {
   onRoomState?: (room: RoomState) => void;
   onMobState?: (id:string,hp:number,mapId:string,reward:boolean,eventKill?:string,drops?:EventDrop[])=>void;
   onEventClaimed?:(drop:EventDrop,winner:string)=>void;
-  lookupMob?:(peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number;x?:number;z?:number}|null;
+  lookupMob?:(peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number;isBoss?:boolean;x?:number;z?:number}|null;
   onPeerMoved?: (peer: RoomPeer) => void;
   onBossHp?: (bossHp: number, bossMaxHp: number) => void;
   onEventCompleted?: (room: RoomState, reward: EventRewardPayload) => void;
@@ -188,8 +189,8 @@ export class LocalSyncManager {
     this.send({ type: 'event:start', eventType });
   }
 
-  public damageBoss(damage: number, attackerName: string): void {
-    this.send({ type: 'event:damage_boss', damage, attackerName });
+  public damageBoss(damage: number, attackerName: string,mobId:string): void {
+    this.send({ type: 'event:damage_boss', damage, attackerName,mobId });
   }
 
   public acknowledgeTrade(tradeId: string): void {

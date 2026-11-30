@@ -1,4 +1,4 @@
-"""Extract animation tracks only from FlyffGro-U-3/Animaciones-de-alas- (4b085e5)."""
+"""Extract animation tracks only from FlyffGro-U-3/Animaciones-de-alas- (15f0c6cc)."""
 import json
 from pathlib import Path
 import struct
@@ -31,13 +31,19 @@ def tracks(path):
 
 if __name__ == '__main__':
     data = tracks(sys.argv[1])
-    assert list(data) == ['IdleAlas', 'Despegue', 'Vuelo', 'Flotar']
+    assert len(data) == 48
     for other in sys.argv[2:]:
-        assert tracks(other) == data, 'Animation variant does not match'
-    # Short decimal representation keeps all source samples to subpixel precision.
-    def compact(value):
-        if isinstance(value, dict):
-            return {k: compact(v) for k,v in value.items()}
-        return [round(n, 7) for n in value]
-    out = Path(__file__).resolve().parents[2] / 'public/flyff-vagrant/animaciones/alas.json'
-    out.write_text(json.dumps(compact(data), separators=(',', ':')) + '\n')
+        for name, clip in tracks(other).items():
+            assert clip == data[name], name
+    # Retain source Float32 samples exactly, without shipping the demo meshes.
+    folder = Path(__file__).resolve().parents[2] / 'public/flyff-vagrant/animaciones'
+    buf = bytearray()
+    index = {}
+    for name, clip in data.items():
+        offsets = {}
+        for channel, samples in clip['tracks'].items():
+            offsets[channel] = len(buf)//4
+            buf.extend(struct.pack(f'<{len(samples)}f', *samples))
+        index[name] = {'times': clip['times'], 'tracks': offsets}
+    (folder/'movimientos.f32').write_bytes(buf)
+    (folder/'alas.json').write_text(json.dumps(index, separators=(',', ':'))+'\n')

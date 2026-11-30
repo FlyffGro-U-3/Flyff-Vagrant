@@ -107,6 +107,7 @@ import { WorldAdminPanel } from './components/WorldAdminPanel';
 import { isStandaloneApp } from './components/PWAInstallButton';
 import { ADMIN_USERNAME, closeWorldAdmin, openWorldAdmin, getLiveWorld, refreshLiveWorld } from './services/liveWorldService';
 import { ClassicLoginFlow } from './components/ClassicLoginFlow';
+import { unlockLevel, combatReach } from './game/huntingRules';
 import { MapWarpModal } from './components/MapWarpModal';
 import { MuHudOverlay, type WorldTelemetryInfo } from './components/MuHudOverlay';
 import { MuInventoryModal } from './components/MuInventoryModal';
@@ -504,8 +505,9 @@ export default function App() {
 
     autoStartedRef.current = true;
     const requestedMap = params.get('map') as MapId | null;
-    const targetChar = requestedMap ? { ...character, currentMapId: getMapById(requestedMap).id } : character;
-    if (requestedMap) {
+    const canTravel=requestedMap && character.level>=unlockLevel[getMapById(requestedMap).id];
+    const targetChar = canTravel ? { ...character, currentMapId: getMapById(requestedMap).id } : character;
+    if (canTravel) {
       charRef.current = targetChar;
       setCharacter(targetChar);
       void updateCharacter(targetChar);
@@ -524,7 +526,7 @@ export default function App() {
           targetChar.appearanceId,
         );
         const savedPose =
-          !requestedMap && typeof targetChar.lastX === 'number' && typeof targetChar.lastZ === 'number'
+          !canTravel && typeof targetChar.lastX === 'number' && typeof targetChar.lastZ === 'number'
             ? { x: targetChar.lastX, z: targetChar.lastZ, rotY: targetChar.lastRotY }
             : undefined;
         await engine.loadMap(targetChar.currentMapId || 'flaris', true, savedPose);
@@ -639,7 +641,7 @@ export default function App() {
     const saveCurrentPose = () => {
       const c = charRef.current;
       const pose = engineRef.current?.getHeroPose();
-      if (!c || !pose) return;
+      if (!c || !pose || worldLoadRef.current) return;
       const movedEnough =
         typeof c.lastX !== 'number' ||
         typeof c.lastZ !== 'number' ||
@@ -692,7 +694,7 @@ export default function App() {
         }))};
         if (!roomRef.current && room.hostPeerId !== syncRef.current?.peerId) {
           const host=room.peers.find(p=>p.peerId===room.hostPeerId);
-          if(host && charRef.current) {
+          if(host && charRef.current && charRef.current.level>=unlockLevel[host.currentMapId]) {
             const code=room.code;
             roomMapLoad.current=code;
             pendingRoomHealth.current=[];
@@ -777,6 +779,7 @@ export default function App() {
         setRoomState(room);
         engineRef.current?.setEventActive(false);
         soundSynth.playTradeSync();
+        reward.drops?.forEach(drop=>engineRef.current?.addEventDrop(drop));
         announceEvent(reward.killer);
         const current=charRef.current;
         if (!current || reward.winner!==syncRef.current?.peerId) return;
@@ -1003,7 +1006,7 @@ export default function App() {
           if (item) {
             await addCatalogItem(c, item);
             if (charRef.current?.id === c.id) setItems(await getItemsForCharacter(c.id));
-            pushBanner('+' + item.name, '#60a5fa');
+            pushBanner('+' + drop.label, item.legend==='event'?'#caff57':'#60a5fa');
           }
           return;
         }
@@ -1106,8 +1109,8 @@ export default function App() {
 
         }
       },
-      onBossHitInEvent: (damage) => {
-        syncRef.current?.damageBoss(damage, charRef.current?.name || 'Héroe');
+      onBossHitInEvent: (damage,mobId) => {
+        syncRef.current?.damageBoss(damage, charRef.current?.name || 'Héroe',mobId);
       },
       onFloatingText: (text, color) => {
         pushBanner(text, color);
@@ -1282,10 +1285,9 @@ export default function App() {
   pressAttackRef.current = handlePressAttack;
 
   useEffect(() => {
-    const basic = MU_SKILLS[character?.classType ?? 'DK'][0];
     engineRef.current?.setAutoHuntEnabled(
       helperEnabled && screenStage === 'playing',
-      Math.min(...MU_SKILLS[character?.classType ?? 'DK'].filter(skill => !skill.isBuff).map(skill => skill.range), basic.range) + 1.4,
+      combatReach[character?.classType ?? 'DK'] - .5,
     );
   }, [helperEnabled, screenStage, character?.classType]);
 
@@ -1506,6 +1508,7 @@ export default function App() {
     const engine = engineRef.current;
     if (!character || !engine || worldLoadRef.current) return;
     const mapCfg = getMapById(mapId);
+    if (character.level<unlockLevel[mapId]) {pushBanner('Se abre en el nivel '+unlockLevel[mapId], '#fbbf24');return;}
     if (character.zen < mapCfg.warpZen) {
       pushBanner(`Necesitas ${mapCfg.warpZen.toLocaleString()} Zen para viajar a ${mapCfg.name}`, '#f87171'); return;
     }
@@ -1672,14 +1675,23 @@ export default function App() {
 
   const handlePerformReset = async () => {
     if (!character) return;
-    const res = await performHeroReset(character);
-    if (res.ok) {
-      setCharacter(res.character);
-      soundSynth.playLevelUp();
-      pushBanner(res.message, '#fbbf24');
-    } else {
-      pushBanner(res.message, '#f87171');
-    }
+    if(worldLoadRef.current) return;
+    worldLoadRef.current=true; setWorldLoading(true);
+    setLoadingScene({art:'entrada',label:'Regresando a Flaris'});
+    try {
+      const res = await performHeroReset(character);
+      if (res.ok) {
+        charRef.current=res.character;
+        setCharacter(res.character);
+        engineRef.current?.updateHeroStats(res.character);
+        await engineRef.current?.loadMap('flaris',true);
+        setActiveDrawer('none');
+        soundSynth.playLevelUp();
+        pushBanner(res.message, '#fbbf24');
+      } else {
+        pushBanner(res.message, '#f87171');
+      }
+    } finally {worldLoadRef.current=false;setWorldLoading(false);}
   };
 
   const handleUpgradeSkill = async (skillId: string) => {
@@ -1794,9 +1806,9 @@ export default function App() {
     setNpcStatusMessage('Compraste '+name+' (+0). Las diez piezas están en tu inventario.');
   });
 
-  const handleBuyJewel = async (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', cost: number) => runEconomy(async()=>{
+  const handleBuyJewel = async (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', quantity: number) => runEconomy(async()=>{
     if (!character) return;
-    const res = await buyJewelFromNpc(character, jewel, cost);
+    const res = await buyJewelFromNpc(character, jewel, quantity);
     if (charRef.current?.id !== character.id) return;
     if (res.ok) setCharacter(prev => prev && {...prev, zen: res.character.zen, [jewel]: res.character[jewel]});
     setNpcStatusMessage(res.message);

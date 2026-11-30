@@ -1,3 +1,4 @@
+import { refreshLegend, jewelPrices, jewelLots } from '../data/legendarySets';
 import { validBasket, type TradeBasket, type TradeDecision } from "../services/social";
 import { assetName, validInviteAsset, type InviteOffer, type InviteTransfer } from '../services/inviteTrade';
 import { restoreEquipment } from '../data/madrigalEquipment';
@@ -109,6 +110,21 @@ class MuLorenciaDatabase extends Dexie {
           return restoreEquipment(i,c?.classType??i.classFilter?.[0]??'DK',c?.sex??i.sexFilter??'male');
         }));
         await tx.table('accounts').update(a.id,{vault,updatedAt:Date.now(),isSynced:false});
+      }
+    });
+    this.version(4).stores({}).upgrade(async tx=>{
+      for(const c of await tx.table<MuCharacter>('characters').toArray()){
+        const rows=await tx.table<MuItem>('items').where('charId').equals(c.id).toArray();
+        const items=rows.map(refreshLegend);
+        const changed=items.filter((item,i)=>item!==rows[i]);
+        if(!changed.length) continue;
+        await tx.table('items').bulkPut(changed);
+        await tx.table('characters').put({...applyGearHealth(c,items),equipment:items.filter(i=>i.isEquipped),
+          inventory:items.filter(i=>!i.isEquipped),updatedAt:Math.max(Date.now(),c.updatedAt+1),isSynced:false});
+      }
+      for(const a of await tx.table<MuAccount>('accounts').toArray()){
+        const vault=a.vault?.map(refreshLegend);
+        if(vault?.some((item,i)=>item!==a.vault![i])) await tx.table('accounts').update(a.id,{vault,updatedAt:Math.max(Date.now(),a.updatedAt+1),isSynced:false});
       }
     });
   }
@@ -809,19 +825,20 @@ export async function buyShopSet(character: MuCharacter, pieces: ShopItemDef[]) 
 export async function buyJewelFromNpc(
   character: MuCharacter,
   jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony',
-  cost: number,
+  quantity: number,
 ): Promise<{ ok: boolean; character: MuCharacter; message: string }> {
   await initDexie();
   return db.transaction('rw', db.characters, async () => {
     const current = await db.characters.get(character.id);
-    if (!current || !['bless', 'soul', 'life'].includes(jewel) ||
+    const cost = quantity * (Object.hasOwn(jewelPrices,jewel) ? jewelPrices[jewel as keyof typeof jewelPrices] : 0);
+    if (!jewelLots.includes(quantity) || !current || !['bless', 'soul', 'life'].includes(jewel) ||
         !Number.isSafeInteger(cost) || cost <= 0 || current.zen < cost) {
       return { ok: false, character: current ?? character, message: 'Compra no disponible o Zen insuficiente.' };
     }
-    const updated = { ...current, zen: current.zen - cost, [jewel]: current[jewel] + 1,
+    const updated = { ...current, zen: current.zen - cost, [jewel]: current[jewel] + quantity,
       updatedAt: Math.max(Date.now(), current.updatedAt + 1), isSynced: false };
     await db.characters.put(updated);
-    return { ok: true, character: updated, message: `Adquiriste +1 Jewel of ${jewel.toUpperCase()} por ${cost.toLocaleString()} Zen.` };
+    return { ok: true, character: updated, message: `Adquiriste +${quantity} Jewel of ${jewel.toUpperCase()} por ${cost.toLocaleString()} Zen.` };
   });
 }
 
@@ -945,34 +962,40 @@ export async function performHeroReset(
   character: MuCharacter,
 ): Promise<{ ok: boolean; character: MuCharacter; message: string }> {
   await initDexie();
-  if (character.level < MAX_HERO_LEVEL) {
+  return db.transaction('rw',db.characters,async()=>{
+    const current=await db.characters.get(character.id);
+    if(!current) return {ok:false,character,message:'Personaje no disponible.'};
+    character=current;
+    if (character.level < MAX_HERO_LEVEL) {
+      return {
+        ok: false,
+        character,
+        message: `Necesitas Nivel ${MAX_HERO_LEVEL} para hacer Reset (actual: Nv.${character.level}).`,
+      };
+    }
+    const nextResets = character.resets + 1;
+    const bonusPoints = 450;
+    const saved = await updateCharacter({
+      ...character,
+      level: 1,
+      currentMapId:'flaris', lastX:getMapById('flaris').spawn.x, lastZ:getMapById('flaris').spawn.z, lastRotY:Math.PI,
+      resets: nextResets,
+      xp: 0,
+      xpToNext: getXpRequiredForLevel(1),
+      unspentPoints: character.unspentPoints + bonusPoints,
+      skillPoints: (character.skillPoints ?? 0) + 3,
+      zen: character.zen + 10000,
+      hp: character.maxHp,
+      mp: character.maxMp,
+      sd: character.maxSd,
+      ag: character.maxAg,
+    });
     return {
-      ok: false,
-      character,
-      message: `Necesitas Nivel ${MAX_HERO_LEVEL} para hacer Reset (actual: Nv.${character.level}).`,
+      ok: true,
+      character: saved,
+      message: `¡Reset #${nextResets} completado! +${bonusPoints} Puntos de Atributo, +3 SkillPt y +10,000 Zen.`,
     };
-  }
-  const nextResets = character.resets + 1;
-  const bonusPoints = 450;
-  const saved = await updateCharacter({
-    ...character,
-    level: 1,
-    resets: nextResets,
-    xp: 0,
-    xpToNext: getXpRequiredForLevel(1),
-    unspentPoints: character.unspentPoints + bonusPoints,
-    skillPoints: (character.skillPoints ?? 0) + 3,
-    zen: character.zen + 10000,
-    hp: character.maxHp,
-    mp: character.maxMp,
-    sd: character.maxSd,
-    ag: character.maxAg,
   });
-  return {
-    ok: true,
-    character: saved,
-    message: `¡Reset #${nextResets} completado! +${bonusPoints} Puntos de Atributo, +3 SkillPt y +10,000 Zen.`,
-  };
 }
 
 export async function upgradeSkillRank(
