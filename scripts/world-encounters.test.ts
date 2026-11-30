@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FramePacer } from "../src/game/FramePacer.ts";
 import { CAMP_SIZE, populateRegionalCamps, regionalTemplate, reachableHuntingLand, SpawnGrid } from '../src/game/encounters.ts';
 import { CRATER_NPC_SAFE_RADIUS, inProtectedArea } from '../src/game/worldRegions.ts';
 import { damageAgainstMonster, MONSTER_POWER_ENERGY, monsterCombatStats } from '../src/game/monsterCombat.ts';
@@ -175,4 +176,15 @@ test('continuous ocean covers the four edges without depending on sector loading
   assert.ok(Math.max(...sea.positions!.filter((_,i)=>i%3!==1))>size+950);
   for(const [x,z] of [[20,1500],[3052,1500],[1500,20],[1500,3052]]) assert.equal(coastalGain(size,x,1,z),1);
   assert.equal(coastalGain(size,1500,1,1500),0);
+});
+
+test('display pacing respects 30 and 45 FPS on a jittery 60 Hz display and resumes after suspension', () => {
+  for (const fps of [30, 45, 60]) {
+    const pacer = new FramePacer();
+    const frames = Array.from({ length: 600 }, (_, tick) => tick * 1000 / 60 + Math.sin(tick * 3) * .9)
+      .filter(now => pacer.shouldRender(now, fps));
+    assert.ok(Math.abs(frames.length - 10 * fps) <= 1, `${fps} FPS: ${frames.length} frames`);
+    assert.ok(frames.slice(1).every((now, index) => now - frames[index] < 37));
+    assert.equal(pacer.shouldRender(20_000, fps), true);
+  }
 });
