@@ -37,5 +37,5 @@ export function SetPreview({set,sex}:{set:(typeof SHOP_SETS)[number];sex:'male'|
     return ()=>{stopped=true;actor?.dispose(appearance);scene.dispose();engine.dispose();};
   },[set,sex]);
   return error ? <p className="text-sm text-slate-300">Este dispositivo requiere WebGL para mostrar el set completo en 3D.</p> :
-    <canvas ref={canvas} aria-label={'Set completo: '+set.name} className="aspect-square w-full max-w-80 touch-none"/>;
+    <canvas data-madrigal-art="" ref={canvas} aria-label={'Set completo: '+set.name} className="aspect-square w-full max-w-80 touch-none"/>;
 }

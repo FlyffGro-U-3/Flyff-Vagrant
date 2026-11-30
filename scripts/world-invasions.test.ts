@@ -25,6 +25,6 @@ test('close and ranged invasion attacks scale together with the prescribed healt
   const {invasionCombat}=await import('../src/data/worldInvasions.ts');
   for (const e of INVASIONS){
     const stats=invasionCombat(e,{hp:300,damage:100});
-    assert.deepEqual(stats,{hp:300*4*e.hp,attack:200*e.attack,ranged:270*e.attack});
+    assert.deepEqual(stats,{hp:300*400*e.hp,attack:2000*e.attack,ranged:2700*e.attack});
   }
 });

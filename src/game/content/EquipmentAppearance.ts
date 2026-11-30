@@ -117,6 +117,10 @@ export function detectWingEvoTier(wingItem?: MuItem | null): 1 | 2 | 3 | 4 {
 }
 
 // Soul upgrades change span independently of the model's evolution family.
+export function wingEffectStrength(level: number) {
+  return level >= 13 ? 1 : level >= 11 ? .70 : level >= 6 ? .40 : .25;
+}
+
 export function wingSpanFactor(level: number): number {
   if (level <= 6) return 1;
   if (level <= 9) return 1 + (level - 6) / 3;
@@ -148,7 +152,7 @@ function getEnhanceVisualSpec(enhanceLevel: number): {
   return { emissive: 0.02, specular: 0.15, sparkleRate: 0, color: Color3.FromHexString('#cbd5e1') };
 }
 
-export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color?: number): void {
+export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color?: number, strength?: number): void {
   if ((enhanceLevel < 3 && color === undefined) || !mesh.material) return;
   const spec = getEnhanceVisualSpec(enhanceLevel);
   const applyToMat = (mat: Material): Material => {
@@ -164,7 +168,7 @@ export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color
     }
     mesh.onDisposeObservable.addOnce(() => cloned.dispose(false, false));
     if ('emissiveColor' in cloned) {
-      (cloned as StandardMaterial).emissiveColor = (cloned as StandardMaterial).emissiveColor.add(Color3.Lerp(highlight, spec.color, 0.15).scale(spec.emissive * 0.24));
+      (cloned as StandardMaterial).emissiveColor = (cloned as StandardMaterial).emissiveColor.add(Color3.Lerp(highlight, spec.color, 0.15).scale((strength ?? spec.emissive) * 0.24));
     }
     if ('specularColor' in cloned) {
       (cloned as StandardMaterial).specularColor = highlight.scale(spec.specular * 0.6);
@@ -633,7 +637,7 @@ export class EquipmentAppearance {
         const roots = samples.slice(0, Math.max(1,Math.ceil(samples.length*.05)));
         const pivot = roots.reduce((sum,v)=>sum.addInPlace(v),Vector3.Zero()).scaleInPlace(1/roots.length);
         const halfSpan = Math.max(.1,Math.abs(samples[samples.length-1].x));
-        const fit = .85/halfSpan;
+        const fit = 1.03/halfSpan;
         wingAlign.position.copyFrom(pivot).scaleInPlace(-1);
         wingBackAnchor.scaling.set(fit*evoFactor,fit,fit);
         // Broad feather wings lie flat in the item file. Raise the tips
@@ -649,7 +653,7 @@ export class EquipmentAppearance {
         if (m.material) {
           m.material.backFaceCulling = false;
         }
-        applyEnhanceGlow(m, wingItem?.enhanceLevel ?? evoTier * 3);
+        applyEnhanceGlow(m, wingItem?.enhanceLevel ?? evoTier * 3, undefined, wingEffectStrength(wingItem?.enhanceLevel ?? 0));
         m.metadata = { ...(m.metadata || {}), equipmentFile: tag, dynamicGear: true, gearSlot: 'wings', evoTier };
         m.setEnabled(true);
         actor.outfit.meshes.push(m);
@@ -724,7 +728,7 @@ export class EquipmentAppearance {
   }
 
   private attachWingEffects(actor: FlyffActorLike, wingSocket: TransformNode, evoTier: 1 | 2 | 3 | 4, level: number): void {
-    const glow = level >= 9 ? 1.25 + .25 * Math.min(4, level - 9) : 1;
+    const glow = wingEffectStrength(level);
     const adminOpts = getAdminConfigSync()['item-options'];
     const tierColors: Record<1 | 2 | 3 | 4, Color3> = {
       1: Color3.FromHexString('#7dd3fc'),
@@ -741,7 +745,7 @@ export class EquipmentAppearance {
         light.parent = wingSocket;
         light.diffuse = col;
         light.specular = col;
-        light.intensity = (0.12 + evoTier * 0.07) * glow;
+        light.intensity = 0.90 * glow;
         light.range = 4.5 + evoTier * 3.0;
         actor.wingLight = light;
       } catch {
@@ -765,7 +769,7 @@ export class EquipmentAppearance {
         ps.maxSize = 0.34 + evoTier * 0.08;
         ps.minLifeTime = 0.45;
         ps.maxLifeTime = 1.1;
-        ps.emitRate = 7 + evoTier * 7;
+        ps.emitRate = 72;
         ps.blendMode = ParticleSystem.BLENDMODE_ADD;
         ps.gravity = new Vector3(0, 0.35, 0);
         ps.emitRate *= glow;

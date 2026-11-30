@@ -592,7 +592,6 @@ export default function App() {
     engineRef.current?.setBrightness(gameSettings.brightness);
     engineRef.current?.setFree3dMode(gameSettings.free3dCamera);
     engineRef.current?.setCameraDistance(gameSettings.cameraDistance ?? DEFAULT_CAMERA_DISTANCE);
-    engineRef.current?.setAutoAimAssist(gameSettings.autoAimAssist ?? true);
     engineRef.current?.setTargetFps(gameSettings.targetFps);
   }, [gameSettings]);
 
@@ -1151,7 +1150,6 @@ export default function App() {
     engine.setAudio(settingsRef.current.volume, settingsRef.current.muted);
     engine.setFree3dMode(settingsRef.current.free3dCamera);
     engine.setCameraDistance(settingsRef.current.cameraDistance ?? DEFAULT_CAMERA_DISTANCE);
-    engine.setAutoAimAssist(settingsRef.current.autoAimAssist ?? true);
     engine.setTargetFps(settingsRef.current.targetFps);
 
     if (charRef.current) {
@@ -1876,7 +1874,7 @@ export default function App() {
     return {
       peerId: invitePeerId(c.id),
       name: c.name,
-      worldRevision:getLiveWorld().revision+"|social-v2|camps-v2",
+      worldRevision:getLiveWorld().revision+"|social-v2|camps-v2|invasion-v3",
       classType: c.classType,
       sex: c.sex ?? 'male',
       appearanceId:c.appearanceId,
@@ -2042,7 +2040,6 @@ export default function App() {
             editMode={editMode}
             measuredFps={measuredFps}
             free3dCamera={gameSettings.free3dCamera}
-            autoAimAssist={gameSettings.autoAimAssist ?? true}
             activeEffects={activeEffects}
             targetMonster={targetMonster}
             skillCooldowns={skillCooldowns}

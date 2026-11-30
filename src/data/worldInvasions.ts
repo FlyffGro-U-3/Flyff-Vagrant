@@ -36,6 +36,6 @@ export function invasionSites(event: Invasion, start: number, size: number, safe
 }
 
 export function invasionCombat(event: Invasion, base?: {hp:number;damage:number}) {
-  const attack = (base?.damage ?? 425)*event.attack*2;
-  return {hp:(base?.hp ?? 11400)*event.hp*4, attack, ranged:Math.round(attack*1.35)};
+  const attack = (base?.damage ?? 425)*event.attack*20;
+  return {hp:(base?.hp ?? 11400)*event.hp*400, attack, ranged:Math.round(attack*1.35)};
 }

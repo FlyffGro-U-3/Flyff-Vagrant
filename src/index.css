@@ -153,3 +153,6 @@
 }
 .legend-npc { background-image: linear-gradient(100deg,#ce9cff,#ff76df 65%,#ffd57c); }
 .legend-event { background-image: linear-gradient(100deg,#caff57,#fff278 63%,#ff9b4b); }
+
+canvas[data-madrigal-art], .item-portrait img { filter: url(#madrigal-grade); }
+canvas[data-madrigal-art] { mask-image: radial-gradient(ellipse farthest-corner, black 44%, rgb(0 0 0 / .73) 100%); }

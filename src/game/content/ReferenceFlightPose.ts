@@ -2,7 +2,7 @@ import { Matrix, Quaternion, TransformNode, Vector3 } from '@babylonjs/core';
 import { WingClipFrame, type WingClipName } from './WingClip';
 
 const up = Vector3.UpReadOnly, down = Vector3.DownReadOnly;
-type Joint = { name: string; parent: number; node: TransformNode; neutral: Matrix; world: Matrix; original: Quaternion };
+type Joint = { name: string; parent: number; node: TransformNode; neutral: Matrix; world: Matrix; original: Quaternion; last: Quaternion; transition: Quaternion };
 
 export class ReferenceFlightPose {
   readonly frame = new WingClipFrame();
@@ -11,6 +11,7 @@ export class ReferenceFlightPose {
   private readonly originalPosition=Vector3.Zero();
   private readonly positionDelta=Vector3.Zero();
   private posed=false;
+  private clip?: WingClipName;
   private readonly relative = Matrix.Identity();
   private readonly inverse = Matrix.Identity();
   private readonly delta = Matrix.Identity();
@@ -38,7 +39,7 @@ export class ReferenceFlightPose {
         }
       }
       neutral.setTranslationFromFloats(0,0,0);
-      this.joints.push({name, parent, node, neutral, world: Matrix.Identity(), original: Quaternion.Identity()});
+      this.joints.push({name, parent, node, neutral, world: Matrix.Identity(), original: Quaternion.Identity(), last: node.rotationQuaternion.clone(), transition: node.rotationQuaternion.clone()});
       return this.joints.length - 1;
     };
 
@@ -72,6 +73,12 @@ export class ReferenceFlightPose {
   }
 
   apply(name: WingClipName, time: number) {
+    if (this.clip !== name) {
+      for (const joint of this.joints) joint.transition.copyFrom(this.clip ? joint.last : joint.node.rotationQuaternion!);
+      this.clip = name;
+    }
+    const t = Math.max(0, Math.min(1, time/.14));
+    const blend = t*t*(3-2*t);
     this.frame.set(name, time);
     this.posed=true;
     const actor = this.actor.computeWorldMatrix(true);
@@ -87,7 +94,7 @@ export class ReferenceFlightPose {
     }
     this.frame.rotation('root',this.q);
     this.q.toRotationMatrix(this.rootRotation);
-    for (const {name, parent, node, neutral, world, original} of this.joints) {
+    for (const {name, parent, node, neutral, world, original, last, transition} of this.joints) {
       this.frame.rotation(name, this.q);
       this.q.toRotationMatrix(world);
       world.multiplyToRef(parent >= 0 ? this.joints[parent].world : this.rootRotation, world);
@@ -99,6 +106,8 @@ export class ReferenceFlightPose {
       this.relative.multiplyToRef(actor, this.relative);
       this.relative.multiplyToRef(this.inverse, this.relative);
       this.relative.decompose(this.axis, node.rotationQuaternion!, undefined, node, false);
+      if (blend < 1) Quaternion.SlerpToRef(transition, node.rotationQuaternion!, blend, node.rotationQuaternion!);
+      last.copyFrom(node.rotationQuaternion!);
       node.computeWorldMatrix(true);
     }
   }

@@ -144,5 +144,5 @@ export class WingRig {
 // A strong downstroke gives lift; gravity takes over near the top of each cycle.
 export function flightHeight(phase: number): number {
   const p = Math.min(1, Math.max(0, phase));
-  return 0.35 + 2 * 4 * p * (1 - p);
+  return 1.35 - Math.cos(2 * Math.PI * p);
 }
