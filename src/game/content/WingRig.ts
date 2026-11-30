@@ -1,5 +1,4 @@
 import { Matrix, Mesh, Quaternion, TransformNode, Vector3, VertexBuffer } from '@babylonjs/core';
-import { createFeatherFan } from './FeatherFan.ts';
 import type { WingClipFrame } from './WingClip';
 
 const SEGMENTS = [[.72, '_tip'], [.38, '_mid']] as const;
@@ -29,12 +28,6 @@ export class WingRig {
   private readonly segment = Vector3.Zero();
   private readonly wingRotation = new Map<string, Quaternion>();
   private overridden = false;
-  private fan?: ReturnType<typeof createFeatherFan>;
-
-  addFeathers(file: string, span: number, glow: number) {
-    this.fan = createFeatherFan(this.mount,file,span,glow);
-    return this.fan.mesh;
-  }
   private readonly flex: { mesh: Mesh; rest: Float32Array; animated: Float32Array; width: number }[] = [];
 
   private readonly actor: TransformNode;
@@ -95,7 +88,6 @@ export class WingRig {
       -limit(Math.atan2(this.axis.x, Math.max(.01,this.axis.y))),this.mount.rotationQuaternion!);
     this.back.applyRotationQuaternionToRef(this.mount.rotationQuaternion!, this.offset);
     this.mount.position.addInPlace(this.offset);
-    this.fan?.pose(phase,flying,frame);
     if (frame) {
       for (const {node, track, base, basis, inverse, saved} of this.skinned) {
         saved.copyFrom(node.rotationQuaternion!);
