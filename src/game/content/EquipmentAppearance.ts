@@ -639,7 +639,8 @@ export class EquipmentAppearance {
         const halfSpan = Math.max(.1,Math.abs(samples[samples.length-1].x));
         const fit = 1.03/halfSpan;
         wingAlign.position.copyFrom(pivot).scaleInPlace(-1);
-        wingBackAnchor.scaling.set(fit*evoFactor*1.28,fit*1.10,fit*1.10);
+        const span = .90 + .20 * (evoFactor-1);
+        wingBackAnchor.scaling.set(fit*span,fit*.66,fit*.76);
         // Broad feather wings lie flat in the item file. Raise the tips
         // outward from the centre seam without rotating the actor's spine.
         wingBackAnchor.rotation.x = baseName.includes('feather') ? -.30 : -.12;
@@ -660,6 +661,8 @@ export class EquipmentAppearance {
         actor.gear.wings.meshes.push(m);
       }
 
+      const fan=actor.wingRig.addFeathers(baseName,.92 + .20 * (evoFactor-1),wingEffectStrength(wingItem?.enhanceLevel ?? 0));
+      actor.gear.wings.meshes.push(fan);
       actor.wingRig.addSkinned(container.transformNodes, wingBackAnchor);
       actor.wingAnimations = [...container.animationGroups];
       actor.resetWingMode();
@@ -745,7 +748,7 @@ export class EquipmentAppearance {
         light.parent = wingSocket;
         light.diffuse = col;
         light.specular = col;
-        light.intensity = 0.90 * glow;
+        light.intensity = 0.28 * glow;
         light.range = 4.5 + evoTier * 3.0;
         actor.wingLight = light;
       } catch {
@@ -760,16 +763,16 @@ export class EquipmentAppearance {
         tex.hasAlpha = true;
         ps.particleTexture = tex;
         ps.emitter = wingSocket as unknown as AbstractMesh;
-        ps.minEmitBox = new Vector3(-0.35 * evoTier, -0.25, -0.25);
-        ps.maxEmitBox = new Vector3(0.35 * evoTier, 0.45 * evoTier, 0.25);
+        ps.minEmitBox = new Vector3(-(.42 + evoTier * .24), -0.25, -0.25);
+        ps.maxEmitBox = new Vector3(0.42 + evoTier * .24, 0.45 * evoTier, 0.25);
         ps.color1 = new Color4(col.r, col.g, col.b, 0.75);
         ps.color2 = new Color4(1, 0.96, 0.8, 0.5);
         ps.colorDead = new Color4(col.r, col.g, col.b, 0);
-        ps.minSize = 0.14;
-        ps.maxSize = 0.34 + evoTier * 0.08;
+        ps.minSize = 0.035;
+        ps.maxSize = .15 + evoTier * .025;
         ps.minLifeTime = 0.45;
         ps.maxLifeTime = 1.1;
-        ps.emitRate = 72;
+        ps.emitRate = 40;
         ps.blendMode = ParticleSystem.BLENDMODE_ADD;
         ps.gravity = new Vector3(0, 0.35, 0);
         ps.emitRate *= glow;
