@@ -194,6 +194,7 @@ export interface SkillDef {
   badgeColor: string;
   keyHint: string;
   isBuff?: boolean;
+  support?: import('../data/skillSupport.ts').SupportKind;
   cooldownSec?: number;
   flyffEffect?: string;
   flyffSound?: string;

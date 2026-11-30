@@ -431,12 +431,12 @@ export function computeHeroDefenseMitigation(
 export function createSkillBuffEffect(skill: SkillDef, rank: number): ActiveEffect {
   const duration = 18 + Math.floor(rank / 4);
   const strength = 10 + Math.ceil(rank / 2);
-  const bonus = ['Protection','Crucio Spell'].includes(skill.name) ? {guard:strength} : ['Mental Sign','Water Master','Fire Master'].includes(skill.name) ? {magic:strength} :
-    ['Fast Shot','Eye of the Hawk'].includes(skill.name) ? {speed:strength} : skill.name==='Heal' || skill.name==='Heal Rain' ? {} : {attack:strength};
+  const bonus = skill.support === 'guard' ? {guard:strength} : skill.support === 'magic' ? {magic:strength} :
+    skill.support === 'haste' ? {speed:Math.min(10,strength)} : skill.support === 'heal' ? {} : {attack:strength};
   return {
     id: `buff-${skill.id}`, name: `${skill.shortName} Nv.${rank}`,kind:'buff', bonus,
     statHint:bonus.guard ? `+${strength}% protección` : bonus.magic ? `+${strength}% magia y PM` :
-      bonus.attack ? `+${strength}% ataque` : bonus.speed ? `+${strength}% velocidad` : 'Recupera vida y escudo',
+      bonus.attack ? `+${strength}% ataque` : bonus.speed ? `+${bonus.speed}% velocidad` : 'Recupera vida y escudo',
     color: skill.colorHex,
     remainingSec: duration,
     totalSec: duration,

@@ -187,7 +187,7 @@ export function equippedGearBonuses(items: readonly MuItem[]): GearBonuses {
   for (const item of items) {
     if (!item.isEquipped || (item.durability ?? 100) <= 0) continue;
     for (const key of (item.lifeOptions ?? []).slice(0,4)) add({ [key]: lifeOptions[key][1] });
-    if (item.slot==='pet') add({defensePct:12});
+    if (item.slot==='pet' && !item.gearBonus) add({defensePct:12});
     if (item.gearBonus) add(item.gearBonus);
     if (item.setBonus && armorSlots.some(([slot]) => slot === item.slot)) {
       const set = sets.get(item.setName) ?? { slots: new Set(), bonus: item.setBonus };

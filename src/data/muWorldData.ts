@@ -1,3 +1,4 @@
+import { companionCatalog } from './companionGear.ts';
 import npcConfig from '../../ADMIN/npcs.json' with { type:'json' };
 import worldRules from '../../ADMIN/world-rules.json' with { type: 'json' };
 import type { HeroClass, MapDef, MapId, MonsterSpawnDef, MuItem, NpcDef, ShopItemDef } from '../types/game';
@@ -227,23 +228,7 @@ export const MU_SHOP_CATALOG: ShopItemDef[] = [
     zenCost: 4200,
     vendorRoles: ['magic', 'potion', 'chaos_goblin'],
   },
-  {
-    id: 'shop_pet_angel',
-    name: 'Baby Aibatt',
-    slot: 'pet',
-    category: 'pet',
-    setName: 'Mascotas de Flaris',
-    rarity: 'excellent',
-    enhanceLevel: 5,
-    minDmg: 8,
-    maxDmg: 14,
-    defense: 22,
-    magicPower: 14,
-    luck: true,
-    excellentOpt: 'Protección: defensa +12%',
-    zenCost: 3900,
-    vendorRoles: ['potion', 'chaos_goblin'],
-  },
+  ...companionCatalog,
 ];
 
 export function getItemVisualSpec(item: MuItem): {

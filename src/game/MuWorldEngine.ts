@@ -1,4 +1,4 @@
-import { earnsHuntingXp, unlockLevel, combatReach, agilityMovementMultiplier } from './huntingRules';
+import { earnsHuntingXp, unlockLevel, combatReach, groundMovementSpeed } from './huntingRules';
 import { drawEventPieces, formatEquipmentName } from '../data/legendarySets';
 import type { EventDrop } from '../services/eventDrops';
 import { clipDuration, TAKEOFF_DURATION } from './content/WingClip';
@@ -45,6 +45,7 @@ import { MU_SKILLS, skillPresentation } from '../data/muSkillsAndClasses';
 import { soundSynth } from './soundSynth';
 import { DEFAULT_CAMERA_DISTANCE, type LootFilterSettings } from './worldPhysicsMath';
 import { BESTIARY, SPECIES_BY_ID, type MonsterElement, type AttackStyle } from '../data/bestiary';
+import { playHeroSignature } from './HeroSignature';
 import { creatureFx } from './CreatureEffects';
 import { MU_MAPS, getMapById } from '../data/muWorldData';
 import { getAdminConfigSync, loadAdminConfig } from '../services/adminConfigService';
@@ -883,12 +884,10 @@ export class MuWorldEngine {
   }
 
   private resolveImpact(skill: SkillDef, baseStatPower: number) {
-    const {style,effect,sound,element}=skillPresentation(this.heroStats?.classType ?? 'DK',skill);
+    const {style,effect,sound,ranged,slot}=skillPresentation(this.heroStats?.classType ?? 'DK',skill);
     const origin = new Vector3(this.heroX, this.heroY + this.hoverOffset + 0.9, this.heroZ);
     const forward = new Vector3(Math.sin(this.heroRotY), 0, Math.cos(this.heroRotY));
     const reach = skill.range;
-    const cls = this.heroStats?.classType ?? 'DK';
-    const ranged = !skill.isBuff && (cls === 'DW' || cls === 'ELF' || (cls === 'MG' && style !== 'cleave'));
     const targetMob = skill.isBuff ? null : this.findNearestTarget(reach,1,ranged);
 
     if (targetMob && !this.isInSafeCity()) {
@@ -902,15 +901,12 @@ export class MuWorldEngine {
       ? new Vector3(targetMob.x, this.mobY(targetMob) + 0.65, targetMob.z)
       : skill.isBuff ? origin : origin.add(forward.scale(ranged ? reach : 2.4));
 
-    if (ranged) {
-      const bolt = creatureFx(this.scene, this.creatureEffectsRoot, origin, fxPos, element, 'bolt');
-      window.setTimeout(() => bolt.dispose(), 360);
-    }
-    void this.flyff.fx.play(effect, fxPos, 1.05, {
-      colorHex: skill.colorHex,
-      casterPos: ranged ? origin : undefined,
-      targetPos: fxPos,
-    });
+    const visualTarget = ranged || skill.isBuff ? fxPos : origin.add(new Vector3(Math.sin(this.heroRotY)*1.25,0,Math.cos(this.heroRotY)*1.25));
+    // The authored particles play at the target. A separate animated shape
+    // bridges caster and target, so delayed texture loads never hide the shot.
+    playHeroSignature(this.scene,this.creatureEffectsRoot,origin,visualTarget,
+      this.heroStats?.classType ?? 'DK',slot,skill.colorHex,ranged,skill.support);
+    void this.flyff.fx.play(effect, visualTarget, 1.05, { colorHex: skill.colorHex });
     soundSynth.playSkill(sound);
 
     if (skill.isBuff) {
@@ -1876,8 +1872,7 @@ export class MuWorldEngine {
     const moving = len > 0.08;
 
     if (moving) {
-      const speedMult = (1 + this.activeBonuses.speedBonusPct / 100) * wingSpeedMult;
-      const speed = baseSpeed * agilityMovementMultiplier(this.heroStats?.agi ?? 0) * speedMult * Math.min(1, len);
+      const speed = groundMovementSpeed(baseSpeed,this.activeBonuses.speedBonusPct) * wingSpeedMult * Math.min(1, len);
       // ArcRotate alpha points from target to camera. Project screen right/up onto the ground.
       const a = this.camera.alpha;
       const nx = (-Math.sin(a) * moveX - Math.cos(a) * moveZ) / len;

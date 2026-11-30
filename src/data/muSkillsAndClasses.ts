@@ -1,3 +1,4 @@
+import { supportDescriptions, supportSlots } from './skillSupport.ts';
 import { combatReach } from '../game/huntingRules.ts';
 import finalSkills from './finalJobSkills.json' with {type:'json'};
 import { madrigalPiece } from './madrigalEquipment.ts';
@@ -564,7 +565,10 @@ export const MU_SKILLS: Record<HeroClass, SkillDef[]> = Object.fromEntries(
     RAW_SKILLS[cls].map((sk,i) => {
       const rules: Record<string, Partial<Pick<SkillDef, 'mpCost' | 'agCost' | 'damageMultiplier' | 'cooldownSec'>>> = skillRules.classes[cls].skillOverrides;
       const media=finalSkills[cls][i];
-      return { ...sk, ...rules[sk.id], range: sk.isBuff ? sk.range : combatReach[cls], name:media.name,shortName:media.name,flyffEffect:media.effect,flyffSound:media.sound, badgeColor: sk.badgeColor || sk.colorHex };
+      const support = supportSlots[cls][i];
+      return { ...sk, ...rules[sk.id], support, isBuff:!!support, range:support ? 1 : combatReach[cls],
+        description: support ? supportDescriptions[support] : sk.description,
+        name:media.name,shortName:media.name,flyffEffect:media.effect,flyffSound:media.sound, badgeColor: sk.badgeColor || sk.colorHex };
     }),
   ]),
 ) as Record<HeroClass, SkillDef[]>;
@@ -583,12 +587,14 @@ const ELEMENT_LABELS: Record<MonsterElement, string> = {
 
 export function skillPresentation(classType: HeroClass, skill: SkillDef) {
   const slot = Math.max(0, Number(skill.keyHint) - 1) || 0;
-  const [element, style] = SKILL_ELEMENTS[classType][slot] ?? FINAL_TECHNIQUES[classType][slot-7] ?? SKILL_ELEMENTS[classType][0];
+  const [element, authoredStyle] = SKILL_ELEMENTS[classType][slot] ?? FINAL_TECHNIQUES[classType][slot-7] ?? SKILL_ELEMENTS[classType][0];
+  const ranged = !skill.isBuff && (classType === 'DW' || classType === 'ELF' || (classType === 'MG' && authoredStyle !== 'cleave'));
   const [effect, sound] = RECIPES[classType][slot] ?? RECIPES[classType][0];
   return {
     element,
     label: ELEMENT_LABELS[element],
-    style: skill.isBuff ? 'greeting' as const : style,
+    style: skill.isBuff ? 'greeting' as const : ranged ? authoredStyle : authoredStyle==='bolt' ? 'cleave' : authoredStyle,
+    ranged, slot,
     effect: skill.flyffEffect || effect,
     sound: skill.flyffSound || sound,
     icon: `./flyff-vagrant/ui/skill-${classType}-${slot}.webp`,

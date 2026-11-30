@@ -25,7 +25,7 @@ export type ArtisanWeapon = {
 
 const weapons = new Map<string, ArtisanWeapon>();
 const armamentPaths = new Map<string,string>();
-export const setArmament = (name: string) => armamentPaths.get(name.replace(/ · Ascensión$/, ''));
+export const setArmament = (name: string) => armamentPaths.get(name.replace(/ · Ascensión(?: Estelar)?$/, ''));
 const armor = new Map<string, { base: string; color: number }>();
 export const ARTISAN_CATALOG: ShopItemDef[] = [];
 const armorSlots: [ItemSlot,string][] = [
@@ -105,10 +105,10 @@ ARTISAN_CATALOG.push({
 });
 
 export const EVENT_SET_SUFFIX = ' · Ascensión';
-export function artisanWeapon(name?: string) { return name ? weapons.get(name.replace(/ · Ascensión$/, '')) : undefined; }
+export function artisanWeapon(name?: string) { return name ? weapons.get(name.replace(/ · Ascensión(?: Estelar)?$/, '')) : undefined; }
 export function artisanArmor(name?: string) {
   if (!name) return;
-  const base = armor.get(name.replace(/ · Ascensión$/, ''));
-  return base && name.endsWith(EVENT_SET_SUFFIX)
-    ? { ...base, color: (base.color ^ 0x6090af) | 0x383838 } : base;
+  const base = armor.get(name.replace(/ · Ascensión(?: Estelar)?$/, ''));
+  return base && / · Ascensión(?: Estelar)?$/.test(name)
+    ? { ...base, color: (base.color ^ (name.endsWith('Estelar') ? 0xb74093 : 0x6090af)) | 0x383838 } : base;
 }
