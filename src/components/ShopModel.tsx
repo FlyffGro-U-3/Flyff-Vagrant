@@ -44,7 +44,7 @@ export function ShopModel({item,file}:{item:Pick<MuItem, 'id' | 'name' | 'slot' 
         if (!spec) throw Error('Modelo no disponible');
         buildArtisanWeapon(scene,spec);
       }
-      for (const mesh of scene.meshes) if(mesh.isEnabled() && mesh.getTotalVertices()) applyEnhanceGlow(mesh,item.enhanceLevel,artisanArmor(item.setName)?.color);
+      for (const mesh of scene.meshes) if(mesh.isEnabled() && mesh.getTotalVertices()) applyEnhanceGlow(mesh,item.enhanceLevel,artisanArmor(item.setName)?.color ?? artisanWeapon(item.name)?.trim);
       if (!scene.meshes.some(mesh => mesh.isEnabled() && mesh.getTotalVertices())) throw Error('Modelo vacío');
       const {min,max}=scene.getWorldExtends(mesh=>mesh.isEnabled() && mesh.getTotalVertices()>0);
       const radius=Math.max(.01,Vector3.Distance(min,max)*1.65);

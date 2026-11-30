@@ -4,8 +4,7 @@ export const unlockLevel: Record<MapId,number> = { flaris:1, robledal:27, puerto
 export const combatReach: Record<HeroClass,number> = {DK:6,DL:6,DW:20,ELF:20,MG:16};
 export function earnsHuntingXp(hero:number, monster:number) { return Math.abs(hero-monster)<10; }
 
-/** Only movement is tempered; Agility still contributes its full value to stats. */
-export function agilityMovementMultiplier(agility: number): number {
-  const points = Number.isFinite(agility) ? Math.max(0, agility) : 0;
-  return 1 + 0.5 * (points / (180 + points));
+/** Attribute points affect combat only. Temporary movement effects are capped separately. */
+export function groundMovementSpeed(base: number, speedBonus: number) {
+  return base * (1 + Math.min(10, Math.max(-60,speedBonus))/100);
 }

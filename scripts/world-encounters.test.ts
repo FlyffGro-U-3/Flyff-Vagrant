@@ -159,15 +159,20 @@ test('extra camps double the hunting groups without moving the original camps or
   }
 });
 
-test('agility increases movement, with less acceleration and a lower ceiling at high values', async () => {
-  const {agilityMovementMultiplier} = await import('../src/game/huntingRules.ts');
-  const old = (points: number) => 1 + points / (180 + points);
-  assert.equal(agilityMovementMultiplier(0), 1);
-  assert.equal(agilityMovementMultiplier(-50), 1);
-  let previous = 1;
-  for (const points of [25, 100, 180, 1_000, 10_000, 65_535]) {
-    const speed = agilityMovementMultiplier(points);
-    assert.ok(speed > previous && speed < old(points) && speed < 1.5);
-    previous = speed;
-  }
+test('ground speed ignores Agility and caps stacked temporary speed effects',async()=>{
+  const {groundMovementSpeed}=await import('../src/game/huntingRules.ts');
+  assert.equal(groundMovementSpeed(14,0),14);
+  assert.equal(groundMovementSpeed(14,5),14*1.05);
+  assert.equal(groundMovementSpeed(14,1000),groundMovementSpeed(14,10));
+});
+
+test('continuous ocean covers the four edges without depending on sector loading',async()=>{
+  const {oceanCell,coastalGain}=await import('../src/game/content/WaterSurface.ts');
+  const size=3072, sea=waterGeometry([oceanCell(size)]);
+  assert.equal(sea.positions?.length,12);
+  assert.equal(sea.indices?.length,6);
+  assert.ok(Math.min(...sea.positions!.filter((_,i)=>i%3!==1))<-950);
+  assert.ok(Math.max(...sea.positions!.filter((_,i)=>i%3!==1))>size+950);
+  for(const [x,z] of [[20,1500],[3052,1500],[1500,20],[1500,3052]]) assert.equal(coastalGain(size,x,1,z),1);
+  assert.equal(coastalGain(size,1500,1,1500),0);
 });

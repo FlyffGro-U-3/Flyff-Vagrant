@@ -1,3 +1,4 @@
+import { wingSpecialty } from '../data/companionGear';
 import { canCraftWing, wingCraftCost, wingCraftNames } from '../data/wingCraft';
 import { refreshLegend, jewelPrices, jewelLots } from '../data/legendarySets';
 import { validBasket, type TradeBasket, type TradeDecision } from "../services/social";
@@ -112,7 +113,7 @@ class MuLorenciaDatabase extends Dexie {
         await tx.table('accounts').update(a.id,{vault,updatedAt:Date.now(),isSynced:false});
       }
     });
-    this.version(4).stores({}).upgrade(async tx=>{
+    const refreshEquipment = async (tx: import('dexie').Transaction) => {
       for(const c of await tx.table<MuCharacter>('characters').toArray()){
         const rows=await tx.table<MuItem>('items').where('charId').equals(c.id).toArray();
         const items=rows.map(refreshLegend);
@@ -126,7 +127,9 @@ class MuLorenciaDatabase extends Dexie {
         const vault=a.vault?.map(refreshLegend);
         if(vault?.some((item,i)=>item!==a.vault![i])) await tx.table('accounts').update(a.id,{vault,updatedAt:Math.max(Date.now(),a.updatedAt+1),isSynced:false});
       }
-    });
+    };
+    this.version(4).stores({}).upgrade(refreshEquipment);
+    this.version(5).stores({}).upgrade(refreshEquipment);
   }
 }
 
@@ -875,7 +878,7 @@ export async function executeChaosMixWing(
     const wing = buildCatalogItem(current,{
       id:'forged-wing', name, slot:'wings', category:'wings', setName:'Alas Madrigal',
       rarity:'excellent', enhanceLevel:0, minDmg:12, maxDmg:20, defense:26, magicPower:18,
-      luck:true, excellentOpt:'Alas forjadas', zenCost:0, vendorRoles:[],
+      luck:true, excellentOpt:'Alas forjadas', ...wingSpecialty(name), zenCost:0, vendorRoles:[],
     });
     await db.items.bulkDelete([sacrificeId,catalystId]);
     await db.items.add(wing);

@@ -8,6 +8,16 @@ export interface WaterCell {
   textureId: number;
 }
 
+export function oceanCell(worldSize:number):WaterCell {
+  // The camera can see across the boundaries at maximum range.
+  return {x:worldSize/2,z:worldSize/2,size:worldSize+2600,height:1,textureId:3};
+}
+
+export function coastalGain(size:number,x:number,y:number,z:number) {
+  const edge=Math.min(x,z,size-x,size-z);
+  return Math.max(0,Math.min(1,(78-edge)/58))*Math.max(0,1-Math.abs(y-1)/26);
+}
+
 const vertexSource = `
   precision highp float;
   attribute vec3 position;
@@ -44,13 +54,18 @@ const fragmentSource = `
     vec3 reflection = reflect(-viewDir, n);
     float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 4.0);
     float glint = pow(max(dot(reflection, normalize(vec3(.35, .74, .55))), 0.0), 48.0);
-    vec3 horizon = mix(vec3(.36, .65, .79), sky, .40);
+    vec3 horizon = mix(vec3(.30, .57, .74), sky, .48);
     vec3 reflectedSky = mix(horizon, mix(vec3(.18, .46, .70), sky, .45), max(reflection.y, 0.0));
     vec3 water = mix(vec3(.025, .24, .30), vec3(.055, .38, .43), .5 + .22 * sin(a + b) + .15 * sin(c));
-    water = mix(water, water * vec3(1.23, 1.0, .72), waterKind);
+    water = mix(water, water * vec3(1.23, 1.0, .72), step(.5,waterKind)*(1.0-step(1.5,waterKind)));
+    if (waterKind > 1.5) {
+      float swell = sin(dot(p,vec2(.15,.12))-time*.85);
+      float ridges = smoothstep(.82,.98,swell*.74 + sin(b*.8+c*.3)*.24);
+      water = mix(water*.8,vec3(.37,.65,.72),ridges*.55);
+    }
     vec3 color = mix(water, reflectedSky, .30 + fresnel * .64) + vec3(1.0, .89, .66) * glint * .65;
     float fog = smoothstep(100.0, 440.0, length(eye - surface));
-    gl_FragColor = vec4(mix(color, horizon, fog * .65), 1.0);
+    gl_FragColor = vec4(mix(color, mix(horizon,sky,.72), fog*.93), 1.0);
   }
 `;
 
@@ -84,7 +99,7 @@ export function waterGeometry(cells: WaterCell[]): VertexData {
     const y = height + 0.055;
     const i = positions.length / 3;
     positions.push(x - r, y, z - r, x - r, y, z + r, x + r, y, z + r, x + r, y, z - r);
-    const tint = textureId === 2 ? 1 : 0;
+    const tint = textureId === 3 ? 2 : textureId === 2 ? 1 : 0;
     uv.push(tint, 0, tint, 0, tint, 0, tint, 0);
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }

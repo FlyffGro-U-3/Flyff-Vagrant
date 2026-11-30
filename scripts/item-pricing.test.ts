@@ -29,6 +29,9 @@ test('legacy wings retain their identity, upgrades and options when converted', 
   const {restoreEquipment}=await import('../src/data/madrigalEquipment.ts');
   const old={id:'saved',name:'Wing of Storm +13',slot:'wings',enhanceLevel:13,lifeOptions:['str'],isEquipped:false} as import('../src/types/game.ts').MuItem;
   const next=restoreEquipment(old,'DK','male');
-  assert.deepEqual(next,{...old,name:'Wing of Doom',setName:'Madrigal'});
+  const {gearBonus,excellentOpt,...unchanged}=next;
+  assert.deepEqual(unchanged,{...old,name:'Wing of Doom',setName:'Madrigal'});
+  assert.deepEqual(gearBonus,{defensePct:7,hp:90});
+  assert.match(excellentOpt,/Defensa.*Vida/);
   assert.deepEqual(restoreEquipment(next,'DK','male'),next);
 });

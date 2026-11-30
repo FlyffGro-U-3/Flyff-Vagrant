@@ -346,7 +346,7 @@ export class EquipmentAppearance {
       weaponFile ? loadContainer(weaponFile) : Promise.resolve(null),
       offhandFile ? loadContainer(offhandFile) : Promise.resolve(null),
       wingFile ? loadContainer(wingFile) : Promise.resolve(null),
-      pet ? loadContainer('monstruos/aibatt.glb') : null,
+      pet ? loadContainer(itemModelFile(pet) ?? 'monstruos/aibatt.glb') : null,
       jewelryLoad,
       ...setLoadTasks,
     ]);
@@ -522,7 +522,7 @@ export class EquipmentAppearance {
         m.rotation.set(0, 0, 0);
         m.scaling.set(1, 1, 1);
         m.skeleton = null;
-        applyEnhanceGlow(m, enh);
+        applyEnhanceGlow(m, enh, artisanArmor(weaponItem?.setName)?.color ?? artisanWeapon(weaponItem?.name)?.trim);
         m.isPickable = false;
         m.metadata = { ...(m.metadata || {}), equipmentFile: tag, dynamicGear: true, gearSlot: 'weapon' };
         m.setEnabled(true);
@@ -568,7 +568,7 @@ export class EquipmentAppearance {
         m.rotation.set(0, 0, 0);
         m.scaling.set(1, 1, 1);
         m.skeleton = null;
-        applyEnhanceGlow(m, enh);
+        applyEnhanceGlow(m, enh, artisanArmor(offhandItem?.setName)?.color);
         m.isPickable = false;
         m.metadata = { ...(m.metadata || {}), equipmentFile: tag, dynamicGear: true, gearSlot: 'offhand' };
         m.setEnabled(true);
@@ -639,10 +639,10 @@ export class EquipmentAppearance {
         const halfSpan = Math.max(.1,Math.abs(samples[samples.length-1].x));
         const fit = 1.03/halfSpan;
         wingAlign.position.copyFrom(pivot).scaleInPlace(-1);
-        wingBackAnchor.scaling.set(fit*evoFactor,fit,fit);
+        wingBackAnchor.scaling.set(fit*evoFactor*1.28,fit*1.10,fit*1.10);
         // Broad feather wings lie flat in the item file. Raise the tips
         // outward from the centre seam without rotating the actor's spine.
-        if (baseName.includes('feather')) wingBackAnchor.rotation.x = -.45;
+        wingBackAnchor.rotation.x = baseName.includes('feather') ? -.30 : -.12;
       }
 
       for (const m of container.meshes) {
@@ -681,12 +681,12 @@ export class EquipmentAppearance {
       root.parent = actor.root;
       root.position.set(.85,.65,-.55);
       const bounds=root.getHierarchyBoundingVectors(true);
-      root.scaling.scaleInPlace(.65/Math.max(.01,bounds.max.y-bounds.min.y));
+      root.scaling.scaleInPlace(.8/Math.max(.01,bounds.max.y-bounds.min.y,bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z));
       for (const mesh of petContainer.meshes) {
         mesh.isPickable = false;
         if (mesh.getTotalVertices()) applyEnhanceGlow(mesh,pet.enhanceLevel);
       }
-      petContainer.animationGroups.find(a=>a.name==='stand')?.start(true);
+      (petContainer.animationGroups.find(a=>/^(stand|idle|fly)$/i.test(a.name)) ?? petContainer.animationGroups[0])?.start(true,.82);
       Object.assign(actor.gear.pet,{equipped:true, meshes:petContainer.meshes, containers:[petContainer],itemName:pet.name});
       if ((pet.durability ?? 100)>0) this.attachItemSparkles(actor,root,Math.max(9,pet.enhanceLevel));
     }

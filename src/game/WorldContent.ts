@@ -4,7 +4,8 @@ import { WingFlightPose, type WingPose } from './content/WingFlightPose';
 import { craterMaterial } from './content/CraterSurface';
 import { findHeroAppearance, heroAppearanceName, heroAppearancePath } from '../data/heroAppearances';
 import { HeroMotion } from './content/HeroMotion';
-import { createWaterMaterial, createWaterMesh, updateWaterMaterial } from './content/WaterSurface';
+import { MU_SKILLS, skillPresentation } from '../data/muSkillsAndClasses';
+import { createWaterMaterial, createWaterMesh, oceanCell, coastalGain, updateWaterMaterial } from './content/WaterSurface';
 import type { WingRig } from './content/WingRig';
 import {
   AbstractMesh,
@@ -155,6 +156,7 @@ export class FlyffActor {
   private referenceSequence: WingClipName[] = [];
   private referenceLoop = true;
   private combatMotion: HeroMotion | null = null;
+  private petTime = 0;
   private wingMode: 'stand' | 'walk' | 'landing' | '' = '';
 
   constructor(scene: Scene, config: PersonajeConfig) {
@@ -290,7 +292,8 @@ export class FlyffActor {
       if(power) {
         const slot=Number(power[1]);
         const cls=this.config.classId;
-        const near=cls==='DK'||cls==='DL'||(cls==='MG' && [0,5,11].includes(slot));
+        const skill = MU_SKILLS[cls][slot];
+        const near = skill ? !skillPresentation(cls,skill).ranged : true;
         sequence[action]=[(('Ataque'+(near?'Cercano':'Lejano'))+String(slot+1).padStart(2,'0')) as WingClipName];
       }
       this.referenceSequence=sequence[action] ?? [];
@@ -421,6 +424,11 @@ export class FlyffActor {
       }
     }
     this.combatMotion?.tick(dt);
+    const pet = this.gear.pet.meshes[0];
+    if (pet) {
+      this.petTime = (this.petTime + dt) % 4;
+      pet.position.y = .65 + .09 * Math.sin(this.petTime*Math.PI/2);
+    }
     const normalizedGround = { height: groundInfo.height ?? 0 };
     for (let i = this.fragments.length - 1; i >= 0; i--) {
       const alive = this.fragments[i].update(dt, normalizedGround);
@@ -469,6 +477,7 @@ export class FlyffWorldStreamer {
   private manifestRequest: Promise<MundoManifest> | null = null;
   private getWorldClock: () => number;
   private waterMaterial: ShaderMaterial | null = null;
+  private ocean: Mesh | null = null;
   private lastHeroX = 1336;
   private lastHeroZ = 1281;
   private lastVisibilityX = NaN;
@@ -503,6 +512,11 @@ export class FlyffWorldStreamer {
     const [manifest, buf] = await Promise.all([mRes.json() as Promise<MundoManifest>, hRes.arrayBuffer()]);
     this.manifest = manifest;
     this.heightmap = new Float32Array(buf);
+    if (!this.scene.isDisposed) {
+      // One continuous sea beneath the land, independent of tile eviction.
+      this.ocean = createWaterMesh('madrigal-ocean',this.scene,[oceanCell(manifest.sizeMeters)]);
+      if (this.ocean) this.ocean.material = this.ensureWaterMaterial();
+    }
     for (const tile of this.manifest.tiles) for (const w of tile.water ?? [])
       this.waterLevels.set(Math.floor(w.z / 32)*1024 + Math.floor(w.x / 32), w.height);
     return this.manifest;
@@ -537,17 +551,22 @@ export class FlyffWorldStreamer {
   }
 
   public shorelineLevel(x: number, y: number, z: number): number {
+    const sx=Math.floor(x/32), sz=Math.floor(z/32);
     let nearest = 24;
-    for (const tile of this.tiles.values()) {
-      if (!tile.waterMeshes.length || !tile.def.water) continue;
-      for (const cell of tile.def.water) {
-        if (cell.height <= 0 || Math.abs(cell.height - y) > 8) continue;
-        const dx = Math.max(0, Math.abs(cell.x - x) - cell.size / 2);
-        const dz = Math.max(0, Math.abs(cell.z - z) - cell.size / 2);
-        nearest = Math.min(nearest, Math.hypot(dx, dz));
-      }
+    for (let iz=sz-1; iz<=sz+1; iz++) for(let ix=sx-1; ix<=sx+1; ix++) {
+      const water = this.waterLevels.get(iz*1024+ix);
+      if (!water || Math.abs(water-y)>8) continue;
+      nearest = Math.min(nearest,Math.hypot(Math.max(0,Math.abs(x-(ix+.5)*32)-16),
+        Math.max(0,Math.abs(z-(iz+.5)*32)-16)));
     }
-    return 1 - nearest / 24;
+    const ocean = this.manifest ? coastalGain(this.manifest.sizeMeters,x,y,z) : 0;
+    return Math.max(ocean,1-nearest/24);
+  }
+
+  private ensureWaterMaterial() {
+    this.waterMaterial ??= createWaterMaterial(this.scene);
+    updateWaterMaterial(this.waterMaterial,this.scene,this.getWorldClock());
+    return this.waterMaterial;
   }
 
   private async getCollisionGeometry(path: string): Promise<CollisionGeometryData | null> {
@@ -566,7 +585,7 @@ export class FlyffWorldStreamer {
   public updateDetailVisibility(heroX: number, heroZ: number, force = false): void {
     this.lastHeroX = heroX;
     this.lastHeroZ = heroZ;
-    if (!force && heroX === this.lastVisibilityX && heroZ === this.lastVisibilityZ) return;
+    if (!force && Math.hypot(heroX-this.lastVisibilityX,heroZ-this.lastVisibilityZ)<3) return;
     this.lastVisibilityX = heroX;
     this.lastVisibilityZ = heroZ;
     const radiusSquared = this.detailRadius ** 2;
@@ -596,7 +615,6 @@ export class FlyffWorldStreamer {
       if (this.scene.isDisposed) return;
 
       const effectiveRadius = Math.max(120, maxRadius);
-      const clock = this.getWorldClock();
 
       const neededTiles = manifest.tiles
         .filter((tile) => {
@@ -626,7 +644,7 @@ export class FlyffWorldStreamer {
       // Load missing tiles progressively closest-first
       for (const tileDef of neededTiles) {
         if (this.tiles.has(tileDef.id)) continue;
-        await this.loadTile(tileDef, clock);
+        await this.loadTile(tileDef);
         changed = true;
       }
 
@@ -643,7 +661,7 @@ export class FlyffWorldStreamer {
         }
         await this.rebuildCollision();
       }
-      this.updateDetailVisibility(this.lastHeroX, this.lastHeroZ);
+      this.updateDetailVisibility(this.lastHeroX, this.lastHeroZ, changed);
     };
 
     this.streamingLock = run().finally(() => {
@@ -652,7 +670,7 @@ export class FlyffWorldStreamer {
     await this.streamingLock;
   }
 
-  private async loadTile(tileDef: MundoTileDef, clock: number): Promise<void> {
+  private async loadTile(tileDef: MundoTileDef): Promise<void> {
     const tFull = `./flyff-vagrant/${tileDef.terrain}`;
     const idx = tFull.lastIndexOf('/');
     const terrainContainer = await SceneLoader.LoadAssetContainerAsync(
@@ -687,6 +705,7 @@ export class FlyffWorldStreamer {
         m.position.set(tileDef.x, 0, tileDef.z);
       } else if (m.material) {
         m.material.backFaceCulling = false;
+        if (m.material instanceof PBRMaterial && m.material.albedoTexture) m.material.albedoTexture.anisotropicFilteringLevel=4;
         if (volcano && overlaps && m.material instanceof PBRMaterial && m.material.albedoTexture) {
           this.volcanicTextures ??= [new Texture('./flyff-vagrant/ui/basalt.webp',this.scene),new Texture('./flyff-vagrant/ui/magma.webp',this.scene)];
           const material = craterMaterial(this.scene,m.material.albedoTexture,volcano,...this.volcanicTextures);
@@ -699,24 +718,10 @@ export class FlyffWorldStreamer {
 
     const waterMeshes: Mesh[] = [];
 
-    const water = createWaterMesh(`water_${tileDef.id}`, this.scene, [
-      ...(tileDef.water ?? []),
-      // Extend edge tiles one sector beyond the playable shore, including the corners.
-      ...[-1,0,1].flatMap(dx => [-1,0,1].flatMap(dz => {
-        const size=tileDef.sizeMeters, limit=this.manifest!.sizeMeters;
-        if ((!dx && !dz) || (dx<0 && tileDef.x!==0) || (dx>0 && tileDef.x+size!==limit) ||
-            (dz<0 && tileDef.z!==0) || (dz>0 && tileDef.z+size!==limit)) return [];
-        return [{x:tileDef.x+(dx+.5)*size,z:tileDef.z+(dz+.5)*size,size,height:1,textureId:1}];
-      })),
-      // The empty seabed is flat at y=0. A continuous sea surface also covers
-      // cells absent from the original lake/river table, below authored land.
-      { x:tileDef.x+tileDef.sizeMeters/2, z:tileDef.z+tileDef.sizeMeters/2, size:tileDef.sizeMeters, height:1, textureId:1 },
-    ]);
+    const water = createWaterMesh(`water_${tileDef.id}`, this.scene, tileDef.water ?? []);
     if (water) {
-      this.waterMaterial ??= createWaterMaterial(this.scene);
-      updateWaterMaterial(this.waterMaterial, this.scene, clock);
       water.parent = root;
-      water.material = this.waterMaterial;
+      water.material = this.ensureWaterMaterial();
       waterMeshes.push(water);
     }
 
@@ -727,7 +732,7 @@ export class FlyffWorldStreamer {
       terrainContainer,
       details: new Map(),
       waterMeshes,
-      loadedAt: clock,
+      loadedAt: this.getWorldClock(),
       volcanicSurfaces,
     });
   }
@@ -866,6 +871,8 @@ export class FlyffWorldStreamer {
     }
     this.containers.clear();
     try {
+      this.ocean?.dispose();
+      this.ocean = null;
       this.waterMaterial?.dispose();
     } catch {
       // ignore

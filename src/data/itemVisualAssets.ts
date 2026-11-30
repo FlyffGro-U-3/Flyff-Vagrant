@@ -1,3 +1,4 @@
+import { companionModel } from './companionGear';
 import supplies from '../../public/flyff-vagrant/supply-models.json' with { type: 'json' };
 import market from '../../public/flyff-vagrant/market-assets.json' with { type: 'json' };
 import library from '../../public/flyff-vagrant/equipo.json' with { type: 'json' };
@@ -22,7 +23,7 @@ export function itemModelFile(item: Item): string | undefined {
   if (direct) return direct;
   const supply = Object.hasOwn(supplies,item.name) && supplies[item.name as keyof typeof supplies];
   if (supply) return supply;
-  if (item.slot === 'pet') return 'monstruos/aibatt.glb';
+  if (item.slot === 'pet') return companionModel(item.name) ?? 'monstruos/aibatt.glb';
   if (item.slot === 'pendant' || item.slot === 'ring1' || item.slot === 'ring2') {
     return item.slot === 'pendant' ? 'equipo/jewelry_pendant.glb' : 'equipo/jewelry_ring.glb';
   }

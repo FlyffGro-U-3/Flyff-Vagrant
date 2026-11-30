@@ -1230,10 +1230,10 @@ export default function App() {
         if (!prev) return prev;
         return {
           ...prev,
-          mp: Math.min(prev.maxMp,Math.max(0, prev.mp - useSkill.mpCost) + (useSkill.isBuff && ['Mental Sign','Water Master'].includes(useSkill.name) ? Math.round(prev.maxMp*(.1+getSkillRank(prev,useSkill.id)/1000)) : 0)),
+          mp: Math.min(prev.maxMp,Math.max(0, prev.mp - useSkill.mpCost) + (useSkill.support === 'magic' ? Math.round(prev.maxMp*(.1+getSkillRank(prev,useSkill.id)/1000)) : 0)),
           ag: Math.max(0, prev.ag - useSkill.agCost),
-          hp: useSkill.isBuff ? Math.min(prev.maxHp, prev.hp + 55 + getSkillRank(prev,useSkill.id)*2) : prev.hp,
-          sd: useSkill.isBuff ? Math.min(prev.maxSd, prev.sd + 45) : prev.sd,
+          hp: useSkill.support === 'heal' ? Math.min(prev.maxHp, prev.hp + 55 + getSkillRank(prev,useSkill.id)*2) : prev.hp,
+          sd: useSkill.support === 'heal' ? Math.min(prev.maxSd, prev.sd + 45) : prev.sd,
         };
       });
 
@@ -1893,7 +1893,7 @@ export default function App() {
     return {
       peerId: invitePeerId(c.id),
       name: c.name,
-      worldRevision:getLiveWorld().revision+"|social-v2|camps-v2|invasion-v3|shops-v1",
+      worldRevision:getLiveWorld().revision+"|social-v2|camps-v2|invasion-v3|shops-v1|loot-224",
       classType: c.classType,
       sex: c.sex ?? 'male',
       appearanceId:c.appearanceId,
