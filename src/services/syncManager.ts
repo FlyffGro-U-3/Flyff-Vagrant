@@ -156,10 +156,10 @@ export class LocalSyncManager {
   }
 
   public createRoom(peer:RoomPeer,offline=false,listed=false,password='',discoverLocal=false) { return this.connect(peer,undefined,offline,listed,password,discoverLocal); }
-  public async manualOffer(code:string,peer:RoomPeer) {
+  public async manualOffer(code:string,peer:RoomPeer,password='') {
     if(this.transport) throw Error('Cierra la conexión anterior primero.');
     const manager=this.start(peer);
-    try {return await manager.prepareManual(code,{type:'room:join',peer,code});}
+    try {return await manager.prepareManual(code,{type:'room:join',peer,code},password);}
     catch(e) {if(this.transport===manager)this.close();throw e;}
   }
   public manualAnswer(input:string) {

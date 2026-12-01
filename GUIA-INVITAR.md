@@ -77,9 +77,15 @@ Para activar el chat global en un puente ya instalado, vuelve a publicar el Work
 
 <!-- coderabbit-ai-generated-section:v1:0e1a73cf3709977249464b4f2d4baccdea379498c9471d5740f9cc2562cb5a97 -->
 
-1. Entra con tu personaje → **INVITAR → Crear servidor Online**. Deja marcada la opción para mostrar tu nombre en **Salas**. Puedes elegir una contraseña para quienes entren por la lista.
-2. Pulsa **Publicar servidor** y mantén el juego abierto. **Copiar código** o **Copiar enlace** permite entrar sin contraseña: comparte esos datos solo con tus invitados.
-3. El invitado abre **INVITAR → Salas**, toca el nombre del anfitrión y pulsa **Entrar a esta sala**. Si la sala tiene contraseña, se la pedirá. También puede usar el código de 24 dígitos, incluidos los ceros iniciales.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:75540a879d99991c8f9086fbe6112678839b9d422a7f61c5ca15dadc067d9782 -->
+
+1. Entra con tu personaje → **System → Crear Sala → Crear sala Online**. Deja marcada la opción **Mostrar en Salas Públicas** si quieres que aparezca tu personaje en la lista. Puedes poner contraseña u omitirla.
+2. Pulsa **Crear sala**. Si la publicaste, la contraseña protege la entrada por la lista; el código o enlace da acceso directo. Si no la publicaste y pusiste contraseña, comparte la contraseña por separado.
+3. El invitado puede entrar desde **System → Salas Públicas → Online** o **System → Unirme con código → Online**. El código tiene 24 dígitos, incluidos los ceros iniciales.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Una instalación existente del puente debe publicar la nueva versión del Worker. Desde la raíz de Flyff-Vagrant actualizada, ejecuta `npx --yes wrangler@4.169.0 deploy --config signaling/wrangler.jsonc --keep-vars`. El endpoint `/api/invite/rooms` debe devolver `"roomDirectoryVersion":2`.
 
@@ -97,16 +103,28 @@ Instala y abre el juego al menos una vez con Internet y espera a que termine la 
 
 <!-- coderabbit-ai-generated-section:v1:3044f6cde774b896423bc71d3e50634f6e0c7c702586df86a78b236aeaabdc0d -->
 
-1. Conecta ambos dispositivos a la misma Wi-Fi o punto de acceso que permita tráfico entre ellos.
-2. El anfitrión pulsa **INVITAR → Crear servidor Offline** y comparte el código. En la versión pública, el invitado pulsa **Unirme sin Internet con solicitud**, pega el código y pulsa **Generar solicitud sin Internet**.
-3. El anfitrión pega la solicitud, pulsa **Generar respuesta** y devuelve el texto. El invitado lo pega y pulsa **Conectar sin Internet**. Bluetooth puede compartir esos textos; la partida usa Wi-Fi.
-4. Para que las salas se descubran sin intercambiar textos, un equipo de la red debe servir el juego con `MU_LAN_DISCOVERY=1` y todos deben abrir la misma dirección local. Usa HTTPS de confianza en los teléfonos (HTTP en localhost es suficiente para pruebas en el mismo equipo). Entonces **INVITAR → Salas → Red local · Wi-Fi** muestra esas salas sin depender de Cloudflare. La PWA pública no puede anunciar ni detectar automáticamente otros teléfonos por Wi-Fi o Bluetooth.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4c4d8d60690f9dbf35c4a8cc1508482aea414fe801627559c393de13c7026209 -->
+
+1. Conecta los dispositivos a la misma Wi-Fi o punto de acceso. El anfitrión pulsa **System → Crear Sala → Crear sala Offline**, pone una contraseña si quiere y pulsa **Crear sala**.
+2. Si usan el mismo servidor del juego con `MU_LAN_DISCOVERY=1`, aparece en **System → Salas Públicas → Offline · Wi-Fi**. La contraseña protege la entrada por la lista; el código directo es una invitación privada. En el servidor local compartido, los teléfonos necesitan una dirección HTTPS de confianza.
+3. En la PWA pública, el invitado entra por **System → Unirme con código** y elige **Offline · Solicitud Wi-Fi**. Introduce el código de 24 dígitos y la contraseña si se configuró. Pulsa **Generar solicitud sin Internet** y envía ese texto al anfitrión.
+4. El anfitrión pega la solicitud, pulsa **Generar respuesta** y devuelve el texto. El invitado lo pega y pulsa **Conectar sin Internet**. Bluetooth puede compartir los textos; la partida viaja por Wi-Fi.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
 ## 4. Intercambiar objetos o Zen
 
-1. Dentro de la sala entra a **INVITAR**, elige a un jugador y selecciona un objeto sin equipar o escribe una cantidad de Zen. Pulsa **Proponer transferencia**. Un intercambio recíproco se hace con dos transferencias confirmadas, una de cada jugador.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5467ab8fe0728a5add654fd6a35acce34c8054026709a2844bdf0835d09947d7 -->
+
+1. Dentro de la sala entra a **System → TRADE** y toca el nombre del jugador para abrir el intercambio. **System → Party** es una opción aparte. Para una transferencia individual, selecciona un objeto o escribe una cantidad de Zen y pulsa **Proponer transferencia**.
+
+<!-- /coderabbit-ai-generated:v1 -->
 2. El otro jugador pulsa **Aceptar** o **Rechazar**. Si acepta, el juego aparta el objeto o debita el Zen del emisor, y espera a que el destinatario confirme el guardado local.
 3. Esperen a ver **Transferencia confirmada** antes de salir. Si se interrumpió después de apartar el bien, **Transferencias pendientes de recibo** lo conserva separado de la mochila: reúnete con ese destinatario con los mismos personajes y dispositivos, pulsa **Reintentar** y completa la entrega. El recibo evita que el mismo envío se acredite dos veces. Un envío pendiente no se devuelve automáticamente porque el destinatario podría haberlo recibido.
 4. Juega con un anfitrión de confianza. Esta modalidad es cooperativa entre dispositivos y no ofrece la autoridad ni las garantías de una economía administrada centralmente.

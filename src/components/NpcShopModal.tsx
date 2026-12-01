@@ -1,4 +1,4 @@
-import { companionPortrait, wingSpecialty } from '../data/companionGear';
+import { companionPortrait } from '../data/companionGear';
 import { SHOP_SETS, equipmentNameClass, jewelLots, jewelPrices } from '../data/legendarySets';
 import { SetPreview } from './SetPreview';
 import {isBeltSupply, SUPPLY_PACK_OPTIONS, supplyPackage} from '../data/supplyBelt';
@@ -11,7 +11,7 @@ import { getAdminConfigSync } from '../services/adminConfigService';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Flame, Gem, ShoppingBag, X } from 'lucide-react';
 import { npcStock } from '../data/npcCommerce';
-import { canCraftWing, canSacrificeForWing, isWingForgeCatalyst, wingCraftCost, wingCraftNames } from '../data/wingCraft';
+import { canCraftWing, canSacrificeForWing, isWingForgeCatalyst, wingCraftCost, wingCraftNames, wingCraftOffer } from '../data/wingCraft';
 import type { MuCharacter, MuItem, NpcDef, ShopItemDef } from '../types/game';
 
 const SECTIONS = [
@@ -313,14 +313,14 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
               })}
               <div className="grid gap-3 sm:grid-cols-2" aria-label="Alas para forjar">
                 {wingCraftNames.map((name,variant)=>{
-                  const wing={slot:'wings' as const,name,enhanceLevel:0};
+                  const wing=wingCraftOffer(variant)!;
                   return <article key={name} className="rounded-lg border border-amber-800/80 bg-slate-900/60 p-3 space-y-2">
                     <div className="grid h-28 place-items-center rounded bg-gradient-to-b from-sky-950/60 to-slate-950">
                       <ItemPortrait item={wing} sex={character.sex} large/>
                     </div>
                     <h3 className="font-semibold text-amber-200">{name} +0</h3>
-                    <p className="text-xs">Daño 12–20 · DEF +26 · Magia +18</p>
-                    <p className="text-xs text-emerald-300">{wingSpecialty(name)?.excellentOpt}</p>
+                    <p className="text-xs">Daño {wing.minDmg}–{wing.maxDmg} · DEF +{wing.defense} · Magia +{wing.magicPower}</p>
+                    <p className="text-xs text-emerald-300">{wing.excellentOpt}</p>
                     <button className="realm-button w-full min-h-10" disabled={economyBusy ||
                       !canCraftWing(character,items.find(i=>i.id===sacrifice),items.find(i=>i.id===catalyst))}
                       onClick={()=>onChaosMixWing(variant,sacrifice,catalyst)}>Forjar {name}</button>

@@ -23,7 +23,7 @@ export function recipe(level: number, jewel: Jewel) {
 export function forge(item: MuItem, wallet: Pick<MuCharacter,Jewel>, jewel: Jewel, random = Math.random) {
   const n = item.enhanceLevel, cost = recipe(n,jewel);
   if (jewel === 'life' && (item.legend || (item.lifeOptions?.length ?? 0) >= 4)) return null;
-  if ((jewel === 'harmony' ? item.slot === 'consumable' : !forgeSlots.has(item.slot)) ||
+  if ((jewel === 'harmony' ? (item.slot === 'consumable' || item.slot === 'wings') : !forgeSlots.has(item.slot)) ||
       jewel === 'bless' && n >= 6 || jewel === 'soul' && (n < 6 || n >= 13) ||
       jewel === 'harmony' && (n < 13 || n >= 15) ||
       (Object.keys(cost) as Jewel[]).some(key => wallet[key] < cost[key])) return null;

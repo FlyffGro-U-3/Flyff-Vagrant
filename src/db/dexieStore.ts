@@ -1,7 +1,6 @@
 import { flarisArrival } from '../game/heroPreview';
 import { comboSkills } from '../game/comboLoadout';
-import { wingSpecialty } from '../data/companionGear';
-import { canCraftWing, wingCraftCost, wingCraftNames } from '../data/wingCraft';
+import { canCraftWing, wingCraftCost, wingCraftOffer } from '../data/wingCraft';
 import { refreshLegend, jewelPrices, jewelLots } from '../data/legendarySets';
 import { validBasket, type TradeBasket, type TradeDecision } from "../services/social";
 import { assetName, validInviteAsset, type InviteOffer, type InviteTransfer } from '../services/inviteTrade';
@@ -910,16 +909,12 @@ export async function executeChaosMixWing(
   return db.transaction('rw', db.characters, db.items, async () => {
     const current = await db.characters.get(character.id);
     const [sacrifice,catalyst]=await db.items.bulkGet([sacrificeId,catalystId]);
-    const name = Number.isInteger(variant) ? wingCraftNames[variant] : undefined;
-    if (!name || !current || !canCraftWing(current,sacrifice,catalyst)) {
+    const offer=wingCraftOffer(variant);
+    if (!offer || !current || !canCraftWing(current,sacrifice,catalyst)) {
       return {ok:false, character:current ?? character, items:await getItemsForCharacter(character.id),
         message:'Revisa tus joyas, el Zen y los dos objetos sin equipar. Uno debe ser de tienda y estar en +13.'};
     }
-    const wing = buildCatalogItem(current,{
-      id:'forged-wing', name, slot:'wings', category:'wings', setName:'Alas Madrigal',
-      rarity:'excellent', enhanceLevel:0, minDmg:12, maxDmg:20, defense:26, magicPower:18,
-      luck:true, excellentOpt:'Alas forjadas', ...wingSpecialty(name), zenCost:0, vendorRoles:[],
-    });
+    const wing = {...buildCatalogItem(current,offer),enhanceLevel:0,forgeSteps:0};
     await db.items.bulkDelete([sacrificeId,catalystId]);
     await db.items.add(wing);
     await db.characters.update(current.id,{
@@ -927,7 +922,7 @@ export async function executeChaosMixWing(
       life:current.life-wingCraftCost.life, zen:current.zen-wingCraftCost.zen,
     });
     const updated = (await touchCharacterWithItems(current.id))!;
-    return {ok:true,character:updated,items:await getItemsForCharacter(current.id),message:'Forjaste '+name+' (+0).'};
+    return {ok:true,character:updated,items:await getItemsForCharacter(current.id),message:'Forjaste '+wing.name+' (+0).'};
   });
 }
 

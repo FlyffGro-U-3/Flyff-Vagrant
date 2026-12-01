@@ -230,7 +230,6 @@ export default function App() {
     const timer=setInterval(()=>refreshSpeech(v=>v+1),100);
     return()=>clearInterval(timer);
   },[speech.length]);
-  const [showSocial,setShowSocial]=useState(false);
   const [bilateral,setBilateral]=useState<TradeView>();
   const [party,setParty]=useState<PartyView>();
   const partyRef=useRef<PartyView | undefined>(undefined);
@@ -852,7 +851,7 @@ export default function App() {
         else if(msg.type==='social:trade'){
           const t=msg.trade as TradeView;
           if(t.host!==room.hostPeerId || !t.players.includes(me) || !t.baskets.every(validBasket))return;
-          setShowSocial(false);
+          setActiveDrawer(drawer=>drawer==='sync'?'none':drawer);
           setBilateral(t);
           if(t.phase==='prepare'){
             const index=t.players[0]===me?0:1;
@@ -885,7 +884,7 @@ export default function App() {
         if (!manager || (phase==='offer' || phase==='deliver' ? offer.targetPeerId!==manager.peerId : offer.fromPeerId!==manager.peerId)) return;
         if (phase==='offer') {
           setInviteOffers(rows=>[...rows.filter(r=>r.tradeId!==offer.tradeId).slice(-63),offer]);
-          pushBanner(`${offer.fromPeerName} propone una transferencia · INVITAR`, '#fbbf24');
+          pushBanner(`${offer.fromPeerName} propone una transferencia · System → TRADE`, '#fbbf24');
           return;
         }
         void (async()=>{
@@ -1942,8 +1941,6 @@ export default function App() {
             if(!at)return null;
             return <span key={row.id} className="pointer-events-none fixed z-20 max-w-48 -translate-x-1/2 -translate-y-full break-words rounded border border-sky-600 bg-slate-950/90 px-2 py-1 text-center text-xs" style={{left:at.x,top:at.y}}>{row.text}</span>;
           })}
-          {showSocial && !editMode && <SocialPanel peers={(roomState?.peers??[]).filter(p=>p.peerId!==syncRef.current?.peerId)} party={party}
-            onClose={()=>setShowSocial(false)} send={m=>syncRef.current?.social(m)}/>}
           {socialInvite && <section className="fixed left-1/2 top-[25%] z-[60] w-72 -translate-x-1/2 rounded border border-amber-500 bg-slate-950 p-3" aria-label="Invitación">
             <p>{socialInvite.name} te invita a {socialInvite.kind==='trade'?'TRADE':'Party'} · 10 s</p>
             <div className="flex gap-2">{[true,false].map(accept=><button key={String(accept)} className="realm-button p-2" onClick={()=>{
@@ -1957,8 +1954,6 @@ export default function App() {
           <MuHudOverlay
             chat={<GlobalChat key={character.id} sender={invitePeerId(character.id)} name={character.name} editing={editMode}
               onlineRoom={!!roomState && !roomState.manual} onMessage={showSpeech} onRoomSend={roomState?text=>syncRef.current?.chat(text):undefined}/>}
-            trade={<button className="realm-button min-h-10 px-2 text-xs" aria-expanded={showSocial && !editMode}
-              onClick={()=>setShowSocial(v=>!v)}>TRADE{party && <span className="block text-[10px] text-sky-200">Party {party.members.length}/32 · EXP ×2</span>}</button>}
             room={roomState && (
             <div className="pointer-events-none flex flex-col items-center gap-1.5">
               <div className="rounded-lg bg-[#0e131d]/92 border border-sky-500/40 px-3 py-1 text-xs font-mono-tabular text-sky-200 flex items-center gap-2">
@@ -2179,10 +2174,13 @@ export default function App() {
               roomCharacter.current=character.id;
               try {await syncRef.current?.joinRoom(code,buildPeerSnapshot(),access);} catch {setSyncMessage('No se pudo iniciar la invitación.');}
             }}
-            onOffer={async code=>{
+            renderSocial={mode=><SocialPanel mode={mode} peers={(roomState?.peers??[]).filter(p=>p.peerId!==syncRef.current?.peerId)} party={party} send={m=>syncRef.current?.social(m)}/>}
+            partySize={party?.members.length}
+            onOffer={async (code,password)=>{
+              setSyncMessage(null);
               if(!syncRef.current) throw Error('El juego todavía se está cargando.');
               roomCharacter.current=character.id;
-              return syncRef.current.manualOffer(code,buildPeerSnapshot());
+              return syncRef.current.manualOffer(code,buildPeerSnapshot(),password);
             }}
             onAnswer={async request=>{
               if(!syncRef.current) throw Error('El juego todavía se está cargando.');

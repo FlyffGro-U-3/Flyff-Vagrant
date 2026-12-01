@@ -623,7 +623,7 @@ export const DEFAULT_BUTTON_LAYOUTS: Record<HudButtonId, ButtonLayoutItem> = {
   skillTray: { id: 'skillTray', label: 'Poderes', xPct: 50, yPct: 88, scale: 0.92 },
   mapWarp: { id: 'mapWarp', label: 'Mapas', xPct: 56, yPct: 7, scale: 0.95 },
   stats: { id: 'stats', label: 'Héroe', xPct: 67, yPct: 7, scale: 0.95 },
-  sync: { id: 'sync', label: 'INVITAR', xPct: 77, yPct: 7, scale: 0.95 },
+  sync: { id: 'sync', label: 'System', xPct: 77, yPct: 7, scale: 0.95 },
   inventory: { id: 'inventory', label: 'Inventario', xPct: 87, yPct: 7, scale: 0.95 },
   settings: { id: 'settings', label: 'Ajustes', xPct: 95, yPct: 7, scale: 0.95 },
   minimap: { id: 'minimap', label: 'Minimapa', xPct: 8, yPct: 32, scale: 1 },
