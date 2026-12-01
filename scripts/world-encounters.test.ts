@@ -192,7 +192,7 @@ test('display pacing respects 30 and 45 FPS on a jittery 60 Hz display and resum
 
 test('character preview stands apart from the Flaris arrival beside an NPC', () => {
   assert.deepEqual(FLARIS_PREVIEW,{x:1328,z:1175});
-  assert.equal(PREVIEW_CAMERA_DISTANCE,3);
+  assert.equal(PREVIEW_CAMERA_DISTANCE,7);
   assert.equal(PREVIEW_HOVER_HEIGHT,2);
   const npc={id:'flaris-artisan',x:1328,z:1187};
   const spawn=flarisArrival([{id:'first',x:1337,z:1192},npc]);

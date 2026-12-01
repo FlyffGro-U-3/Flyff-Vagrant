@@ -14,6 +14,7 @@ export interface RoomConnection {
 interface ServerRoom {
   code: string;
   manual?:boolean;
+  localDirectory?:boolean;
   eventType: EventType;
   hostPeerId: string;
   hostName: string;
@@ -45,7 +46,7 @@ function generateRoomCode(): string {
 function serializeRoom(room: ServerRoom, compact=false): RoomState {
   return {
     code: room.code,
-    manual:room.manual,
+    manual:room.manual,localDirectory:room.localDirectory,
     hostTime:compact?Date.now():undefined,
     eventType: room.eventType,
     hostPeerId: room.hostPeerId,
@@ -90,6 +91,7 @@ export function createRoomHub(options: {
   code?: string;
   confirmedTrades?: boolean;
   manual?:boolean;
+  localDirectory?:boolean;
   lookupMob?: (peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number;isBoss?:boolean;x?:number;z?:number}|null;
   onChallenge?: (challenge: AsyncDuelChallenge) => void;
   onDuel?: (record: AsyncDuelRecord) => void;
@@ -124,14 +126,14 @@ export function createRoomHub(options: {
           }
           const eventType = (msg.eventType as EventType) || 'blood_castle';
           const transport = options.transport || (msg.transport as TransportMode) || 'wifi';
-          let code = options.code ?? generateRoomCode();
+          let code = options.code?.toUpperCase() ?? generateRoomCode();
           while (rooms.has(code)) {
             code = generateRoomCode();
           }
 
           const room: ServerRoom = {
             code,
-            manual:options.manual,
+            manual:options.manual,localDirectory:options.localDirectory,
             eventType,
             hostPeerId: peer.peerId,
             hostName: peer.name,

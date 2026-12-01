@@ -17,6 +17,25 @@ const HOST_TTL = 90_000, NEGOTIATION_TTL = 60_000;
 const desc = (data, type) => data?.type === type && typeof data.sdp === 'string' &&
   data.sdp.startsWith('v=0') && data.sdp.length <= 16 * 1024;
 
+export const roomDirectoryVersion = 2;
+export const roomDirectoryEntry = (room) => room?.listed && room.directoryId
+  ? {id:room.directoryId,name:room.name,locked:!!room.passwordKey} : null;
+
+// Direct codes stay private. Public joins use a separate ID and a password check.
+export async function prepareRoomAction(body) {
+  if (!['create','reserve'].includes(body.action)) return body;
+  const {password,...request}=body;
+  if (password!==undefined && (typeof password!=='string' || password.length>64)) throw new RangeError('Usa una contraseña de hasta 64 caracteres.');
+  const directoryId=body.action==='create'
+    ? (body.listed===true && body.publish===true ? token() : undefined)
+    : body.directoryId;
+  if (password && !TOKEN.test(directoryId ?? '')) throw new RangeError('La publicación de salas necesita un puente actualizado.');
+  // Salt with the private invitation code, unique to this room.
+  const passwordKey=password ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode(body.code+':'+password))),byte=>byte.toString(16).padStart(2,'0')).join('') : '';
+  return {...request,directoryId,passwordKey};
+}
+
 export function signal(state, body, now = Date.now()) {
   let room = state?.expires > now ? state : null;
   let changed=Boolean(state && !room);
@@ -27,11 +46,19 @@ export function signal(state, body, now = Date.now()) {
   }
   if (body.action === 'create') {
     if (room) return fail(409, 'El código ya existe.');
-    changed=true;room = { listed: body.listed === true, host: token(), expires: now + HOST_TTL, pending: [] };
-    return reply(201, { host: room.host });
+    const named=typeof body.name==='string' && body.name.trim() && TOKEN.test(body.directoryId ?? '');
+    const listed=body.listed===true;
+    if (listed && body.directoryId!==undefined && !named) return fail(400,'Falta el nombre del anfitrión.');
+    changed=true;room = { listed, host: token(), expires: now + HOST_TTL, pending: [],
+      ...(listed && named ? {directoryId:body.directoryId,name:body.name.trim().slice(0,32),passwordKey:body.passwordKey} : {}) };
+    return reply(201, { host: room.host, ...(room.directoryId ? {directoryId:room.directoryId} : {}) });
   }
   if (!room) return fail(404, 'La invitación no existe o el anfitrión se desconectó.');
   if (body.action === 'reserve') {
+    if (body.directoryId !== undefined) {
+      if (!room.listed || room.directoryId!==body.directoryId) return fail(404,'La sala ya no está en la lista.');
+      if (room.passwordKey && room.passwordKey!==body.passwordKey) return fail(403,'Contraseña de sala incorrecta.');
+    }
     if (room.pending.length >= 31) return fail(409, 'Hay demasiadas conexiones en curso.');
     const id = token();
     changed=true;room.pending.push({ id, expires: now + NEGOTIATION_TTL });

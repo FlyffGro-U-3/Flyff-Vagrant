@@ -599,11 +599,19 @@ export class MuWorldEngine {
     }
   }
 
+  private facePreviewCamera() {
+    this.camera.alpha = -Math.PI / 2;
+    this.heroRotY = 0;
+    if(this.flyff.actor)this.flyff.actor.root.rotation.y = this.heroRotY;
+  }
+
   private async showSelectionRegion() {
     const version = ++this.mapVersion;
     const { x, z } = FLARIS_PREVIEW;
-    this.heroRotY = Math.PI;
-    if (this.flyff.actor) this.flyff.actor.root.rotation.y = this.heroRotY;
+    this.heroX=x; this.heroZ=z;
+    this.heroY=this.flyff.world.getGroundHeight(x,z);
+    this.heroRoot.position.set(x,this.heroY,z);
+    this.facePreviewCamera();
     try {
       await this.flyff.world.stream(x, z, 0, 450);
       if (this.disposed || this.mode !== 'character_select' || version !== this.mapVersion) return;
@@ -634,6 +642,7 @@ export class MuWorldEngine {
       }
       actor.root.parent = this.heroRoot;
       actor.root.position.set(0, 0, 0);
+      if(this.mode==='character_select')this.facePreviewCamera();
       actor.root.rotation.y = this.heroRotY;
     }
   }

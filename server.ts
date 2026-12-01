@@ -1,4 +1,4 @@
-import { CODE, MAX_BODY, signal } from './signaling/protocol.mjs';
+import { CODE, MAX_BODY, prepareRoomAction, roomDirectoryEntry, roomDirectoryVersion, TOKEN, signal } from './signaling/protocol.mjs';
 import otaManifest from './public/ota-manifest.json' with { type: 'json' };
 import 'dotenv/config';
 import express from 'express';
@@ -88,25 +88,46 @@ async function startServer() {
   const cleanupInvites = () => {
     for (const [code, entry] of inviteRegistry) if (entry.expires <= Date.now()) inviteRegistry.delete(code);
   };
+  const localDiscovery=process.env.MU_LAN_DISCOVERY==='1';
   app.get('/api/invite/rooms', (_req,res)=>{
     cleanupInvites();
-    res.set('Cache-Control','no-store').json({rooms:[...inviteRegistry].filter(([,v])=>v.listed).map(([code])=>code)});
+    const listed=[...inviteRegistry].filter(([,entry])=>entry.listed);
+    res.set('Cache-Control','no-store').json({roomDirectoryVersion,localDiscovery,
+      rooms:listed.filter(([,entry])=>!entry.directoryId).map(([code])=>code),
+      directory:listed.flatMap(([code,entry])=>{
+        const visible=roomDirectoryEntry(entry);
+        return visible ? [{...visible,local:localRooms.has(code)}] : [];
+      })});
   });
-  app.post('/api/invite/signal', (req, res) => {
+  const localRooms=new Set<string>();
+  app.post('/api/invite/signal', async (req, res) => {
     res.set('Cache-Control','no-store');
-    if (typeof req.body?.code !== 'string' || !CODE.test(req.body.code) ||
-        Buffer.byteLength(JSON.stringify(req.body)) > MAX_BODY) {
-      res.status(400).json({ error:'Mensaje inválido.' }); return;
-    }
+    const body=req.body;
+    if (!body || Buffer.byteLength(JSON.stringify(body))>MAX_BODY)
+      return res.status(400).json({error:'Mensaje inválido.'});
+    if(body.action==='create' && body.local===true && !localDiscovery)return res.status(403).json({error:'El directorio Wi-Fi no está habilitado.'});
     cleanupInvites();
-    const code = req.body.code;
-    if (!inviteRegistry.has(code) && inviteRegistry.size >= 512) {
-      res.status(503).json({error:'El puente alcanzó su capacidad.'}); return;
+    for(const code of localRooms) if(!inviteRegistry.has(code))localRooms.delete(code);
+    if(body.directoryId!==undefined && body.action!=='create'){
+      if(typeof body.directoryId!=='string' || !TOKEN.test(body.directoryId))
+        return res.status(400).json({error:'Sala inválida.'});
+      body.code=[...inviteRegistry].find(([,entry])=>entry.directoryId===body.directoryId)?.[0];
+      if(!body.code)return res.status(404).json({error:'La sala ya no está en la lista.'});
     }
-    const result = signal(inviteRegistry.get(code),req.body);
-    if (result.room) inviteRegistry.set(code,result.room);
-    else inviteRegistry.delete(code);
-    res.status(result.status).json(result.data);
+    if(typeof body.code!=='string' || !CODE.test(body.code))
+      return res.status(400).json({error:'Mensaje inválido.'});
+    try {
+      const request=await prepareRoomAction(body);
+      if(!inviteRegistry.has(body.code) && inviteRegistry.size>=512)
+        return res.status(503).json({error:'El puente alcanzó su capacidad.'});
+      const result=signal(inviteRegistry.get(body.code),request);
+      if (result.room) inviteRegistry.set(body.code,result.room);
+      else {inviteRegistry.delete(body.code);localRooms.delete(body.code);}
+      if (result.status===201 && body.action==='create' && body.local===true)localRooms.add(body.code);
+      return res.status(result.status).json(result.data);
+    } catch(error) {
+      return res.status(400).json({error:error instanceof RangeError?error.message:'Mensaje inválido.'});
+    }
   });
   const httpServer = http.createServer(app);
   const wss = new WebSocketServer({ noServer: true });

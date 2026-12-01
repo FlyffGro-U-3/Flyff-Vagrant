@@ -1,6 +1,6 @@
 import { globalPost, updateGlobalFeed, CHAT_TTL } from './chat.mjs';
 import { DurableObject } from 'cloudflare:workers';
-import { CODE, MAX_BODY, signal } from './protocol.mjs';
+import { CODE, TOKEN, MAX_BODY, prepareRoomAction, roomDirectoryEntry, roomDirectoryVersion, signal } from './protocol.mjs';
 
 export class FlyffSignal extends DurableObject {
   async fetch(request) {
@@ -26,11 +26,13 @@ export class FlyffSignal extends DurableObject {
         if(update?.expires>Date.now()) entries.unshift(update);
         const live=entries.slice(0,512);
         if(update) await tx.put('entries',live);
-        return live.map(e=>e.code);
+        return live;
       });
-      return Response.json({rooms});
+      const entry=rooms.find(room=>room.entry?.id===new URL(request.url).searchParams.get('id'));
+      if(new URL(request.url).searchParams.has('id')) return Response.json({code:entry?.code});
+      return Response.json({roomDirectoryVersion,rooms:rooms.filter(r=>!r.entry).map(r=>r.code),directory:rooms.flatMap(r=>r.entry?[r.entry]:[])});
     }
-    const body = await request.json();
+    const body = await prepareRoomAction(await request.json());
     const result = await this.ctx.storage.transaction(async tx => {
       const meta = await tx.get('room');
       // Keep each SDP pair in its own value (31 negotiations can exceed 128 KiB).
@@ -43,7 +45,7 @@ export class FlyffSignal extends DurableObject {
         if (result.room) {
           const {pending,...metadata}=result.room;
           await tx.put('room',metadata);
-          for (const p of pending) {
+          for (const p of result.room.pending) {
             const key='ticket:'+p.id;
             if (!rows.has(key) || p.id===body.ticket) await tx.put(key,p);
           }
@@ -56,7 +58,7 @@ export class FlyffSignal extends DurableObject {
       await this.ctx.storage.setAlarm(result.room.expires);
     if (result.status<300 && (result.room?.listed && result.changed && ['poll','create'].includes(body.action) || body.action==='close')) {
       await this.env.ROOMS.get(this.env.ROOMS.idFromName('directory')).fetch('https://internal/directory',{
-        method:'POST',body:JSON.stringify({code:body.code,expires:result.room?.expires ?? 0})
+        method:'POST',body:JSON.stringify({code:body.code,expires:result.room?.expires ?? 0,entry:roomDirectoryEntry(result.room)})
       });
     }
     return Response.json(result.data, { status:result.status });
@@ -122,12 +124,20 @@ export default {
         const response=await env.ROOMS.get(env.ROOMS.idFromName('global-chat')).fetch('https://internal/chat',{method:'POST',body:JSON.stringify(post)});
         return new Response(response.body,{status:response.status,headers:{...cors,'Content-Type':'application/json'}});
       }
-      if (typeof body?.code !== 'string' || !CODE.test(body.code)) throw Error('Código inválido.');
+      if (!body || typeof body.action!=='string') throw Error('Código inválido.');
       if (['create','reserve'].includes(body.action)) {
         const key = request.headers.get('CF-Connecting-IP') || 'local';
         const {success}=await env.ADMISSIONS.limit({key});
         if (!success) return Response.json({error:'Demasiadas solicitudes. Espera un minuto.'},{status:429,headers:cors});
       }
+      if(body?.directoryId!==undefined && body.action!=='create') {
+        if(typeof body.directoryId!=='string' || !TOKEN.test(body.directoryId)) throw Error('Código inválido.');
+        const dir = env.ROOMS.get(env.ROOMS.idFromName('directory'));
+        const result = await dir.fetch('https://internal/directory?id='+body.directoryId);
+        body.code=(await result.json()).code;
+        if(!body.code) return Response.json({error:'La sala ya no está en la lista.'},{status:404,headers:cors});
+      }
+      if (typeof body?.code !== 'string' || !CODE.test(body.code)) throw Error('Código inválido.');
       const object = env.ROOMS.get(env.ROOMS.idFromName(body.code));
       const response = await object.fetch('https://internal/signal',{method:'POST',body:JSON.stringify(body)});
       const data = await response.json();
@@ -143,6 +153,7 @@ export default {
       }
       return Response.json(data,{status:response.status,headers:cors});
     } catch (error) {
+      if (error instanceof RangeError) return Response.json({error:error.message},{status:400,headers:cors});
       if (error instanceof SyntaxError || error?.message === 'Código inválido.')
         return Response.json({error:'Mensaje inválido.'},{status:400,headers:cors});
       return Response.json({error:'El puente de invitaciones no está disponible.'},{status:503,headers:cors});

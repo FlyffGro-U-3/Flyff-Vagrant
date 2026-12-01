@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { signal, CODE, roomCode } from '../signaling/protocol.mjs';
+import { signal, CODE, roomCode, prepareRoomAction, roomDirectoryEntry } from '../signaling/protocol.mjs';
 import { createRoomHub, type RoomConnection } from '../src/services/roomHub.ts';
 
 test('the signaling bridge isolates simultaneous guests and expires rooms without a host', () => {
@@ -27,7 +27,7 @@ test('the signaling bridge isolates simultaneous guests and expires rooms withou
 });
 
 test('the host controls encounters, admits at most 31 guests, and relays confirmed transfers only', () => {
-  const code='000000000000012345678901';
+  const code='abcd'.repeat(8);
   let hp=100;
   const hub=createRoomHub({code,confirmedTrades:true,lookupMob:(_peer,id)=>id==='mob-flaris-9'?{hp,maxHp:100,respawnMs:4000}:null});
   const link=(name:string, allowCreate=false,worldRevision='version')=>{
@@ -45,7 +45,7 @@ test('the host controls encounters, admits at most 31 guests, and relays confirm
   const h=link('host',true), g=link('guest'), stranger=link('stranger',false,'wrong');
   g.send({type:'room:create',peer:g.peer});assert.equal(g.events.length,0);
   h.send({type:'room:create',peer:h.peer,eventType:'free_trade'});
-  assert.equal(h.events[0].room.code,code);
+  assert.equal(h.events[0].room.code,code.toUpperCase());
   stranger.send({type:'room:join',code,peer:stranger.peer});assert.equal(stranger.events.at(-1).type,'room:error');
   g.send({type:'room:join',code,peer:g.peer});
   for(let i=2;i<=32;i++){
@@ -66,4 +66,27 @@ test('the host controls encounters, admits at most 31 guests, and relays confirm
   h.send({type:'invite-trade:saved',tradeId});assert.equal(h.events.at(-1).type,'invite-trade:accepted');
   g.send({type:'invite-trade:saved',tradeId});assert.equal(h.events.at(-1).type,'invite-trade:done');
   h.leave();assert.equal(g.events.at(-1).type,'room:ended');
+});
+
+test('a named directory room accepts an authorized listing or a private code without exposing either credential', async () => {
+  const code='0'.repeat(24), clientAlias='a'.repeat(32);
+  const create=await prepareRoomAction({action:'create',code,directoryId:clientAlias,publish:true,listed:true,name:' Flaris ',password:'party-2026'});
+  const directoryId=create.directoryId;
+  assert.notEqual(clientAlias,directoryId);
+  assert(!Object.hasOwn(create,'password'));
+  assert.notEqual(create.passwordKey,'party-2026');
+  const room=signal(null,create,1000).room!;
+  assert.deepEqual(roomDirectoryEntry(room),{id:directoryId,name:'Flaris',locked:true});
+  const join=async (data:Record<string,unknown>)=>signal(room,await prepareRoomAction({action:'reserve',code,...data}),1010);
+  assert.equal((await join({directoryId})).status,403);
+  assert.equal((await join({directoryId,password:'otra'})).status,403);
+  assert.equal((await join({directoryId:'c'.repeat(32),password:'party-2026'})).status,404);
+  assert.equal(room.pending.length,0);
+  const admitted=await join({directoryId,password:'party-2026'});
+  assert.equal(admitted.status,201);
+  assert.deepEqual(Object.keys(admitted.data),['ticket']);
+  assert.equal((await join({})).status,201);
+  const open=signal(null,await prepareRoomAction({action:'create',code,publish:true,listed:true,name:'Alba'}),1000).room!;
+  assert.equal(signal(open,{action:'reserve',directoryId:open.directoryId},1005).status,201);
+  assert.equal(roomDirectoryEntry(signal(null,{action:'create'},1000).room),null);
 });
