@@ -1,3 +1,4 @@
+import { comboSkills, dropComboSkill, MANA_DURATION_SECONDS } from '../game/comboLoadout';
 import { InvasionBoard } from './InvasionBoard';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -7,7 +8,7 @@ import {
   Cloud,
   CloudOff,
   Compass,
-  Flame,
+  WandSparkles,
   Hand,
   Heart,
   MessageSquare,
@@ -40,7 +41,7 @@ import type {
   SyncStatusInfo,
 } from '../types/game';
 import type { TargetMonsterInfo } from '../game/MuWorldEngine';
-import { getSkillRank } from '../game/combatAndProgression';
+import { createSkillBuffEffect, getSkillRank } from '../game/combatAndProgression';
 import {
 
   projectToMinimap,
@@ -78,7 +79,6 @@ interface MuHudOverlayProps {
   free3dCamera: boolean;
   activeEffects: ActiveEffect[];
   targetMonster: TargetMonsterInfo | null;
-  skillCooldowns: Record<string, number>;
   nearbyNpc: NpcDef | null;
   worldTelemetry: WorldTelemetryInfo;
   damageNumbers: FloatingDamageNumber[];
@@ -95,7 +95,7 @@ interface MuHudOverlayProps {
   onFlight: () => void;
   onJump: () => void;
   onToggleComboArmed: () => void;
-  onCastSkill: (skill: SkillDef) => void;
+  onAssignAttack: () => void;
   onUpdateComboConfig: (next: CharacterComboConfig) => void;
   onHealPotion: () => void;
   onPickupLoot: () => void;
@@ -131,7 +131,6 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   free3dCamera,
   activeEffects,
   targetMonster,
-  skillCooldowns,
   nearbyNpc,
   worldTelemetry,
   damageNumbers,
@@ -145,7 +144,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   onPressAttack,
   potions, onUseSupply, onFlight, onJump,
   onToggleComboArmed,
-  onCastSkill,
+  onAssignAttack,
   onUpdateComboConfig,
   onHealPotion,
   onPickupLoot,
@@ -161,8 +160,10 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   onExitEditMode,
 }) => {
   const [selectedEditId, setSelectedEditId] = useState<HudButtonId | null>('attack');
-  const [showComboPicker, setShowComboPicker] = useState(false);
-  const [powersOpen, setPowersOpen] = useState(true);
+  const [skillInfo, setSkillInfo] = useState<SkillDef | null>(null);
+  const [skillGhost, setSkillGhost] = useState<{skill: SkillDef; x: number; y: number} | null>(null);
+  const skillPress = useRef<{id: number; x: number; y: number; moved: boolean} | null>(null);
+  useEffect(() => { setSkillInfo(null); setSkillGhost(null); skillPress.current = null; }, [character.id, editMode]);
   const [showLootMenu, setShowLootMenu] = useState(false);
   const [showPotionMenu, setShowPotionMenu] = useState(false);
   const attackTimeout = useRef<number | null>(null);
@@ -299,6 +300,8 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
       <div
         key={id}
         data-hud-layout={id}
+        data-combat-default={!editMode && ['attack','combo','skillTray'].includes(id) &&
+          layout.xPct === DEFAULT_BUTTON_LAYOUTS[id].xPct && layout.yPct === DEFAULT_BUTTON_LAYOUTS[id].yPct ? 'true' : undefined}
         data-portrait-default={defaultTopButtons && topButtons.includes(id) ? 'true' : undefined}
         onPointerDownCapture={(e) => startDragButton(id, e)}
         onClickCapture={e => { if (editMode && id !== 'editToolbar') { e.preventDefault(); e.stopPropagation(); } }}
@@ -331,16 +334,16 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
     );
   };
 
-  const cycleComboSlot = (slotIdx: number, skillId: string) => {
-    const next = [...comboConfig.comboSkillIds];
-    while (next.length < 5) {
-      const extra = classSkills.find((s) => !next.includes(s.id)) || classSkills[0];
-      next.push(extra.id);
+  const assignedCombo = comboSkills(classSkills, comboConfig.comboSkillIds);
+  const assignSkill = (target: 'attack' | 'combo', skill: SkillDef) => {
+    if (editMode) return;
+    setSkillInfo(null);
+    if (target === 'attack') {
+      onAssignAttack();
+      onUpdateComboConfig({ ...comboConfig, defaultSkillId: skill.id });
+    } else {
+      onUpdateComboConfig({ ...comboConfig, comboSkillIds: dropComboSkill(classSkills, comboConfig.comboSkillIds, skill) });
     }
-    const occupied = next.indexOf(skillId);
-    if (occupied >= 0) next[occupied] = next[slotIdx];
-    next[slotIdx] = skillId;
-    onUpdateComboConfig({ ...comboConfig, comboSkillIds: next.slice(0, 5) });
   };
 
   return (
@@ -779,7 +782,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
               </div>
               <div className="pt-1 border-t border-slate-800 space-y-1">
                 <div className="text-[10px] text-slate-300 font-semibold">
-                  Auto-curar en COMBO (&lt; {potionConfig.autoHealThresholdPct}% HP/MP)
+                  Auto-curar con Hellpe (&lt; {potionConfig.autoHealThresholdPct}% HP/MP)
                 </div>
                 <div className="grid grid-cols-3 gap-1">
                   {[35, 55, 75].map((pct) => (
@@ -924,134 +927,90 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         {worldTelemetry.flightMode === 'flight' ? 'Aterrizar' : worldTelemetry.flightMode === 'landing' ? 'Descenso' : 'Volar'} · {worldTelemetry.altitude ?? 0} m
       </button>)}
 
-      {/* SEPARATED PODERES BUTTON + 10 SMALL SKILL/MAGIC SQUARES (5x2) */}
-      {wrapButton(
-        'skillTray',
-        <div data-testid="hud-skill-tray" className="flex flex-col items-end gap-1 touch-none select-none">
-          <div className="flex items-center gap-1">
-            <button
-              onPointerDown={(e) => {
-                if (editMode) return;
-                e.stopPropagation();
-                fireImmediateAction('toggle_powers_grid', () => setPowersOpen((v) => !v));
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                fireImmediateAction('toggle_powers_grid', () => setPowersOpen((v) => !v));
-              }}
-              className={`min-h-[30px] px-2.5 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 shadow-lg cursor-pointer touch-none select-none ${
-                powersOpen
-                  ? 'bg-amber-600/95 border-amber-300 text-slate-950'
-                  : 'bg-[#0b1019]/92 border-amber-700/70 text-amber-200'
-              }`}
-            >
-              <Flame className="w-3 h-3 pointer-events-none" />
-              <span className="pointer-events-none">Poderes ({classSkills.length})</span>
-            </button>
-
-            <button type="button" className="realm-button px-3 text-xs" onClick={() => !editMode && setShowComboPicker(true)}>Edits</button>
+      {wrapButton('skillTray',
+        <div data-testid="hud-skill-tray" aria-label="Cuadro de poderes">
+          {skillInfo && <aside role="status" className={`absolute z-10 left-0 w-full bg-slate-950 text-slate-100 border border-amber-500 rounded p-2 shadow-lg text-[11px] ${(buttonLayouts.skillTray?.yPct ?? 88) < 48 ? 'top-full mt-1' : 'bottom-full mb-1'}`}>
+            <button type="button" aria-label="Cerrar detalles" className="float-right px-1" onClick={() => setSkillInfo(null)}>×</button>
+            <strong className="text-amber-300">{skillInfo.name}</strong>
+            <p>{skillInfo.isBuff ? `Maná · ${MANA_DURATION_SECONDS} s` :
+              `${skillPresentation(character.classType,skillInfo).ranged ? 'Ataque lejano' : 'Ataque cercano'} · 1–${skillInfo.range} m · Daño x${skillInfo.damageMultiplier}`}</p>
+            <p>{skillInfo.isBuff ? createSkillBuffEffect(skillInfo, getSkillRank(character, skillInfo.id)).statHint : skillInfo.description}</p>
+            <p>MP {skillInfo.mpCost} · AG {skillInfo.agCost}</p>
+          </aside>}
+          <div className="flyff-action-slots grid grid-cols-6 gap-1 rounded-lg bg-[#0b1019]/95 shadow-xl">
+            {classSkills.map(sk => {
+              const media = skillPresentation(character.classType, sk);
+              const index = assignedCombo.indexOf(sk);
+              return <button key={sk.id} type="button" aria-label={sk.name}
+                aria-keyshortcuts="A C" title={`${sk.name} · Arrastra a ATAQUE o COMBO x5`}
+                className="relative aspect-square w-[clamp(25px,6.8vw,38px)] overflow-hidden rounded bg-slate-900 touch-none select-none"
+                onPointerDown={e => {
+                  if (editMode || e.button !== 0 || skillPress.current) return;
+                  skillPress.current = {id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={e => {
+                  const press = skillPress.current;
+                  if (press?.id !== e.pointerId) return;
+                  press.moved ||= Math.hypot(e.clientX-press.x,e.clientY-press.y) >= 8;
+                  if (press.moved) { setSkillInfo(null); setSkillGhost({skill:sk,x:e.clientX,y:e.clientY}); }
+                }}
+                onPointerUp={e => {
+                  const press = skillPress.current;
+                  if (press?.id !== e.pointerId) return;
+                  skillPress.current = null;
+                  setSkillGhost(null);
+                  if (!press.moved) { setSkillInfo(prev => prev?.id === sk.id ? null : sk); return; }
+                  const target = document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-skill-drop]')?.getAttribute('data-skill-drop');
+                  if (target === 'attack' || target === 'combo') assignSkill(target,sk);
+                }}
+                onLostPointerCapture={e => {
+                  if (skillPress.current?.id === e.pointerId) { skillPress.current = null; setSkillGhost(null); }
+                }}
+                onClick={e => { if (e.detail === 0 && !editMode) setSkillInfo(sk); }}
+                onKeyDown={e => {
+                  const key = e.key.toLowerCase();
+                  if ((key === 'a' || key === 'c') && !editMode) { e.preventDefault(); e.stopPropagation(); assignSkill(key === 'a' ? 'attack' : 'combo',sk); }
+                }}>
+                <img src={media.icon} alt="" draggable={false} className="size-full object-cover pointer-events-none" />
+                {defaultSkill.id === sk.id && <span className="absolute bottom-0 left-0 bg-amber-400 px-0.5 text-[8px] font-bold text-black">A</span>}
+                {index >= 0 && <span className="absolute top-0 right-0 bg-slate-950 px-0.5 text-[8px] font-bold text-amber-100">{sk.isBuff ? 'M' : 'C'}{sk.isBuff ? assignedCombo.filter(s=>s.isBuff).indexOf(sk)+1 : index+1}</span>}
+              </button>;
+            })}
           </div>
-
-          {powersOpen && (
-            <div style={{backgroundImage:'url("./flyff-vagrant/ui/WndTaskBar.png")'}} className="flyff-action-slots grid grid-cols-6 gap-1 rounded-lg bg-[#0b1019]/92 border border-amber-700/60 p-1 shadow-xl">
-              {classSkills.map((sk) => {
-                const media = skillPresentation(character.classType, sk);
-                const isDefault = sk.id === defaultSkill.id;
-                const comboIdx = comboConfig.comboSkillIds.indexOf(sk.id);
-                const rank = getSkillRank(character, sk.id);
-                const cdRemaining = skillCooldowns[sk.id] ?? 0;
-                return (
-                  <button
-                    key={sk.id}
-                    onPointerDown={(e) => {
-                      if (editMode) return;
-                      e.stopPropagation();
-                      fireImmediateAction(`skill_${sk.id}`, () => onCastSkill(sk));
-                    }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      fireImmediateAction(`skill_${sk.id}`, () => onCastSkill(sk));
-                    }}
-                    title={`${sk.name} Nv.${rank} · ${media.label} · MP ${sk.mpCost} · AG ${sk.agCost}`}
-                    style={{
-                      borderColor:
-                        isDefault
-                            ? '#f59e0b'
-                            : 'rgba(71, 85, 105, 0.75)',
-                    }}
-                    className="relative w-9 h-9 rounded bg-[#151c2c] hover:bg-[#1f2940] border flex flex-col items-center justify-center text-center cursor-pointer active:scale-95 overflow-hidden touch-none select-none"
-                  >
-                    <img src={media.icon} alt="" className="w-6 h-6 rounded-sm pointer-events-none" />
-                    <span className="text-[7.5px] font-bold text-slate-100 leading-none truncate max-w-[32px] pointer-events-none">
-                      {sk.shortName}
-                    </span>
-                    <span className="text-[6.5px] font-mono-tabular text-amber-300/90 leading-none mt-0.5 pointer-events-none">
-                      R{rank}
-                    </span>
-                    {comboIdx >= 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 px-1 rounded bg-rose-600 text-[7px] font-bold text-white pointer-events-none">
-                        C{comboIdx + 1}
-                      </span>
-                    )}
-                    {cdRemaining > 0.05 && (
-                      <div className="absolute inset-0 bg-slate-950/78 flex items-center justify-center text-[9px] font-mono-tabular font-bold text-amber-300 pointer-events-none">
-                        {cdRemaining.toFixed(1)}
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>,
-      )}
+        </div>)}
+      {skillGhost && <img alt="" aria-hidden="true" className="fixed z-[70] pointer-events-none size-10 -translate-x-1/2 -translate-y-1/2 rounded shadow-xl ring-2 ring-amber-300"
+        style={{left:skillGhost.x,top:skillGhost.y}} src={skillPresentation(character.classType,skillGhost.skill).icon}/>}
 
       {wrapButton('helper', <button type="button" data-testid="hud-helper-btn" aria-pressed={helperEnabled}
-        onClick={() => !editMode && onToggleHelper()}
-        className={`px-3 py-2 rounded-xl border text-xs font-bold ${helperEnabled ? 'border-amber-200 bg-amber-800' : 'border-slate-500 bg-slate-900'}`}>
-        Hellpe · {helperEnabled ? 'ON' : 'OFF'}
+        aria-label="Hellpe" onClick={() => !editMode && onToggleHelper()}
+        className={`size-16 rounded-full grid place-content-center border-2 text-[10px] font-bold ${helperEnabled ? 'border-amber-200 bg-amber-800' : 'border-slate-500 bg-slate-900'}`}>
+        <span aria-hidden="true" className="relative mx-auto mb-1 grid grid-cols-2 gap-0.5"><Sword className="size-4 rotate-90 text-amber-300" /><WandSparkles className="size-4 -rotate-45 text-purple-300" /><Heart className="size-4 text-rose-300" /><Hand className="size-4 text-sky-300" /></span>
+        Hellpe
       </button>)}
-      {/* COMBO x5 TOGGLE BUTTON (Tap once to arm/disarm 5-power combo for Attack button) */}
-      {wrapButton(
-        'combo',
-        <button
-          data-testid="hud-combo-btn"
-          onPointerDown={(e) => {
-            if (editMode) return;
-            e.stopPropagation();
-            fireImmediateAction('combo', onToggleComboArmed);
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            fireImmediateAction('combo', onToggleComboArmed);
-          }}
-          className={`w-16 h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-xl active:scale-95 cursor-pointer transition-colors touch-none select-none ${
-            comboArmed
-              ? 'bg-gradient-to-b from-rose-600 to-amber-600 border-amber-200 text-white'
-              : 'bg-[#121826]/92 border-slate-500 text-slate-200'
-          }`}
-        >
-          <Flame className={`w-5 h-5 pointer-events-none ${comboArmed ? 'text-amber-200' : 'text-slate-400'}`} />
-          <span className="text-[9.5px] font-bold leading-tight pointer-events-none">
-            {comboArmed ? 'COMBO ON' : 'COMBO'}
+      {wrapButton('combo',
+        <button type="button" data-testid="hud-combo-btn" data-skill-drop="combo" aria-pressed={comboArmed}
+          onClick={() => !editMode && onToggleComboArmed()}
+          className={`relative w-16 h-16 rounded-full border-2 grid place-items-center font-bold text-[10px] shadow-xl touch-none ${comboArmed
+            ? 'border-amber-200 bg-gradient-to-b from-rose-700 to-amber-700 text-white' : 'border-slate-500 bg-slate-900 text-slate-100'}`}>
+          COMBO x5
+          <span aria-hidden="true" className="absolute -bottom-1 flex gap-px pointer-events-none">
+            {assignedCombo.map(sk => <img key={sk.id} alt="" src={skillPresentation(character.classType,sk).icon} className={`size-3.5 rounded-sm border ${sk.isBuff ? 'border-sky-300' : 'border-amber-300'}`} />)}
           </span>
-          <span className="text-[8px] font-mono-tabular text-amber-200/90 pointer-events-none">
-            {comboArmed ? 'x5 + Cura' : `${comboConfig.comboSkillIds.slice(0, 5).length}/5`}
-          </span>
-        </button>,
-      )}
+        </button>)}
 
       {/* DEDICATED MAIN ATTACK BUTTON */}
       {wrapButton(
         'attack',
         <button
           data-testid="hud-attack-btn"
+          data-skill-drop="attack"
           aria-label="Atacar"
           onPointerDown={(e) => {
             if (editMode || e.button !== 0 || attackTimeout.current !== null) return;
             e.stopPropagation();
             e.currentTarget.setPointerCapture(e.pointerId);
-            fireImmediateAction('attack', onPressAttack);
+            onPressAttack();
             attackTimeout.current = window.setInterval(() => attackRef.current(), 520);
           }}
           onPointerUp={stopHeldAttack}
@@ -1059,16 +1018,16 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
           onLostPointerCapture={stopHeldAttack}
           onClick={(e) => {
             e.stopPropagation();
-            if (e.detail === 0) fireImmediateAction('attack', onPressAttack);
+            if (e.detail === 0 && !editMode) onPressAttack();
           }}
-          className={`w-20 h-20 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl active:scale-95 cursor-pointer touch-none select-none ${
+          className={`relative overflow-hidden w-20 h-20 rounded-full border-2 flex flex-col items-center justify-center shadow-2xl active:scale-95 cursor-pointer touch-none select-none ${
             comboArmed
               ? 'bg-gradient-to-b from-amber-500 to-rose-700 border-amber-200 text-white'
               : 'bg-gradient-to-b from-amber-500 to-amber-700 border-amber-200 text-slate-950'
           }`}
         >
-          <img alt="" className="w-8 h-8 rounded-sm pointer-events-none" src={skillPresentation(character.classType,defaultSkill).icon} />
-          <span className="text-[10px] font-extrabold leading-tight mt-0.5 max-w-[68px] truncate pointer-events-none">
+          <img alt="" className="absolute inset-0 size-full object-cover pointer-events-none" src={skillPresentation(character.classType,comboArmed ? assignedCombo[0] ?? defaultSkill : defaultSkill).icon} />
+          <span className="absolute bottom-0 w-full bg-slate-950/80 text-white text-[10px] font-bold py-2 truncate pointer-events-none">
             {comboArmed ? 'Atacar x5' : defaultSkill.shortName}
           </span>
         </button>,
@@ -1084,81 +1043,6 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         <footer>{worldTelemetry.mapName || mapCfg.name}<br/>Coor: {worldTelemetry.x}, {worldTelemetry.z}</footer>
       </div>)}
 
-      {/* SMALL MU ONLINE SKILL & 5-POWER COMBO CONFIGURATOR POPOVER */}
-      {showComboPicker && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-3">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto mu-scroll rounded-xl bg-[#0e131f] border-2 border-amber-700/80 p-4 space-y-3 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-              <h3 className="font-display text-sm font-bold text-amber-300">
-                {classSkills.length} Poderes y Combo x5 ({character.classType})
-              </h3>
-              <button
-                onClick={() => setShowComboPicker(false)}
-                className="min-h-[36px] min-w-[36px] rounded bg-slate-800 text-slate-200 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-slate-200">
-                1. Ataque por Defecto (cuando COMBO está apagado)
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {classSkills.map((sk, index) => (
-                  <button
-                    key={sk.id}
-                    onClick={() =>
-                      onUpdateComboConfig({ ...comboConfig, defaultSkillId: sk.id })
-                    }
-                    className={`p-2 rounded-lg border text-left text-xs cursor-pointer ${
-                      comboConfig.defaultSkillId === sk.id
-                        ? 'bg-amber-600/25 border-amber-500 text-amber-200 font-bold'
-                        : 'bg-[#141b2b] border-slate-800 text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2"><img alt="" className="w-7 h-7" src={`./flyff-vagrant/ui/skill-${character.classType}-${index}.webp`}/>{sk.name}</div>
-                    <div className="text-[10px] text-slate-400">
-                      Daño x{sk.damageMultiplier} · MP {sk.mpCost}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-1 border-t border-slate-800">
-              <div className="text-xs font-semibold text-rose-300">
-                2. Cadena de Combo (5 poderes al activar el botón COMBO)
-              </div>
-              {([0, 1, 2, 3, 4] as const).map((stepIdx) => (
-                <div key={stepIdx} className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-mono-tabular text-amber-300 shrink-0">
-                    Paso {stepIdx + 1}:
-                  </span>
-                  <select
-                    value={comboConfig.comboSkillIds[stepIdx] || classSkills[stepIdx + 1]?.id || classSkills[0].id}
-                    onChange={(e) => cycleComboSlot(stepIdx, e.target.value)}
-                    className="flex-1 min-h-[38px] rounded-lg bg-[#090d16] border border-slate-700 px-2.5 text-xs text-slate-100"
-                  >
-                    {classSkills.map((sk) => (
-                      <option key={sk.id} value={sk.id}>
-                        {sk.name} (x{sk.damageMultiplier})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
-
-            <button
-              onClick={() => setShowComboPicker(false)}
-              className="w-full min-h-[42px] rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs cursor-pointer"
-            >
-              Confirmar 5 Poderes de Combo
-            </button>
-          </div>
-        </div>
-      )}
     </>
   );
 };

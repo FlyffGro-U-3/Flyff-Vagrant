@@ -1,3 +1,4 @@
+import { comboSkills } from './game/comboLoadout';
 import { liveQuery } from 'dexie';
 import { GlobalChat } from './components/GlobalChat';
 import type { GlobalMessage } from './services/peerRoom';
@@ -84,7 +85,6 @@ import {
   decodeDuelToken,
   encodeDuelToken,
   evaluateAchievements,
-  getSkillCooldownSec,
   getSkillRank,
   getXpRequiredForLevel,
   resolveAsyncDuel,
@@ -249,7 +249,6 @@ export default function App() {
   const [banners, setBanners] = useState<FloatingBanner[]>([]);
   const [activeEffects, setActiveEffects] = useState<ActiveEffect[]>([]);
   const [targetMonster, setTargetMonster] = useState<TargetMonsterInfo | null>(null);
-  const [skillCooldowns, setSkillCooldowns] = useState<Record<string, number>>({});
   const [duelRecords, setDuelRecords] = useState<AsyncDuelRecord[]>([]);
   const [serverChallenges, setServerChallenges] = useState<AsyncDuelChallenge[]>([]);
   const [lastDuelResult, setLastDuelResult] = useState<AsyncDuelRecord | null>(null);
@@ -261,7 +260,6 @@ export default function App() {
   const autoStartedRef = useRef(false);
   const ledgerRef = useRef<SharedLedgerEntry[]>([]);
   const eventsRef = useRef<EventSessionRecord[]>([]);
-  const skillCooldownsRef = useRef<Record<string, number>>({});
   const charRef = useRef<MuCharacter | null>(null);
   const itemsRef = useRef<MuItem[]>([]);
   const buffRef = useRef<ActiveEffect[]>([]);
@@ -300,7 +298,6 @@ export default function App() {
   currentAccRef.current = currentAccount;
   ledgerRef.current = ledger;
   eventsRef.current = eventHistory;
-  skillCooldownsRef.current = skillCooldowns;
   lootFiltersRef.current = lootFilters;
   potionConfigRef.current = potionConfig;
 
@@ -365,6 +362,11 @@ export default function App() {
 
   const selectAndHydrateCharacter = useCallback(async (charObj: MuCharacter) => {
     const norm = normalizeCharacterRecord(charObj);
+    if (charRef.current?.id !== norm.id) {
+      setActiveEffects([]);
+      setComboArmed(false);
+      setHelperEnabled(false);
+    }
     setCharacter(norm);
     engineRef.current?.updateHeroStats(norm);
     const [charItems, charCombo] = await Promise.all([
@@ -605,30 +607,16 @@ export default function App() {
     engineRef.current?.setTargetFps(gameSettings.targetFps);
   }, [gameSettings]);
 
-  // Tick active effects & skill cooldowns every 250ms while playing
+  // Tick active effects while playing
   useEffect(() => {
     if (screenStage !== 'playing') return;
     const timer = window.setInterval(() => {
       setActiveEffects((prev) => {
         if (prev.length === 0) return prev;
         const next = prev
-          .map((e) => ({ ...e, remainingSec: Number((e.remainingSec - 0.25).toFixed(2)) }))
+          .map(e => ({ ...e, remainingSec: e.expiresAt === undefined ? e.remainingSec - .25 : (e.expiresAt - Date.now()) / 1000 }))
           .filter((e) => e.remainingSec > 0);
         return next;
-      });
-      setSkillCooldowns((prev) => {
-        const keys = Object.keys(prev);
-        if (keys.length === 0) return prev;
-        let changed = false;
-        const next: Record<string, number> = {};
-        for (const k of keys) {
-          const rem = Number((prev[k] - 0.25).toFixed(2));
-          if (rem > 0) {
-            next[k] = rem;
-          }
-          changed = true;
-        }
-        return changed ? next : prev;
       });
     }, 250);
     return () => window.clearInterval(timer);
@@ -1190,113 +1178,60 @@ export default function App() {
   const computeBonusStatPower = (c: MuCharacter) =>
     computeHeroDamageStats(c, itemsRef.current).avgAttack;
 
-  const handleCastSkill = useCallback(
-    (skill: SkillDef) => {
-      const c = charRef.current;
-      if (!c || screenStageRef.current !== 'playing' || !MU_SKILLS[c.classType].some(allowed => allowed.id === skill.id)) return;
-
-      const remainingCd = skillCooldownsRef.current[skill.id] ?? 0;
-      if (remainingCd > 0) {
-        pushBanner(`${skill.shortName} en recarga (${remainingCd.toFixed(1)}s)`, '#94a3b8');
-        return;
-      }
-
-      // Safe city blocks offensive skills cleanly without spending MP/AG
-      if (engineRef.current?.isInSafeCity() && !skill.isBuff) {
-        engineRef.current.executeSkill(skill, 1, computeBonusStatPower(c));
-        return;
-      }
-
-      const useSkill =
-        c.mp >= skill.mpCost && c.ag >= skill.agCost
-          ? skill
-          : MU_SKILLS[c.classType][0];
-
-      if (useSkill.id !== skill.id) {
-        pushBanner('MP/AG bajo · Ataque básico', '#f87171');
-      }
-
-      const cdSec = getSkillCooldownSec(useSkill);
-      if (cdSec > 0.4) {
-        setSkillCooldowns((prev) => ({ ...prev, [useSkill.id]: cdSec }));
-      }
-
-      if (useSkill.isBuff) {
-        const eff = createSkillBuffEffect(useSkill, getSkillRank(c, useSkill.id));
-        setActiveEffects((prev) => [...prev.filter((e) => e.id !== eff.id), eff]);
-      }
-
-      setCharacter((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          mp: Math.min(prev.maxMp,Math.max(0, prev.mp - useSkill.mpCost) + (useSkill.support === 'magic' ? Math.round(prev.maxMp*(.1+getSkillRank(prev,useSkill.id)/1000)) : 0)),
-          ag: Math.max(0, prev.ag - useSkill.agCost),
-          hp: useSkill.support === 'heal' ? Math.min(prev.maxHp, prev.hp + 55 + getSkillRank(prev,useSkill.id)*2) : prev.hp,
-          sd: useSkill.support === 'heal' ? Math.min(prev.maxSd, prev.sd + 45) : prev.sd,
-        };
-      });
-
-      engineRef.current?.executeSkill(useSkill, 1, computeBonusStatPower(c));
-    },
-    [pushBanner],
-  );
-
-  const helperCycle = useRef(0);
   const handlePressAttack = useCallback((useCombo = comboArmed, helper = false) => {
-    const c = charRef.current;
-    if (!c || screenStageRef.current !== 'playing') return;
-    const classSkills = MU_SKILLS[c.classType] || MU_SKILLS.DK;
-
-    if (engineRef.current?.isInSafeCity()) {
-      const def = classSkills.find((s) => s.id === comboConfig.defaultSkillId) || classSkills[0];
-      engineRef.current.executeSkill(def, 1, computeBonusStatPower(c));
-      return;
+    const c = charRef.current, engine = engineRef.current;
+    if (!c || !engine || screenStageRef.current !== 'playing' || c.hp <= 0) return;
+    const classSkills = MU_SKILLS[c.classType];
+    const single = classSkills.find(s => s.id === comboConfig.defaultSkillId) ?? classSkills[0];
+    const selected = useCombo ? comboSkills(classSkills, comboConfig.comboSkillIds) : [];
+    const inCombo = selected.length > 0;
+    const requested = inCombo ? selected : [single];
+    const now = Date.now();
+    const supportDue = requested.filter(s => s.isBuff && !buffRef.current.some(e => e.id === `buff-${s.id}` && (e.expiresAt ?? Infinity) > now));
+    let attacks = engine.isInSafeCity() ? [] : requested.filter(s => !s.isBuff);
+    const attackCost = (key: 'mpCost' | 'agCost') => Math.round(attacks.reduce((sum,s) => sum+s[key],0) * (inCombo ? .55 : 1));
+    if (c.mp < attackCost('mpCost') || c.ag < attackCost('agCost')) {
+      if (!helper) pushBanner('MP/AG bajo · Ataque básico', '#fbbf24');
+      attacks = [classSkills[0]];
     }
-
-    if (useCombo) {
-      if (!engineRef.current?.canStartCombo()) return;
-      if (helper && helperCycle.current++ % 2 === 0) {
-        const skill = classSkills[Math.floor(helperCycle.current / 2) % classSkills.length];
-        handleCastSkill((skillCooldownsRef.current[skill.id] ?? 0) > 0 ? classSkills[0] : skill);
-        return;
+    const mpCost = attackCost('mpCost'), agCost = attackCost('agCost');
+    let mp = c.mp - mpCost, ag = c.ag - agCost;
+    // Reserve the attack first. Unaffordable support is retried on the next attack.
+    const supports = supportDue.filter(s => {
+      if (mp < s.mpCost || ag < s.agCost) return false;
+      mp -= s.mpCost; ag -= s.agCost;
+      return true;
+    });
+    if (!attacks.length && !supports.length) return;
+    const spend = (prev: MuCharacter): MuCharacter => {
+      let next = { ...prev, mp: Math.max(0,prev.mp-mpCost), ag: Math.max(0,prev.ag-agCost) };
+      for (const skill of supports) {
+        const rank = getSkillRank(prev, skill.id);
+        next = {
+          ...next,
+          mp: Math.min(prev.maxMp, Math.max(0,next.mp-skill.mpCost) + (skill.support === 'magic' ? Math.round(prev.maxMp*(.1+rank/1000)) : 0)),
+          ag: Math.max(0,next.ag-skill.agCost),
+          hp: skill.support === 'heal' ? Math.min(prev.maxHp,next.hp+55+rank*2) : next.hp,
+          sd: skill.support === 'heal' ? Math.min(prev.maxSd,next.sd+45) : next.sd,
+        };
       }
-      const selectedIds = comboConfig.comboSkillIds.slice(0, 5);
-      const comboSkills: SkillDef[] = [];
-      for (const id of selectedIds) {
-        const found = classSkills.find((s) => s.id === id && (!helper || !s.isBuff));
-        if (found) comboSkills.push(found);
-      }
-      for (let idx = 1; comboSkills.length < 5 && idx < classSkills.length; idx++) {
-        if ((!helper || !classSkills[idx].isBuff) && !comboSkills.some((s) => s.id === classSkills[idx].id)) {
-          comboSkills.push(classSkills[idx]);
-        }
-      }
-      const totalMp = Math.round(comboSkills.reduce((sum, s) => sum + s.mpCost, 0) * 0.55);
-      const totalAg = Math.round(comboSkills.reduce((sum, s) => sum + s.agCost, 0) * 0.55);
-
-      if (c.mp < totalMp || c.ag < totalAg) {
-        pushBanner('MP/AG insuficiente para Combo x5 · Ataque base', '#fbbf24');
-        const def = helper ? classSkills[0] : classSkills.find((s) => s.id === comboConfig.defaultSkillId) || classSkills[0];
-        handleCastSkill(def);
-        return;
-      }
-
-      setCharacter((prev) =>
-        prev
-          ? {
-              ...prev,
-              mp: Math.max(0, prev.mp - totalMp),
-              ag: Math.max(0, prev.ag - totalAg),
-            }
-          : prev,
-      );
-      engineRef.current?.executeComboChain(comboSkills, computeBonusStatPower(c));
-    } else {
-      const def = classSkills.find((s) => s.id === comboConfig.defaultSkillId) || classSkills[0];
-      handleCastSkill(def);
+      return next;
+    };
+    charRef.current = spend(c);
+    setCharacter(prev => prev?.id === c.id ? spend(prev) : prev);
+    if (supports.length) {
+      const effects = supports.map(s => {
+        const effect = createSkillBuffEffect(s, getSkillRank(c,s.id));
+        return { ...effect, expiresAt: now + effect.totalSec * 1000 };
+      });
+      const add = (prev: ActiveEffect[]) => [...prev.filter(e => !effects.some(newEffect => newEffect.id === e.id)), ...effects];
+      buffRef.current = add(buffRef.current);
+      setActiveEffects(add);
     }
-  }, [comboArmed, comboConfig, handleCastSkill, pushBanner]);
+    const power = computeBonusStatPower(c);
+    if (inCombo) engine.executeComboAttack(attacks, supports, power);
+    else engine.executeSkill((attacks[0] ?? supports[0])!, 1, power);
+  }, [comboArmed, comboConfig, pushBanner]);
 
   pressAttackRef.current = handlePressAttack;
 
@@ -1334,33 +1269,11 @@ export default function App() {
       if (screenStage !== 'playing' || activeDrawer !== 'none') return;
       const c = charRef.current;
       if (!c) return;
-      const skills = MU_SKILLS[c.classType];
-
       if (e.code === 'Space') {
         e.preventDefault();
         handlePressAttack();
       } else if (e.code === 'KeyJ') {
         engineRef.current?.jump();
-      } else if (e.code === 'Digit1' && skills[0]) {
-        handleCastSkill(skills[0]);
-      } else if (e.code === 'Digit2' && skills[1]) {
-        handleCastSkill(skills[1]);
-      } else if (e.code === 'Digit3' && skills[2]) {
-        handleCastSkill(skills[2]);
-      } else if (e.code === 'Digit4' && skills[3]) {
-        handleCastSkill(skills[3]);
-      } else if (e.code === 'Digit5' && skills[4]) {
-        handleCastSkill(skills[4]);
-      } else if (e.code === 'Digit6' && skills[5]) {
-        handleCastSkill(skills[5]);
-      } else if (e.code === 'Digit7' && skills[6]) {
-        handleCastSkill(skills[6]);
-      } else if (e.code === 'Digit8' && skills[7]) {
-        handleCastSkill(skills[7]);
-      } else if (e.code === 'Digit9' && skills[8]) {
-        handleCastSkill(skills[8]);
-      } else if (e.code === 'Digit0' && skills[9]) {
-        handleCastSkill(skills[9]);
       } else if (e.code === 'KeyM') {
         setActiveDrawer('mapWarp');
       } else if (e.code === 'KeyC') {
@@ -1371,7 +1284,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screenStage, activeDrawer, editMode, handlePressAttack, handleCastSkill, adminPanelOpen]);
+  }, [screenStage, activeDrawer, editMode, handlePressAttack, adminPanelOpen]);
 
   const handleLogin = async (username: string, password: string) => {
     const wantsAdmin = username.trim().toLowerCase() === ADMIN_USERNAME;
@@ -1609,7 +1522,7 @@ export default function App() {
       if (helperEnabled || lootFiltersRef.current.autoLootEnabled) {
         engineRef.current?.collectAutoLoot(lootFiltersRef.current);
       } else engineRef.current?.cancelLootApproach();
-      if (helperEnabled || comboArmed) {
+      if (helperEnabled) {
         const c = charRef.current;
         if (c && (c.hp < c.maxHp || c.mp < c.maxMp)) {
           const hpPct = (c.hp / Math.max(1, c.maxHp)) * 100;
@@ -1626,7 +1539,7 @@ export default function App() {
       }
     }, 350);
     return () => window.clearInterval(timer);
-  }, [screenStage, comboArmed, helperEnabled, handleHealPotion]);
+  }, [screenStage, helperEnabled, handleHealPotion]);
 
   const handleEquip = async (itemId: string) => {
     if (!character) return;
@@ -2061,7 +1974,6 @@ export default function App() {
             free3dCamera={gameSettings.free3dCamera}
             activeEffects={activeEffects}
             targetMonster={targetMonster}
-            skillCooldowns={skillCooldowns}
             nearbyNpc={nearbyNpc}
             worldTelemetry={worldTelemetry}
             damageNumbers={damageNumbers}
@@ -2076,11 +1988,8 @@ export default function App() {
             potions={items.filter(isBeltSupply)} onUseSupply={handleUsePotion}
             onFlight={() => engineRef.current?.toggleFlight()}
             onJump={() => engineRef.current?.jump()}
-            onToggleComboArmed={() => {
-              setComboArmed(!comboArmed);
-              if (!comboArmed) handlePressAttack(true);
-            }}
-            onCastSkill={handleCastSkill}
+            onToggleComboArmed={() => setComboArmed(v => !v)}
+            onAssignAttack={() => setComboArmed(false)}
             onUpdateComboConfig={handleUpdateComboConfig}
             onHealPotion={handleHealPotion}
             onPickupLoot={() => { handleUpdateLootFilters({...lootFiltersRef.current, autoLootEnabled:true}); engineRef.current?.collectAutoLoot(lootFiltersRef.current); }}

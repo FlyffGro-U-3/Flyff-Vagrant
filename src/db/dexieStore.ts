@@ -1,3 +1,4 @@
+import { comboSkills } from '../game/comboLoadout';
 import { wingSpecialty } from '../data/companionGear';
 import { canCraftWing, wingCraftCost, wingCraftNames } from '../data/wingCraft';
 import { refreshLegend, jewelPrices, jewelLots } from '../data/legendarySets';
@@ -1090,7 +1091,13 @@ export async function loadComboConfig(charId: string, classType: HeroClass): Pro
   await initDexie();
   const rec = await db.kvMeta.get(`combo_${charId}`);
   if (rec?.value) {
-    return rec.value as CharacterComboConfig;
+    const saved = rec.value as CharacterComboConfig;
+    const skills = MU_SKILLS[classType];
+    return {
+      charId,
+      defaultSkillId: skills.find(s => s.id === saved.defaultSkillId)?.id ?? skills[0].id,
+      comboSkillIds: comboSkills(skills, Array.isArray(saved.comboSkillIds) ? saved.comboSkillIds : []).map(s => s.id),
+    };
   }
   return getDefaultComboConfig(classType, charId);
 }
