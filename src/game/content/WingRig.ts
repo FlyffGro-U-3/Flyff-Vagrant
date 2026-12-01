@@ -34,13 +34,14 @@ export class WingRig {
   private readonly mount: TransformNode;
   private readonly upper: TransformNode;
   private readonly torso: TransformNode;
+  private readonly fittedBack: boolean;
 
-  constructor(actor: TransformNode, mount: TransformNode, upper: TransformNode, torso: TransformNode) {
+  constructor(actor: TransformNode, mount: TransformNode, upper: TransformNode, torso: TransformNode, fittedBack = false) {
     this.actor = actor;
     this.mount = mount;
     this.upper = upper;
     this.torso = torso;
-
+    this.fittedBack = fittedBack;
   }
 
   addSkinned(nodes: TransformNode[], anchor: TransformNode) {
@@ -87,6 +88,12 @@ export class WingRig {
     Quaternion.RotationYawPitchRollToRef(0,limit(Math.atan2(this.axis.z, Math.max(.01,this.axis.y))),
       -limit(Math.atan2(this.axis.x, Math.max(.01,this.axis.y))),this.mount.rotationQuaternion!);
     this.back.applyRotationQuaternionToRef(this.mount.rotationQuaternion!, this.offset);
+    if(this.fittedBack) {
+      // Seat the carrier between the shoulder blades, below the upper spine.
+      this.mount.position.copyFrom(this.lower).addInPlace(this.axis.scaleInPlace(.38));
+      this.offset.y-=.12;
+      this.offset.z-=.10;
+    }
     this.mount.position.addInPlace(this.offset);
     if (frame) {
       for (const {node, track, base, basis, inverse, saved} of this.skinned) {

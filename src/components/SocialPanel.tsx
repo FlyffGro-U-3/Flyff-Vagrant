@@ -6,23 +6,23 @@ import { equipmentRequirements } from '../data/equipmentRules';
 import { equipmentLifeOptions, lifeOptions } from '../data/jewelForge';
 import { ItemPortrait } from './ItemPortrait';
 
-export function SocialPanel({peers,party,send,onClose}:{peers:RoomPeer[];party?:PartyView;send:(msg:SocialMessage)=>void;onClose:()=>void}) {
-  const [mode,setMode]=useState<'trade'|'party'>('trade');
-  const request=(kind:'trade'|'party',target:string)=>send({type:'social:invite',kind,target});
-  const drop=(kind:'trade'|'party',event:PointerEvent<HTMLButtonElement>)=>{
+export function SocialPanel({peers,party,send,mode}:{peers:RoomPeer[];party?:PartyView;send:(msg:SocialMessage)=>void;mode:'trade'|'party'}) {
+  const label=mode==='trade'?'TRADE':'Party';
+  const request=(target:string)=>send({type:'social:invite',kind:mode,target});
+  const drop=(event:PointerEvent<HTMLButtonElement>)=>{
     const target=document.elementFromPoint(event.clientX,event.clientY)?.closest<HTMLElement>('[data-social-target]')?.dataset.socialTarget;
-    if (target) request(kind,target);
+    if(target)request(target);
   };
-  return <section role="dialog" aria-label="TRADE y Party" className="fixed right-2 top-24 z-40 w-72 max-w-[95vw] space-y-2 rounded border border-amber-700 bg-slate-950/95 p-3">
-    <header className="flex justify-between"><strong>TRADE / Party</strong><button onClick={onClose}>Cerrar</button></header>
-    <p className="text-xs">Arrastra TRADE o Party hasta el jugador. También puedes elegir el modo y tocar su nombre.</p>
-    {(['trade','party'] as const).map(kind=><button key={kind} aria-pressed={kind===mode} className={'realm-button mr-2 touch-none p-2 '+(kind===mode?'ring-2 ring-amber-400 text-amber-200':'')}
-      onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setMode(kind);}}
-      onPointerUp={e=>drop(kind,e)} onClick={()=>setMode(kind)}>{kind===mode && <span aria-hidden="true">✓ </span>}{kind==='trade'?'TRADE':'Party'}</button>)}
-    {!peers.length && <p className="text-xs">Invita jugadores a tu sala primero.</p>}
-    <ul className="max-h-[35dvh] overflow-auto">{peers.map(peer=><li key={peer.peerId}><button data-social-target={peer.peerId}
-      className="block w-full rounded border border-slate-700 p-2 text-left" onClick={()=>request(mode,peer.peerId)}>{peer.name}</button></li>)}</ul>
-    {party && <p className="text-xs text-sky-300">Party: {party.members.length}/32 · EXP ×2 <button className="underline" onClick={()=>send({type:'social:party-leave'})}>Salir</button></p>}
+  return <section aria-label={label} className="space-y-3 rounded-lg border border-amber-800 bg-slate-950/75 p-3">
+    <h3 className="text-sm font-bold text-amber-200">{label}</h3>
+    {peers.length ? <>
+      <p className="text-xs">Toca el nombre de un jugador o arrastra el botón hasta él.</p>
+      <button aria-label={`Arrastrar ${label}`} type="button" className="realm-button touch-none p-2"
+        onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerUp={drop}>{label}</button>
+      <ul className="max-h-[35dvh] space-y-1 overflow-auto">{peers.map(peer=><li key={peer.peerId}><button data-social-target={peer.peerId}
+        className="block w-full rounded border border-slate-700 p-2 text-left" onClick={()=>request(peer.peerId)}>{peer.name}</button></li>)}</ul>
+    </> : <p className="text-xs">Invita jugadores a tu sala primero.</p>}
+    {mode==='party' && party && <p className="text-xs text-sky-300">Party: {party.members.length}/32 · EXP ×2 <button className="underline" onClick={()=>send({type:'social:party-leave'})}>Salir de Party</button></p>}
   </section>;
 }
 

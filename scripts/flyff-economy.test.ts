@@ -108,3 +108,24 @@ test('new wings require two distinct owned and unequipped items, a +13 from a sh
     assert.equal(canCraftWing({...hero,[key]:hero[key]-1},gear,catalyst),false);
   }
 });
+
+test('the four crafted wings start at +0 and use Bless, Soul and mixed jewels up to +13 only', async()=>{
+  const {wingCraftOffer,wingCraftNames}=await import('../src/data/wingCraft.ts');
+  const {forge}=await import('../src/data/jewelForge.ts');
+  const wallet={bless:100,soul:100,life:100,harmony:100};
+  for(const [variant,name] of wingCraftNames.entries()) {
+    const def=wingCraftOffer(variant)!;
+    assert.equal(def.name,name);
+    assert.equal(def.enhanceLevel,0);
+    let item={...def,id:'forged',charId:'hero',isEquipped:false} as MuItem;
+    for(let level=0;level<13;level++){
+      const result=forge(item,wallet,level<6?'bless':'soul',()=>0)!;
+      assert.equal(result.level,level+1);
+      if(level>=9)assert(result.cost.life>0 && result.cost.bless>0 && result.cost.soul>0);
+      item={...item,enhanceLevel:result.level};
+    }
+    assert.equal(forge(item,wallet,'soul'),null);
+    assert.equal(forge(item,wallet,'harmony'),null);
+  }
+  assert.equal(wingCraftOffer(4),undefined);
+});

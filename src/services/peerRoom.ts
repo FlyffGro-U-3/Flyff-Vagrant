@@ -61,6 +61,7 @@ export class PeerRoom {
     ? [] : [{ urls:'stun:stun.l.google.com:19302' }];
   private hub?: ReturnType<typeof createRoomHub>;
   private manualPacket?: Packet;
+  private entryPassword = '';
   private manualPeer?: RTCPeerConnection;
   private heartbeat?: ReturnType<typeof setInterval>;
 
@@ -86,16 +87,18 @@ export class PeerRoom {
   async create(packet:Packet, offline=false, listed=false, password='', discoverLocal=false) {
     if (!globalThis.RTCPeerConnection) throw Error('Tu navegador no permite salas WebRTC.');
     this.code=roomCode();
+    if(password.length>64)throw Error('Usa una contraseña de hasta 64 caracteres.');
     if (offline) this.iceServers=[];
     if (offline && discoverLocal) {
       try { this.local=(await listRooms(true)).local; } catch { /* use manual sharing */ }
     }
+    if((offline && !this.local) || (!offline && !listed))this.entryPassword=password;
     if (!offline || this.local) {
       const name=(packet.peer as {name:string}).name;
       const advertised=listed || this.local;
       if (!offline && advertised && (await listRooms()).version!==2)
         throw Error('El anfitrión del sitio debe actualizar el puente para publicar salas con nombre.');
-      const created=await this.signal('create',{listed:advertised,publish:advertised,name,password,local:this.local});
+      const created=await this.signal('create',{listed:advertised,publish:advertised,name,password:advertised?password:undefined,local:this.local});
       if (!created.host) throw Error('El puente no confirmó la sala.');
       this.host=created.host;
       if(advertised && !/^[a-f0-9]{32}$/.test(created.directoryId ?? ''))
@@ -187,10 +190,16 @@ export class PeerRoom {
         try { packet=JSON.parse(e.data); } catch { return; }
         if (packet?.type==='room:join') {
           clearTimeout(admission);
-          if(this.directoryId && (packet.code===this.code || packet.code===this.directoryId)) {
-            handler(JSON.stringify({...packet,code:this.directoryId}));
+          const {roomPassword,...entry}=packet;
+          if(this.entryPassword && roomPassword!==this.entryPassword) {
+            channel.send(JSON.stringify({type:'room:error',message:this.host?'Contraseña de sala incorrecta.':'Contraseña de sala incorrecta. Genera una nueva solicitud.'}));
+            setTimeout(()=>this.drop(pc),250);
             return;
           }
+          if(this.directoryId && (packet.code===this.code || packet.code===this.directoryId)) {
+            handler(JSON.stringify({...entry,code:this.directoryId}));
+          } else handler(JSON.stringify(entry));
+          return;
         }
         if (packet?.type==='room:ping') {
           if(channel.readyState==='open') channel.send('{"type":"room:pong"}');
@@ -260,10 +269,12 @@ export class PeerRoom {
     return channel;
   }
 
-  async prepareManual(code:string,packet:Packet) {
+  async prepareManual(code:string,packet:Packet,password='') {
     if (!CODE.test(code)) throw Error('Ingresa un código de 24 dígitos.');
     if (!globalThis.RTCPeerConnection) throw Error('Tu navegador no permite salas WebRTC.');
-    this.code=code;this.iceServers=[];this.manualPacket=packet;
+    if(password.length>64)throw Error('Usa una contraseña de hasta 64 caracteres.');
+    this.code=code;this.iceServers=[];
+    this.manualPacket={...packet,roomPassword:password||undefined};
     const pc=this.manualPeer=this.newPeer();
     this.setupGuest(pc);
     await pc.setLocalDescription(await pc.createOffer());
@@ -305,6 +316,7 @@ export class PeerRoom {
     this.viaDirectory=!!access?.id;
     const {ticket,iceServers}=await this.signal('reserve',access?.id?{password:access.password}:undefined);
     if(this.directoryId)packet={...packet,code:this.directoryId};
+    else if(access?.password)packet={...packet,roomPassword:access.password};
     if (!ticket) throw Error('El puente no devolvió una conexión.');
     this.ticket=ticket;
     this.iceServers=iceServers ?? this.iceServers;
@@ -352,6 +364,7 @@ export class PeerRoom {
   close(graceful=false) {
     if (this.stop.signal.aborted) return;
     this.stop.abort();
+    this.entryPassword='';this.manualPacket=undefined;
     clearInterval(this.heartbeat);
     this.localClose?.();
     const closePeers=()=>{for(const pc of this.connections)this.drop(pc);};

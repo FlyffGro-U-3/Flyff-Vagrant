@@ -68,7 +68,6 @@ export interface WorldTelemetryInfo {
 
 interface MuHudOverlayProps {
   chat: React.ReactNode;
-  trade: React.ReactNode;
   room: React.ReactNode;
   banners: React.ReactNode;
   character: MuCharacter;
@@ -121,7 +120,7 @@ const LOOT_FILTER_OPTIONS: Array<{ key: LootFilterKey; label: string; colorClass
 ];
 
 export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
-  character, room, banners, chat, trade,
+  character, room, banners, chat,
   comboConfig,
   comboArmed, powerDisplay,
   helperEnabled,
@@ -211,6 +210,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
     classSkills.find((s) => s.id === comboConfig.defaultSkillId) || classSkills[0];
   const mapCfg = getMapById(character.currentMapId);
 
+  const mpPct=Math.max(0,Math.min(100,character.mp/Math.max(1,character.maxMp)*100));
   const hpPct = Math.max(0, Math.min(100, Math.round((character.hp / character.maxHp) * 100)));
   const xpPct = Math.max(0, Math.min(100, Math.round((character.xp / character.xpToNext) * 100)));
 
@@ -347,7 +347,6 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   return (
     <>
       {wrapButton('chat', chat)}
-      {wrapButton('trade', trade)}
       {(room || editMode) && wrapButton('room', room || 'Sala y jefe')}
       {(banners || editMode) && wrapButton('banners', banners || 'Avisos de combate')}
       {/* DRAGGABLE & SCALABLE FLOATING COMBAT DAMAGE BOX */}
@@ -674,10 +673,11 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         'sync',
         <button
           onClick={() => !editMode && onOpenSync()}
-          className="min-h-[38px] lg:min-h-[42px] px-2 lg:px-2.5 rounded-lg bg-[#0f1522]/92 border border-sky-600/50 hover:border-sky-400 text-sky-200 text-[11px] lg:text-xs font-semibold inline-flex items-center gap-1 lg:gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
+          aria-haspopup="dialog"
+          className="hud-scenic min-h-[38px] lg:min-h-[42px] px-2 lg:px-2.5 rounded-lg bg-[#172b3c]/65 border border-sky-600/50 hover:border-sky-400 text-sky-200 text-[11px] lg:text-xs font-semibold inline-flex items-center gap-1 lg:gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
         >
           <Wifi className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-sky-400" />
-          INVITAR
+          <span>System</span><Wifi aria-hidden="true" className="hud-scenic-art" />
         </button>,
       )}
 
@@ -981,7 +981,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         <strong>{character.name} · Nv. {character.level}<small>{measuredFps} FPS</small></strong>
         <aside>{MU_CLASSES.find(c=>c.id===character.classType)?.name}</aside>
         <div className="flyff-gauge"><b>HP</b><span><i style={{width:hpPct+'%',backgroundColor:'#be302f'}}/><em>{character.hp}/{character.maxHp}</em></span></div>
-        <div className="forged-energy"><b>ENE</b><span>{character.ene.toLocaleString()} puntos</span></div>
+        <div className="flyff-gauge"><b>MP</b><span><i style={{width:mpPct+'%',backgroundColor:'#387dca'}}/><em>{character.mp}/{character.maxMp}</em></span></div>
         <div className="flyff-gauge"><b>EXP</b><span><i style={{width:xpPct+'%',backgroundColor:'#b59051'}}/><em>{Math.floor(xpPct)}/100</em></span></div>
         <footer>{worldTelemetry.mapName || mapCfg.name}<br/>Coor: {worldTelemetry.x}, {worldTelemetry.z}</footer>
       </div>)}
