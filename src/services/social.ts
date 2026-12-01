@@ -1,3 +1,4 @@
+import { canonicalPartyMana, PARTY_MANA_MS } from './partyMana.ts';
 import { updateTradeJournal } from './tradeJournal.ts';
 import type { MuItem, RoomPeer } from '../types/game.ts';
 import { validInviteAsset, validTradeId } from './inviteTrade.ts';
@@ -59,8 +60,22 @@ export function createSocialHub() {
       parties.delete(p.id);p.members.forEach(who=>emit(peers,who,{type:'social:party',party:null}));
     }else {if(p.leader===peer)p.leader=p.members[0];shareParty(peers,p);}
   };
+  const partyMana = new Map<string,Map<string,number>>();
+  const sameParty = (first:string,second:string) => !!matchParty(first)?.members.includes(second);
   const activeTrade=(peer:string)=>[...trades.values()].some(t=>t.players.includes(peer));
-  function message(peers:Map<string,Client>,host:string,who:string,m:SocialMessage) {
+  function message(peers:Map<string,Client>,host:string,who:string,m:SocialMessage,online=true) {
+    if(m.type==='social:mana'){
+      const party=matchParty(who), sender=peers.get(who)?.peer;
+      const skill=canonicalPartyMana(sender?.classType,m.skillId);
+      if(!online || !party || !sender || !skill) return;
+      const limits=partyMana.get(who) ?? new Map<string,number>();
+      const now=Date.now();
+      if((limits.get(skill.id) ?? 0)>now)return;
+      limits.set(skill.id,now+PARTY_MANA_MS);partyMana.set(who,limits);
+      for(const target of party.members) if(target!==who)
+        emit(peers,target,{type:'social:mana',partyId:party.id,from:who,skillId:skill.id});
+      return;
+    }
     const other=typeof m.target==='string' ? peers.get(m.target) : undefined;
     if(m.type==='social:invite' && other && m.target!==who && (m.kind==='party'||m.kind==='trade')){
       if ([...invites.values()].some(i=>i.from===who&&i.kind===m.kind)) return;
@@ -139,6 +154,7 @@ export function createSocialHub() {
     for(const i of invites.values())if(i.from===who||i.to===who){invites.delete(i.id);clearTimeout(timers.get(i.id));timers.delete(i.id);}
     for(const t of trades.values())if(t.players.includes(who))finish(peers,t,false);
     leaveParty(peers,who);
+    partyMana.delete(who);
   };
-  return {message,leave};
+  return {message,leave,sameParty};
 }

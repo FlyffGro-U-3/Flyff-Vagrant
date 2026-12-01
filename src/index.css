@@ -197,3 +197,8 @@ canvas[data-madrigal-art] { mask-image: radial-gradient(ellipse farthest-corner,
 [data-inventory-view] .pack-tabs button {display:flex; align-items:center; justify-content:center; gap:.35rem; font-size:clamp(.7rem,2.8vw,.9rem); line-height:1; min-height:36px; padding:4px;}
 [data-inventory-view] .inventory-tray {border:1px solid var(--pack-edge); background:radial-gradient(ellipse at 50% 0,var(--pack-shade),#15151bea 74%);}
 [data-inventory-view] .inventory-tray [data-inventory-item] {background:linear-gradient(160deg,#ebd5ab20,transparent 56%),#101119b0;}
+.realm-class-preview p {margin-top:.2rem; color:#d6dce8;line-height:1.23;}
+.realm-class-preview b {color:#f2cf89;}
+.realm-class-preview {font-size:clamp(.64rem,1.4vw,.73rem);}
+.hellpe-art {position:absolute; inset:0; width:100%; height:100%; object-fit:cover;pointer-events:none;}
+[data-testid="hud-helper-btn"][aria-pressed=true] .hellpe-art {filter:brightness(1.35) saturate(1.25);}

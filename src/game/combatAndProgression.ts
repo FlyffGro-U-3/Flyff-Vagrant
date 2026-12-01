@@ -325,7 +325,7 @@ export function getEffectiveSkillMultiplier(
 }
 
 export function computeHeroDamageStats(
-  character: MuCharacter,
+  character: Pick<MuCharacter,'classType'|'sex'|'str'|'agi'|'vit'|'ene'|'cmd'|'level'|'resets'|'maxHp'>,
   items: MuItem[],
 ): {
   physicalPower: number;

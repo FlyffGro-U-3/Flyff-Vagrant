@@ -12,7 +12,6 @@ import {
   Compass,
   Feather,
   Map as MapArtwork,
-  WandSparkles,
   Hand,
   Heart,
   MessageSquare,
@@ -935,7 +934,12 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         </button>,
       )}
 
-      {wrapButton('flight', <button type="button" title="Equipa alas. Avanza mirando hacia arriba o abajo para cambiar de altura. Vuelve a pulsar para aterrizar." onClick={() => !editMode && onFlight()} className="hud-scenic rounded-full border-2 border-amber-300 px-2 py-2 text-[10px] font-bold text-amber-100">
+      {wrapButton('flight', <button type="button" title="Equipa alas. Avanza mirando hacia arriba o abajo para cambiar de altura. Vuelve a pulsar para aterrizar." onPointerDown={e => {
+          if (editMode || e.button!==0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          fireImmediateAction('flight',onFlight);
+        }} onClick={e=>{if (e.detail===0) fireImmediateAction('flight',onFlight);}} className="hud-scenic rounded-full border-2 border-amber-300 px-2 py-2 text-[10px] font-bold text-amber-100">
         <Feather aria-hidden="true" className="hud-scenic-art" />
         {worldTelemetry.flightMode === 'flight' ? 'Aterrizar' : worldTelemetry.flightMode === 'landing' ? 'Descenso' : 'Volar'} · {worldTelemetry.altitude ?? 0} m
       </button>)}
@@ -998,9 +1002,9 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
 
       {wrapButton('helper', <button type="button" data-testid="hud-helper-btn" aria-pressed={helperEnabled}
         aria-label="Hellpe" onClick={() => !editMode && onToggleHelper()}
-        className={`size-16 rounded-full grid place-content-center border-2 text-[10px] font-bold ${helperEnabled ? 'border-amber-200 bg-amber-800' : 'border-slate-500 bg-slate-900'}`}>
-        <span aria-hidden="true" className="relative mx-auto mb-1 grid grid-cols-2 gap-0.5"><Sword className="size-4 rotate-90 text-amber-300" /><WandSparkles className="size-4 -rotate-45 text-purple-300" /><Heart className="size-4 text-rose-300" /><Hand className="size-4 text-sky-300" /></span>
-        Hellpe
+        className={`relative overflow-hidden size-16 rounded-full grid place-content-center border-2 text-[10px] font-bold ${helperEnabled ? 'border-amber-200 bg-amber-800' : 'border-slate-500 bg-slate-900'}`}>
+        <img alt="" aria-hidden="true" className="hellpe-art" src="./flyff-vagrant/ui/hellpe.svg" />
+        <span className="power-control-label">Hellpe</span>
       </button>)}
       {wrapButton('combo',
         <button type="button" data-testid="hud-combo-btn" data-skill-drop="combo" aria-pressed={comboArmed}
