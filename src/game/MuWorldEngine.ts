@@ -354,7 +354,6 @@ export class MuWorldEngine {
   private fpsFrames = 0;
   private attackSwingTimer = 0;
   private attackClip = 'attack';
-  private comboUntil = 0;
   private mapVersion = 0;
   private lastFrameTime = performance.now();
   private readonly framePacer = new FramePacer();
@@ -646,7 +645,6 @@ export class MuWorldEngine {
     const version = ++this.mapVersion;
     await Promise.all([loadAdminConfig(), refreshLiveWorld()]);
     if (version !== this.mapVersion || this.disposed) return;
-    this.comboUntil = 0;
     const level = this.heroStats?.level ?? 1;
     const map = getMapById(level >= unlockLevel[mapId] ? mapId : 'flaris');
     if (savedPose && level < unlockLevel[nearestRegion(MU_MAPS,savedPose.x,savedPose.z).id]) savedPose = undefined;
@@ -916,7 +914,7 @@ export class MuWorldEngine {
     }, Math.min(155,this.attackSwingTimer*300));
   }
 
-  private resolveImpact(skill: SkillDef, baseStatPower: number) {
+  private resolveImpact(skill: SkillDef, baseStatPower: number, combo?: Map<ActiveMonster, { damage: number; critical: boolean }>) {
     const {style,effect,sound,ranged,slot}=skillPresentation(this.heroStats?.classType ?? 'DK',skill);
     const origin = new Vector3(this.heroX, this.heroY + this.hoverOffset + 0.9, this.heroZ);
     const forward = new Vector3(Math.sin(this.heroRotY), 0, Math.cos(this.heroRotY));
@@ -983,25 +981,26 @@ export class MuWorldEngine {
       const effectiveDefense = mob.defense * (1 - (gear.ignoreDefensePct ?? 0) / 100);
       const finalDmg = this.damageToMonster(mob, rawDmg, effectiveDefense);
 
-      if(this.eventActive && mob.def.isBoss && !mob.invasion) this.callbacks.onBossHitInEvent?.(finalDmg,this.groupMobId(mob));
-      if (!this.callbacks.onGroupHit?.(this.groupMobId(mob),finalDmg,mob.maxHp)) mob.hp = Math.max(0, mob.hp - finalDmg);
-      if (!mob.strike && mob.actionTime <= 0) this.playMonsterAnim(mob, 'hit', false);
-      this.playMonsterSound(mob, 'dmg1');
-
-      this.emitDamageNumber(
-        48 + (Math.random() * 10 - 5),
-        34 + (Math.random() * 8 - 4),
-        isCrit ? `${finalDmg}!` : `${finalDmg}`,
-        isCrit ? '#fbbf24' : '#ffffff',
-        isCrit,
-      );
-
-      if (mob.hp <= 0) {
-        this.handleMonsterDefeated(mob);
-      }
+      if (combo) {
+        const previous = combo.get(mob);
+        combo.set(mob, { damage: (previous?.damage ?? 0) + finalDmg, critical: isCrit || !!previous?.critical });
+      } else this.applyHeroHit(mob, finalDmg, isCrit);
     }
+    if (!combo) this.rollWeaponWear(affected.length > 0);
+  }
 
-    if (affected.length > 0 && Math.random() < 0.22 && this.heroStats) {
+  private applyHeroHit(mob: ActiveMonster, damage: number, critical: boolean) {
+    if (this.eventActive && mob.def.isBoss && !mob.invasion) this.callbacks.onBossHitInEvent?.(damage, this.groupMobId(mob));
+    if (!this.callbacks.onGroupHit?.(this.groupMobId(mob), damage, mob.maxHp)) mob.hp = Math.max(0, mob.hp - damage);
+    if (!mob.strike && mob.actionTime <= 0) this.playMonsterAnim(mob, 'hit', false);
+    this.playMonsterSound(mob, 'dmg1');
+    this.emitDamageNumber(48 + (Math.random() * 10 - 5), 34 + (Math.random() * 8 - 4),
+      critical ? `${damage}!` : `${damage}`, critical ? '#fbbf24' : '#ffffff', critical);
+    if (mob.hp <= 0) this.handleMonsterDefeated(mob);
+  }
+
+  private rollWeaponWear(attempted: boolean) {
+    if (attempted && Math.random() < 0.22 && this.heroStats) {
       const wearSlot: ItemSlot = 'weapon';
       const eq = this.flyff.getLastEquippedItems().find((i: MuItem) => i.slot === wearSlot && i.isEquipped);
       if (eq) {
@@ -1011,22 +1010,21 @@ export class MuWorldEngine {
     }
   }
 
-  public canStartCombo(): boolean {
-    return this.mode === 'playing' && !this.isInSafeCity() && performance.now() >= this.comboUntil;
-  }
-
-  public executeComboChain(skills: SkillDef[], baseStatPower = 40): void {
-    if (!this.canStartCombo()) return;
-    const seq = skills.slice(0, 5);
-    const version = this.mapVersion;
-    this.comboUntil = performance.now() + seq.length * 210;
-    seq.forEach((sk, idx) => {
-      window.setTimeout(() => {
-        if (!this.disposed && this.mode === 'playing' && version === this.mapVersion && !this.isInSafeCity()) {
-          this.executeSkill(sk, idx + 1, baseStatPower * (1 + idx * 0.08));
-        }
-      }, idx * 210);
-    });
+  public executeComboAttack(attacks: SkillDef[], supports: SkillDef[], baseStatPower = 40): void {
+    const lead = attacks[0] ?? supports[0];
+    if (!lead || this.mode !== 'playing') return;
+    const clip = this.attackClip = this.resolveHeroSkillClip(lead);
+    this.attackSwingTimer = this.flyff.actor?.playClip(clip, false) || .48;
+    const version = this.mapVersion, actorId = this.heroStats?.id;
+    window.setTimeout(() => {
+      if (this.disposed || this.mode !== 'playing' || version !== this.mapVersion || actorId !== this.heroStats?.id) return;
+      for (const support of supports) this.resolveImpact(support, baseStatPower);
+      if (this.isInSafeCity()) return;
+      const hits = new Map<ActiveMonster, { damage: number; critical: boolean }>();
+      attacks.forEach((skill, i) => this.resolveImpact(skill, baseStatPower * (1 + i * .08), hits));
+      for (const [mob, hit] of hits) this.applyHeroHit(mob, hit.damage, hit.critical);
+      this.rollWeaponWear(hits.size > 0);
+    }, Math.min(155, this.attackSwingTimer * 300));
   }
 
   private lootGoal: ActiveLoot | null = null;
@@ -1405,7 +1403,6 @@ export class MuWorldEngine {
   }
 
   private clearMapEntities(): void {
-    this.comboUntil = 0;
     for (const m of this.loadedMonsters) this.unloadMonster(m);
     this.monsterGrid.clear();
     for (const n of this.npcs) {

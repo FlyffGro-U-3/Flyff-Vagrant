@@ -1,7 +1,8 @@
+import { comboSkills, dropComboSkill } from "./comboLoadout";
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TEN_CHARACTER_TABLES } from './combatAndProgression';
-import { getDefaultComboConfig } from '../data/muSkillsAndClasses';
+import { TEN_CHARACTER_TABLES, createSkillBuffEffect } from './combatAndProgression';
+import { getDefaultComboConfig, MU_SKILLS } from '../data/muSkillsAndClasses';
 import type { HeroClass } from '../types/game';
 
 test('all 10 character variants exist, each has 12 unique skills + 5-skill combo, and are competitively balanced', () => {
@@ -23,5 +24,22 @@ test('all 10 character variants exist, each has 12 unique skills + 5-skill combo
     const combo = getDefaultComboConfig(cls);
     assert.equal(combo.comboSkillIds.length, 5);
     assert.equal(new Set(combo.comboSkillIds).size, 5);
+  }
+});
+
+test('loadouts keep three attacks and two supports and replace only the oldest power in a full category', () => {
+  for (const cls of ['DK', 'DW', 'ELF', 'DL', 'MG'] as HeroClass[]) {
+    const skills = MU_SKILLS[cls];
+    const cfg = getDefaultComboConfig(cls);
+    const initial = comboSkills(skills, cfg.comboSkillIds);
+    assert.equal(initial.filter(s => !s.isBuff).length, 3);
+    assert.equal(initial.filter(s => s.isBuff).length, 2);
+    const fresh = skills.find(s => !s.isBuff && !initial.includes(s))!;
+    const newIds = dropComboSkill(skills, [...cfg.comboSkillIds, 'other-character', cfg.comboSkillIds[1]], fresh);
+    assert.deepEqual(newIds, [initial[1].id, initial[2].id, fresh.id, initial[3].id, initial[4].id]);
+    assert.deepEqual(dropComboSkill(skills,newIds,fresh),newIds);
+    assert.deepEqual(comboSkills(skills,[]),[]);
+    assert.ok(skills.every(s => s.cooldownSec === 0));
+    for (const support of skills.filter(s => s.isBuff)) assert.equal(createSkillBuffEffect(support,100).remainingSec,60);
   }
 });

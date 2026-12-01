@@ -22,7 +22,6 @@ import {
   computeHeroDamageStats,
   evaluateAchievements,
   getEffectiveSkillMultiplier,
-  getSkillCooldownSec,
   getSkillRank,
   getSkillUpgradeCost,
   getVariantKey,
@@ -321,7 +320,6 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                     character.specialization,
                   );
                   const cost = getSkillUpgradeCost(rank);
-                  const cd = getSkillCooldownSec(sk);
                   const canUpgrade =
                     rank < 100 && (character.skillPoints ?? 0) >= cost.skillPoints && character.zen >= cost.zenCost;
                   return (
@@ -336,7 +334,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                             Rango {rank}/100
                           </span>
                           <span className="text-[10px] font-mono-tabular text-sky-300">
-                            Mult x{effMult} · CD {cd}s · MP {sk.mpCost}{!sk.isBuff && ` · Alcance: 1–${sk.range} m`}
+                            Mult x{effMult} · MP {sk.mpCost}{!sk.isBuff && ` · Alcance: 1–${sk.range} m`}
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-400">{sk.description}</div>
@@ -458,7 +456,6 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                         <th className="py-1.5 pr-2">Habilidad / Poder</th>
                         <th className="py-1.5 px-2">Rol</th>
                         <th className="py-1.5 px-2">Mult</th>
-                        <th className="py-1.5 px-2">CD</th>
                         <th className="py-1.5 px-2">Crit</th>
                         <th className="py-1.5 px-2">Pen.Arm</th>
                         <th className="py-1.5 pl-2 text-right">DPS Index</th>
@@ -470,7 +467,6 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                           <td className="py-1.5 pr-2 font-sans font-semibold">{row.name}</td>
                           <td className="py-1.5 px-2 text-slate-400 font-sans">{row.roleTag}</td>
                           <td className="py-1.5 px-2 text-amber-300">x{row.baseMultiplier}</td>
-                          <td className="py-1.5 px-2">{row.cooldownSec}s</td>
                           <td className="py-1.5 px-2 text-rose-300">{row.critBonusPct}%</td>
                           <td className="py-1.5 px-2 text-sky-300">{row.armorPenPct}%</td>
                           <td className="py-1.5 pl-2 text-right text-emerald-300">{row.competitiveDpsIndex}</td>

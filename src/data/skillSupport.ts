@@ -6,7 +6,7 @@ export const supportSlots: Record<HeroClass, Partial<Record<number,SupportKind>>
   ELF:{4:'heal',6:'haste'}, DL:{4:'attack',6:'heal'}, MG:{4:'heal',10:'magic'},
 };
 export const supportDescriptions: Record<SupportKind,string> = {
-  heal:'Restaura vida y escudo.', guard:'Reduce el daño recibido durante unos segundos.',
+  heal:'Restaura vida y escudo.', guard:'Reduce el daño recibido durante 60 segundos.',
   haste:'Aumenta temporalmente la velocidad al correr.', attack:'Aumenta temporalmente el daño de ataque.',
   magic:'Aumenta temporalmente el daño mágico y recupera PM.',
 };

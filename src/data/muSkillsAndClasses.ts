@@ -1,3 +1,4 @@
+import { comboSkills } from '../game/comboLoadout.ts';
 import { supportDescriptions, supportSlots } from './skillSupport.ts';
 import { combatReach } from '../game/huntingRules.ts';
 import finalSkills from './finalJobSkills.json' with {type:'json'};
@@ -566,7 +567,7 @@ export const MU_SKILLS: Record<HeroClass, SkillDef[]> = Object.fromEntries(
       const rules: Record<string, Partial<Pick<SkillDef, 'mpCost' | 'agCost' | 'damageMultiplier' | 'cooldownSec'>>> = skillRules.classes[cls].skillOverrides;
       const media=finalSkills[cls][i];
       const support = supportSlots[cls][i];
-      return { ...sk, ...rules[sk.id], support, isBuff:!!support, range:support ? 1 : combatReach[cls],
+      return { ...sk, ...rules[sk.id], cooldownSec: 0, support, isBuff:!!support, range:support ? 1 : combatReach[cls],
         description: support ? supportDescriptions[support] : sk.description,
         name:media.name,shortName:media.name,flyffEffect:media.effect,flyffSound:media.sound, badgeColor: sk.badgeColor || sk.colorHex };
     }),
@@ -635,7 +636,7 @@ export function getDefaultComboConfig(classType: HeroClass, charId = 'default'):
   return {
     charId,
     defaultSkillId: skills[0]?.id || 'dk_slash',
-    comboSkillIds: skills.slice(1, 6).map((s) => s.id),
+    comboSkillIds: comboSkills(skills, skills.slice(1).map(s => s.id)).map(s => s.id),
   };
 }
 

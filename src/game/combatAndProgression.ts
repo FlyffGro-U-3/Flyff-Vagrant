@@ -1,3 +1,4 @@
+import { MANA_DURATION_SECONDS } from './comboLoadout.ts';
 import { equippedGearBonuses } from '../data/flyffEconomy';
 import { MU_CLASSES, MU_SKILLS } from '../data/muSkillsAndClasses';
 import type {
@@ -301,12 +302,6 @@ export function getSkillRank(character: MuCharacter, skillId: string): number {
   return Math.max(1, Math.min(100, Number(character.skillRanks?.[skillId] ?? 1)));
 }
 
-export function getSkillCooldownSec(skill: SkillDef): number {
-  if (typeof skill.cooldownSec === 'number') return skill.cooldownSec;
-  if (skill.isBuff) return 4.0;
-  return skill.mpCost <= 0 ? 0.2 : Number(Math.max(0.7, skill.damageMultiplier * 0.65).toFixed(2));
-}
-
 export function getSkillUpgradeCost(currentRank: number): { skillPoints: number; zenCost: number } {
   const r = Math.max(1, currentRank);
   return {
@@ -429,7 +424,7 @@ export function computeHeroDefenseMitigation(
 }
 
 export function createSkillBuffEffect(skill: SkillDef, rank: number): ActiveEffect {
-  const duration = 18 + Math.floor(rank / 4);
+  const duration = MANA_DURATION_SECONDS;
   const strength = 10 + Math.ceil(rank / 2);
   const bonus = skill.support === 'guard' ? {guard:strength} : skill.support === 'magic' ? {magic:strength} :
     skill.support === 'haste' ? {speed:Math.min(10,strength)} : skill.support === 'heal' ? {} : {attack:strength};

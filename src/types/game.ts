@@ -319,6 +319,7 @@ export interface ActiveEffect {
   statHint: string;
   color: string;
   remainingSec: number;
+  expiresAt?: number;
   totalSec: number;
 }
 
