@@ -46,8 +46,8 @@ test('loadouts keep three attacks and two supports and replace only the oldest p
 });
 
 test('class reserves regenerate and each cast blocks that power for exactly two seconds', () => {
-  for (const [classType,label] of [['DK','Fuerza'],['DW','Energía'],['ELF','Fuerza'],['DL','Vitalidad'],['MG','Energía']] as const) {
-    const hero = {id:classType,classType,str:30,ene:30,vit:30} as MuCharacter;
+  for (const [classType,label] of [['DK','Fuerza'],['DW','Energía'],['ELF','Agilidad'],['DL','Vitalidad'],['MG','Comando']] as const) {
+    const hero = {id:classType,classType,str:30,agi:30,ene:30,vit:30,cmd:30} as MuCharacter;
     const reserve = powerReserve(hero);
     assert.equal(reserve.label,label);
     const [attack,other] = MU_SKILLS[classType].filter(s=>!s.isBuff);

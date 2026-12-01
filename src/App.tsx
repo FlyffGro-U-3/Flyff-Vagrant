@@ -1,6 +1,6 @@
 import { movePersonalItem } from './db/dexieStore';
 import { canonicalPartyMana, PARTY_MANA_MS } from './services/partyMana';
-import { commitPowerTempo, powerCost, powerReserve, refreshPowerTempo, type PowerTempo } from './game/powerTempo';
+import { commitPowerTempo, powerCost, powerPoolCost, powerReserve, refreshPowerTempo, type PowerTempo } from './game/powerTempo';
 import { comboSkills } from './game/comboLoadout';
 import { liveQuery } from 'dexie';
 import { GlobalChat } from './components/GlobalChat';
@@ -67,7 +67,6 @@ import {
   saveComboConfig,
   saveGameSettings,
   saveLootFilters,
-  savePotionConfig,
   setCharacterSpecialization,
   wearEquipment,
   repairEquipment,
@@ -1225,7 +1224,7 @@ export default function App() {
     const supportDue = requested.filter(s => s.isBuff && !buffRef.current.some(e => e.id === `buff-${s.id}` && (e.expiresAt ?? Infinity) > now));
     let attacks = engine.isInSafeCity() ? [] : requested.filter(s => !s.isBuff);
     if (attacks.some(s => tempo.readyAt[s.id])) return;
-    const attackCost = (key: 'mpCost' | 'agCost') => Math.round(attacks.reduce((sum,s) => sum+s[key],0) * (inCombo ? .55 : 1));
+    const attackCost = (key: 'mpCost' | 'agCost') => Math.round(attacks.reduce((sum,s) => sum+powerPoolCost(s,key),0) * (inCombo ? .55 : 1));
     if (c.mp < attackCost('mpCost') || c.ag < attackCost('agCost')) {
       if (!helper) pushBanner('MP/AG bajo · Ataque básico', '#fbbf24');
       attacks = tempo.readyAt[classSkills[0].id] ? [] : [classSkills[0]];
@@ -1240,8 +1239,8 @@ export default function App() {
     // Reserve the attack first. Unaffordable support is retried on the next attack.
     const supports = supportDue.filter(s => {
       const cost = powerCost(s);
-      if (tempo.readyAt[s.id] || mp < s.mpCost || ag < s.agCost || reserve < cost) return false;
-      mp -= s.mpCost; ag -= s.agCost; reserve -= cost;
+      if (tempo.readyAt[s.id] || mp < powerPoolCost(s,'mpCost') || ag < powerPoolCost(s,'agCost') || reserve < cost) return false;
+      mp -= powerPoolCost(s,'mpCost'); ag -= powerPoolCost(s,'agCost'); reserve -= cost;
       return true;
     });
     if (!attacks.length && !supports.length) return;
@@ -1252,8 +1251,8 @@ export default function App() {
         const rank = getSkillRank(prev, skill.id);
         next = {
           ...next,
-          mp: Math.min(prev.maxMp, Math.max(0,next.mp-skill.mpCost) + (skill.support === 'magic' ? Math.round(prev.maxMp*(.1+rank/1000)) : 0)),
-          ag: Math.max(0,next.ag-skill.agCost),
+          mp: Math.min(prev.maxMp, Math.max(0,next.mp-powerPoolCost(skill,'mpCost')) + (skill.support === 'magic' ? Math.round(prev.maxMp*(.1+rank/1000)) : 0)),
+          ag: Math.max(0,next.ag-powerPoolCost(skill,'agCost')),
           hp: skill.support === 'heal' ? Math.min(prev.maxHp,next.hp+55+rank*2) : next.hp,
           sd: skill.support === 'heal' ? Math.min(prev.maxSd,next.sd+45) : next.sd,
         };
@@ -1533,11 +1532,6 @@ export default function App() {
     void saveLootFilters(next);
   };
 
-  const handleUpdatePotionConfig = (next: PotionConfig) => {
-    setPotionConfig(next);
-    void savePotionConfig(next);
-  };
-
   const usingPotion = useRef(false);
   const handleHealPotion = useCallback(async () => {
     const c = charRef.current;
@@ -1766,9 +1760,9 @@ export default function App() {
     await executeDuelAgainstChallenge(parsed, transport);
   };
 
-  const handleBuyShopItem = async (shopItem: ShopItemDef) => runEconomy(async()=>{
+  const handleBuyShopItem = async (shopItem: ShopItemDef,packs=1) => runEconomy(async()=>{
     if (!character || !activeNpc || !['blacksmith','potion','pets'].includes(activeNpc.role)) return;
-    const res = await buyShopItem(character, shopItem);
+    const res = await buyShopItem(character, shopItem,packs);
     setCharacter(res.character);
     setItems(res.items);
     setNpcStatusMessage(res.message);
@@ -1936,7 +1930,6 @@ export default function App() {
             setScreenStage('login');
           }}
           onOpenApkCenter={() => setActiveDrawer('apk')}
-          onRotatePreview={dx => engineRef.current?.rotatePreview(dx)}
           onRestore={async () => { await loadAllFromDexie(); }}
           onPreviewClass={(cls, sex, appearanceId) => engineRef.current?.syncHeroAppearance(cls, getStarterItemsForMuClass('preview','Vista previa',cls,sex), sex, appearanceId).catch(console.error)}
         />
@@ -2030,9 +2023,7 @@ export default function App() {
             syncStatus={syncStatus}
             minimapData={minimapData}
             lootFilters={lootFilters}
-            potionConfig={potionConfig}
             onUpdateLootFilters={handleUpdateLootFilters}
-            onUpdatePotionConfig={handleUpdatePotionConfig}
             onJoystickVector={(x, y) => engineRef.current?.setJoystickVector(x, y)}
             onPressAttack={handlePressAttack}
             potions={items.filter(isBeltSupply)} onUseSupply={handleUsePotion}
@@ -2041,7 +2032,6 @@ export default function App() {
             onToggleComboArmed={() => setComboArmed(v => !v)}
             onAssignAttack={() => setComboArmed(false)}
             onUpdateComboConfig={handleUpdateComboConfig}
-            onHealPotion={handleHealPotion}
             onPickupLoot={() => { handleUpdateLootFilters({...lootFiltersRef.current, autoLootEnabled:true}); engineRef.current?.collectAutoLoot(lootFiltersRef.current); }}
             onTalkNpc={(npc) => {
               if (npc.warpTarget) { void handleWarpToMap(npc.warpTarget); return; }

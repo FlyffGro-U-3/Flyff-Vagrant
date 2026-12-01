@@ -231,3 +231,17 @@ canvas[data-madrigal-art] { mask-image: radial-gradient(ellipse farthest-corner,
   .realm-trailer-frame { animation:none; }
   .realm-trailer-toggle { display:none; }
 }
+
+.realm-canvas[data-preview-loading] { background:#101728; }
+.realm-canvas[data-preview-loading] canvas { visibility:hidden; }
+.realm-canvas[data-preview-loading]::after { content:'Cargando Flaris…'; position:absolute; inset:0; display:grid; place-items:center; color:#f4ddb1; font-family:Georgia,serif; }
+.realm-canvas[data-preview-loading="error"]::after { content:'La vista de Flaris no se pudo cargar.'; }
+
+.forged-vitals { background:linear-gradient(145deg,#312620f2,#121018eb 72%)!important; border:1px solid #bd9457; border-radius:2px; box-shadow:inset 0 0 0 2px #36271c,0 4px 12px #0d0908b8; padding:7px 10px; }
+.forged-vitals::before { content:none; }
+.forged-vitals strong { font-family:Georgia,serif; color:#ffe1a8; border-color:#90693e; padding-bottom:.2rem; }
+.forged-vitals aside { font-size:.72rem; }
+.forged-vitals .flyff-gauge span { height:13px; border-color:#82603c; border-radius:1px; background:#1a1213; }
+.forged-vitals .flyff-gauge em { line-height:11px; }
+.forged-energy { display:flex; gap:.45rem; justify-content:space-between; padding:.15rem 0; color:#a9d8ff; }
+.forged-energy b { color:#f2e1c9; }

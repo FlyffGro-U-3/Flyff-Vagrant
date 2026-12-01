@@ -574,11 +574,10 @@ export class MuWorldEngine {
     }
     this.engine.resize();
   }
-  public rotatePreview(delta: number) {
-    if (this.mode === 'character_select') this.camera.alpha -= delta * .013;
-  }
   public setMode(mode: 'title' | 'character_select' | 'playing'): void {
-    if (mode !== this.mode) this.resetFrameTiming();
+    const changed=mode!==this.mode;
+    if (changed) this.resetFrameTiming();
+    if(mode!=='character_select')delete this.mount.dataset.previewLoading;
     this.mode = mode;
     if (mode !== 'playing') {
       soundSynth.setShoreline(0);
@@ -588,7 +587,10 @@ export class MuWorldEngine {
       this.camera.alpha = -Math.PI / 2;
       this.camera.target.set(this.heroX, this.heroY + 1.15, this.heroZ);
       soundSynth.setMapMusic('login');
-      if (mode === 'character_select') void this.showSelectionRegion();
+      if (mode === 'character_select') {
+        this.facePreviewCamera();
+        if(changed || this.mount.dataset.previewLoading==='error')void this.showSelectionRegion();
+      }
     } else {
       this.camera.lowerRadiusLimit = 2;
       this.camera.radius = this.cameraDistance;
@@ -600,7 +602,10 @@ export class MuWorldEngine {
   }
 
   private facePreviewCamera() {
-    this.camera.alpha = -Math.PI / 2;
+    this.camera.alpha = Math.PI / 2;
+    this.camera.radius=PREVIEW_CAMERA_DISTANCE;
+    this.camera.beta = Math.PI / 2 - .08;
+    this.camera.inertialAlphaOffset=this.camera.inertialBetaOffset=this.camera.inertialRadiusOffset=0;
     this.heroRotY = 0;
     if(this.flyff.actor)this.flyff.actor.root.rotation.y = this.heroRotY;
   }
@@ -612,14 +617,18 @@ export class MuWorldEngine {
     this.heroY=this.flyff.world.getGroundHeight(x,z);
     this.heroRoot.position.set(x,this.heroY,z);
     this.facePreviewCamera();
+    this.mount.dataset.previewLoading='loading';
+    const current=()=>!this.disposed && this.mode==='character_select' && version===this.mapVersion;
     try {
-      await this.flyff.world.stream(x, z, 0, 450);
-      if (this.disposed || this.mode !== 'character_select' || version !== this.mapVersion) return;
-      this.heroX = x; this.heroZ = z;
-      this.heroY = this.flyff.world.getGroundHeight(x,z);
-      this.heroRoot.position.set(x,this.heroY,z);
-      this.camera.target.set(x,this.heroY+1.15,z);
+      await this.flyff.world.stream(x,z,0,450,()=>{
+        if(!current())return;
+        this.heroY=this.flyff.world.getGroundHeight(x,z);
+        this.heroRoot.position.set(x,this.heroY,z);
+        this.camera.target.set(x,this.heroY+.94,z);
+        delete this.mount.dataset.previewLoading;
+      });
     } catch (error) { console.warn('Vista del mapa no disponible', error); }
+    if(current() && this.mount.dataset.previewLoading==='loading')this.mount.dataset.previewLoading='error';
   }
 
   public updateHeroStats(character: MuCharacter | null): void {
@@ -1053,10 +1062,13 @@ export class MuWorldEngine {
   }
 
   private lootGoal: ActiveLoot | null = null;
+  private activeLootFilters?:LootFilterSettings;
+  private lootSaving=false;
   private lootApproachClip?: string;
   private divingFor?: ActiveLoot;
   public collectAutoLoot(filters: LootFilterSettings): void {
-    if (this.attackSwingTimer > 0) return;
+    if (this.attackSwingTimer > 0 || this.lootSaving) return;
+    this.activeLootFilters=filters;
     const previous = this.lootGoal;
     this.lootGoal = null;
     let best = Infinity;
@@ -1082,18 +1094,35 @@ export class MuWorldEngine {
     }
     this.divingFor = undefined;
     this.lootApproachClip = undefined;
-    if (loot.info.sharedEvent) {
-      const now=performance.now();
-      if ((this.sharedEventRequests.get(loot.info.id) ?? -1000)+800<=now) {
-        this.sharedEventRequests.set(loot.info.id,now);
-        this.callbacks.onEventClaim?.(loot.info.id);
-      }
-      return;
-    }
-    loot.mesh.dispose();
-    this.loots.splice(idx, 1);
+    const filter=this.activeLootFilters;
+    const nearby=this.loots.filter(entry=>
+      (entry===loot || !filter || filter[entry.info.kind]) &&
+      Math.hypot(entry.info.x-this.heroX,entry.info.z-this.heroZ)<=4 &&
+      Math.abs(this.heroY+this.hoverOffset-entry.info.y+.35)<=4.01 &&
+      (!entry.info.sharedEvent || (this.sharedEventRequests.get(entry.info.id)??-1000)+800<=performance.now()))
+      .sort((a,b)=>Math.hypot(a.info.x-this.heroX,a.info.z-this.heroZ)-Math.hypot(b.info.x-this.heroX,b.info.z-this.heroZ));
+    const batch=nearby.slice(0,Math.ceil(nearby.length/2));
+    if(!batch.length)return;
     soundSynth.playJewelDrop();
-    void this.callbacks.onPickupLoot?.(loot.info);
+    const local:ActiveLoot[]=[];
+    for(const entry of batch) {
+      if(entry.info.sharedEvent) {
+        this.sharedEventRequests.set(entry.info.id,performance.now());
+        this.callbacks.onEventClaim?.(entry.info.id);
+      } else local.push(entry);
+    }
+    // Preserve the save order of multiple wallet pickups in the same animation.
+    if(!local.length)return;
+    this.lootSaving=true;
+    void (async()=>{
+      for(const entry of local) {
+        if(!this.loots.includes(entry))break;
+        await this.callbacks.onPickupLoot?.(entry.info);
+        const index=this.loots.indexOf(entry);
+        if(index!==-1){entry.mesh.dispose();this.loots.splice(index,1);}
+      }
+    })().catch(error=>console.warn('No se pudo guardar el botín recogido',error))
+      .finally(()=>{this.lootSaving=false;});
   }
 
   private damageToMonster(mob: ActiveMonster, damage: number, defense = mob.defense): number {
@@ -1871,6 +1900,7 @@ export class MuWorldEngine {
     }
 
     if (this.mode !== 'playing') {
+      if(this.mode==='character_select')this.facePreviewCamera();
       const actor = this.flyff.actor;
       const wings = this.mode === 'character_select' && !!actor?.gear.wings?.equipped;
       const phase = this.flyff.worldClock / 2.8;
@@ -1921,7 +1951,7 @@ export class MuWorldEngine {
       const dx = loot.info.x-this.heroX, dz = loot.info.z-this.heroZ, d = Math.hypot(dx,dz);
       const height = Math.abs(this.heroY+this.hoverOffset-loot.info.y+.35);
       if (d > 6 || height > 4.01) this.cancelLootApproach();
-      else if (d <= .85 && height <= 1) {
+      else if (d <= 4 && height <= 1) {
         this.pickupLootIndex(this.loots.indexOf(loot)); this.lootGoal = null;
       } else if (!manualInput) {
         retrieving = true;

@@ -1,10 +1,10 @@
+import { ItemPortrait } from './ItemPortrait';
 import { PowerArtwork } from './PowerArtwork';
-import { powerCost, powerReserve } from '../game/powerTempo';
+import { powerCost, powerPoolCost, powerReserve } from '../game/powerTempo';
 import { comboSkills, dropComboSkill, MANA_DURATION_SECONDS } from '../game/comboLoadout';
 import { InvasionBoard } from './InvasionBoard';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Backpack,
   Bot,
   Check,
   Cloud,
@@ -89,9 +89,7 @@ interface MuHudOverlayProps {
   syncStatus: SyncStatusInfo;
   minimapData: MinimapEntitySnapshot | null;
   lootFilters: LootFilterSettings;
-  potionConfig: PotionConfig;
   onUpdateLootFilters: (next: LootFilterSettings) => void;
-  onUpdatePotionConfig: (next: PotionConfig) => void;
   onJoystickVector: (x: number, y: number) => void;
   onPressAttack: () => void;
   potions: MuItem[];
@@ -101,7 +99,6 @@ interface MuHudOverlayProps {
   onToggleComboArmed: () => void;
   onAssignAttack: () => void;
   onUpdateComboConfig: (next: CharacterComboConfig) => void;
-  onHealPotion: () => void;
   onPickupLoot: () => void;
   onTalkNpc: (npc: NpcDef) => void;
   onOpenInventory: () => void;
@@ -141,16 +138,13 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   syncStatus,
   minimapData,
   lootFilters,
-  potionConfig,
   onUpdateLootFilters,
-  onUpdatePotionConfig,
   onJoystickVector,
   onPressAttack,
   potions, onUseSupply, onFlight, onJump,
   onToggleComboArmed,
   onAssignAttack,
   onUpdateComboConfig,
-  onHealPotion,
   onPickupLoot,
   onTalkNpc,
   onOpenInventory,
@@ -218,9 +212,6 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   const mapCfg = getMapById(character.currentMapId);
 
   const hpPct = Math.max(0, Math.min(100, Math.round((character.hp / character.maxHp) * 100)));
-  const mpPct = Math.max(0, Math.min(100, Math.round((character.mp / character.maxMp) * 100)));
-  const sdPct = Math.max(0, Math.min(100, Math.round((character.sd / character.maxSd) * 100)));
-  const agPct = Math.max(0, Math.min(100, Math.round((character.ag / character.maxAg) * 100)));
   const xpPct = Math.max(0, Math.min(100, Math.round((character.xp / character.xpToNext) * 100)));
 
   const startDragButton = (id: HudButtonId, e: React.PointerEvent<HTMLDivElement>) => {
@@ -694,9 +685,14 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         'inventory',
         <button
           onClick={() => !editMode && onOpenInventory()}
-          className="min-h-[38px] lg:min-h-[42px] px-2 lg:px-2.5 rounded-lg bg-[#0f1522]/92 border border-amber-600/60 hover:border-amber-400 text-amber-200 text-[11px] lg:text-xs font-semibold inline-flex items-center gap-1 lg:gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
+          className="min-h-[38px] lg:min-h-[42px] px-2 lg:px-2.5 rounded-lg bg-[#26170e]/65 border border-amber-600/60 hover:border-amber-400 text-amber-200 text-[11px] lg:text-xs font-semibold inline-flex items-center gap-1 lg:gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
         >
-          <Backpack className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-amber-400" />
+          <svg aria-hidden="true" viewBox="0 0 32 32" className="size-6">
+            <path d="M10 9V6q6-6 12 0v3" fill="none" stroke="#dbb17a" strokeWidth="2"/>
+            <path d="M7 10q9-4 18 0l3 15q-1 4-5 4H9q-4 0-5-4z" fill="#805538" stroke="#e0b87b"/>
+            <path d="M6 10q10-4 20 0l-2 8H8z" fill="#bd895c" stroke="#ebc48c"/>
+            <path d="M14 12h4v10h-4z" fill="#513523" stroke="#e9bf66"/>
+          </svg>
           Inventario
         </button>,
       )}
@@ -721,97 +717,26 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         />,
       )}
 
-      {wrapButton(
-        'potion',
-        <div className="relative">
-          <button
-            data-testid="hud-potion-btn"
-            onPointerDown={(e) => {
-              if (editMode) return;
-              e.stopPropagation();
-              fireImmediateAction('potion', onHealPotion);
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              fireImmediateAction('potion', onHealPotion);
-            }}
-            className="w-12 h-12 rounded-full bg-[#1a0f14]/92 border-2 border-rose-500/70 text-rose-200 flex flex-col items-center justify-center shadow-lg active:scale-95 cursor-pointer touch-none select-none"
-          >
-            <span className="flex"><img alt="" width="16" src="./flyff-vagrant/ui/heal-spell.png"/><img alt="" width="16" src="./flyff-vagrant/ui/refresher.png"/></span>
-            <span className="text-[9px] font-bold pointer-events-none">HP/MP · {potions.reduce((sum,p) => sum + (p.quantity ?? 1),0)}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="hud-potion-config-btn"
-            aria-label="Configurar poción HP/MP"
-            onPointerDown={(e) => {
-              if (editMode) return;
-              e.stopPropagation();
-            }}
-            onClick={(e) => {
-              if (editMode) return;
-              e.stopPropagation();
-              setShowLootMenu(false);
-              setShowPotionMenu((v) => !v);
-            }}
-            className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#0f1624] border border-rose-400/70 text-rose-200 flex items-center justify-center shadow cursor-pointer"
-          >
-            <SlidersHorizontal className="w-2.5 h-2.5 pointer-events-none" />
-          </button>
-
-          {showPotionMenu && !editMode && (
-            <div
-              data-testid="hud-potion-menu"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              className="absolute right-14 top-0 w-56 rounded-xl bg-[#0d121d]/96 border border-rose-500/60 p-2.5 shadow-2xl space-y-2 z-30"
-            >
-              <div className="flex items-center justify-between text-[11px] font-bold text-rose-300">
-                <span>Cinturón HP/MP</span>
-                <button
-                  type="button"
-                  onClick={() => setShowPotionMenu(false)}
-                  className="text-slate-400 hover:text-white cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="space-y-1">
-                <ul className="max-h-24 overflow-auto">{potions.map(i=><li key={i.id}><button className="w-full text-left text-xs py-1" onClick={()=>onUseSupply(i.id)}>{i.name} ×{i.quantity??1}</button></li>)}</ul>
-                <label>Cura preferida
-                  <select value={potionConfig.preferredPotion ?? ''} className="w-full bg-slate-900"
-                    onChange={e => onUpdatePotionConfig({...potionConfig, preferredPotion:e.target.value})}>
-                    <option value="">Automática</option>
-                    {[...new Set(potions.filter(i=>i.recovery).map(i => i.name))].map(name => <option key={name}>{name}</option>)}
-                  </select>
-                </label>
-              </div>
-              <div className="pt-1 border-t border-slate-800 space-y-1">
-                <div className="text-[10px] text-slate-300 font-semibold">
-                  Auto-curar con Hellpe (&lt; {potionConfig.autoHealThresholdPct}% HP/MP)
-                </div>
-                <div className="grid grid-cols-3 gap-1">
-                  {[35, 55, 75].map((pct) => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() => onUpdatePotionConfig({ ...potionConfig, autoHealThresholdPct: pct })}
-                      className={`py-1 rounded text-[10px] font-mono-tabular border cursor-pointer ${
-                        potionConfig.autoHealThresholdPct === pct
-                          ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200 font-bold'
-                          : 'bg-[#141b2b] border-slate-700 text-slate-400'
-                      }`}
-                    >
-                      {pct}%
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>,
-      )}
+      {wrapButton('potion', <div className="relative">
+        <button data-testid="hud-potion-btn" aria-expanded={showPotionMenu} aria-label="HP" type="button"
+          onClick={()=>{if(!editMode){setShowLootMenu(false);setShowPotionMenu(v=>!v);}}}
+          className="w-12 h-12 rounded-full bg-[#1a0f14]/80 border-2 border-rose-500/70 text-rose-200 flex flex-col items-center justify-center shadow-lg">
+          <img alt="" width="18" src="./flyff-vagrant/ui/heal-spell.png"/>
+          <span className="text-[9px] font-bold">HP · {potions.reduce((sum,p)=>sum+(p.quantity??1),0)}</span>
+        </button>
+        {showPotionMenu && !editMode && <section aria-label="Comida y curas" data-testid="hud-potion-menu"
+          className="absolute right-14 top-0 w-56 rounded-xl bg-[#0d121d]/95 border border-rose-500/60 p-2.5 shadow-2xl z-30">
+          <header className="flex justify-between text-rose-200 text-xs font-bold"><strong>HP · Comida y curas</strong>
+            <button type="button" aria-label="Cerrar comida y curas" onClick={()=>setShowPotionMenu(false)}><X className="size-4"/></button>
+          </header>
+          {!potions.length && <p className="py-2 text-xs">No tienes comida ni curas.</p>}
+          <ul className="max-h-[40vh] overflow-auto space-y-1">
+            {potions.map(i=><li key={i.id}><button type="button" className="realm-button w-full flex items-center gap-2 p-1 text-left text-xs" onClick={()=>onUseSupply(i.id)}>
+              <ItemPortrait item={i} sex={character.sex}/><span>{i.name} ×{i.quantity??1}</span>
+            </button></li>)}
+          </ul>
+        </section>}
+      </div>)}
 
       {wrapButton(
         'loot',
@@ -952,7 +877,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
             <p>{skillInfo.isBuff ? `Maná · ${MANA_DURATION_SECONDS} s` :
               `${skillPresentation(character.classType,skillInfo).ranged ? 'Ataque lejano' : 'Ataque cercano'} · 1–${skillInfo.range} m · Daño x${skillInfo.damageMultiplier}`}</p>
             <p>{skillInfo.isBuff ? createSkillBuffEffect(skillInfo, getSkillRank(character, skillInfo.id)).statHint : skillInfo.description}</p>
-            <p>MP {skillInfo.mpCost} · AG {skillInfo.agCost} · {reserve.label} {powerCost(skillInfo)} · Recarga 2 s</p>
+            <p>MP {powerPoolCost(skillInfo,'mpCost')} · AG {powerPoolCost(skillInfo,'agCost')} · {reserve.label} {powerCost(skillInfo)} · Recarga 2 s</p>
           </aside>}
           <div className="flyff-action-slots power-row rounded-lg shadow-xl">
             {classSkills.map(sk => {
@@ -1052,13 +977,12 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         </button>,
       )}
 
-      {wrapButton('vitals', <div className="flyff-vitals" style={{backgroundImage:'url("./flyff-vagrant/ui/WndStatus.png")'}}>
-        <strong>{character.name} Level {character.level}<small>{measuredFps} FPS</small></strong><aside>{MU_CLASSES.find(c=>c.id===character.classType)?.name}</aside>
-        {([['HP',hpPct,character.hp,character.maxHp,'#e93949'],['MP',mpPct,character.mp,character.maxMp,'#3578db'],
-          ['AG',agPct,character.ag,character.maxAg,'#58a74b'],[reserve.label.slice(0,3).toUpperCase(),powerDisplay.reserve/reserve.max*100,powerDisplay.reserve,reserve.max,'#b98bdb'],['SD',sdPct,character.sd,character.maxSd,'#d6ae46'],
-          ['EXP',xpPct,Math.floor(xpPct),100,'#a28bc6']] as const).map(([label,pct,current,max,color]) =>
-            <div className="flyff-gauge" key={label}><b>{label}</b><span><i style={{width:pct+'%',backgroundColor:color}}/><em>{current}/{max}</em></span></div>)}
-
+      {wrapButton('vitals', <div className="flyff-vitals forged-vitals">
+        <strong>{character.name} · Nv. {character.level}<small>{measuredFps} FPS</small></strong>
+        <aside>{MU_CLASSES.find(c=>c.id===character.classType)?.name}</aside>
+        <div className="flyff-gauge"><b>HP</b><span><i style={{width:hpPct+'%',backgroundColor:'#be302f'}}/><em>{character.hp}/{character.maxHp}</em></span></div>
+        <div className="forged-energy"><b>ENE</b><span>{character.ene.toLocaleString()} puntos</span></div>
+        <div className="flyff-gauge"><b>EXP</b><span><i style={{width:xpPct+'%',backgroundColor:'#b59051'}}/><em>{Math.floor(xpPct)}/100</em></span></div>
         <footer>{worldTelemetry.mapName || mapCfg.name}<br/>Coor: {worldTelemetry.x}, {worldTelemetry.z}</footer>
       </div>)}
 

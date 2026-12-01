@@ -604,7 +604,7 @@ export class FlyffWorldStreamer {
     this.updateDetailVisibility(heroX, heroZ);
   }
 
-  public async stream(x: number, z: number, _minRadius = 0, maxRadius = 460): Promise<void> {
+  public async stream(x: number, z: number, _minRadius = 0, maxRadius = 460, onGroundReady?:()=>void): Promise<void> {
     this.lastHeroX = x;
     this.lastHeroZ = z;
     while (this.streamingLock) {
@@ -641,6 +641,12 @@ export class FlyffWorldStreamer {
         }
       }
 
+      // Bring in the sector under the preview before neighboring scenery.
+      const center=onGroundReady && neededTiles.find(t=>x>=t.x && z>=t.z && x<t.x+t.sizeMeters && z<t.z+t.sizeMeters);
+      if(center) {
+        if(!this.tiles.has(center.id)) {await this.loadTile(center);changed=true;}
+        if(this.tiles.has(center.id))onGroundReady();
+      }
       // Load missing tiles progressively closest-first
       for (const tileDef of neededTiles) {
         if (this.tiles.has(tileDef.id)) continue;
