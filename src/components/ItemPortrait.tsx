@@ -1,3 +1,4 @@
+import { companionPortrait } from '../data/companionGear';
 import { artisanArmor, artisanWeapon } from '../data/artisanEquipment';
 import { armorModelFile, itemAssets, itemModelFile } from '../data/itemVisualAssets';
 import { getAdminConfigSync } from '../services/adminConfigService';
@@ -13,9 +14,9 @@ export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:Ite
   const armor = armorModelFile(item,sex) ?? armorModelFile(item,sex === 'male' ? 'female' : 'male');
   const key=(file || armor)?.split('/').pop()?.replace(/\.glb$/,'') || artisanWeapon(item.name)?.key;
   const original = itemAssets(item.name)?.icon;
-  const src = original ? './flyff-vagrant/' + original :
+  const src = (slot==='pet' && companionPortrait(item.name)) || (original ? './flyff-vagrant/' + original :
     ['ring1','ring2','pendant'].includes(slot) ? `./flyff-vagrant/ui/items/${slot}.webp` :
-    key && `./flyff-vagrant/ui/items/${key}${armor && !file?'-'+slot:''}.webp`;
+    key && `./flyff-vagrant/ui/items/${key}${armor && !file?'-'+slot:''}.webp`);
   const [missing,setMissing] = useState<string>();
   const size = large ? 'w-20 h-20' : 'w-9 h-9';
   const level=item.enhanceLevel ?? 0;

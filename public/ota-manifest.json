@@ -1,9 +1,9 @@
 {
   "appName": "Flyff Vagrant",
-  "version": "2.24.0",
+  "version": "2.24.1",
   "repo": "FlyffGro-U-3/Flyff-Vagrant",
   "pagesUrl": "https://flyffgro-u-3.github.io/Flyff-Vagrant/",
   "apkwebUrl": "https://flyffgro-u-3.github.io/Flyff-Vagrant/",
-  "buildTimestamp": "2026-12-01T00:29:00.000Z",
+  "buildTimestamp": "2026-12-01T01:14:00.000Z",
   "offlineEngine": "Dexie.js (IndexedDB Offline-First) + Service Worker + Babylon.js GLB"
 }

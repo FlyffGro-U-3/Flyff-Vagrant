@@ -1,13 +1,13 @@
 """Bake offline item portraits from the same textured triangles used in combat (NumPy/Pillow)."""
 from pathlib import Path
 from io import BytesIO
-import struct,json
+import struct,json,sys
 import numpy as np
 from PIL import Image,ImageDraw
 ROOT=Path(__file__).resolve().parents[2]
 PUBLIC=ROOT/'public'
 OUT=PUBLIC/'flyff-vagrant/ui'
-def scene(path):
+def scene(path, textured=False):
     b=path.read_bytes(); length=struct.unpack_from('<I',b,12)[0]
     doc=json.loads(b[20:20+length]);buf=b[length+28:]
     def view(i):
@@ -25,8 +25,16 @@ def scene(path):
         for p in mesh['primitives']:
             vertices=attr(p['attributes']['POSITION'])
             ids=(attr(p['indices']) if 'indices' in p else np.arange(len(vertices))).reshape(-1,3);xyz=vertices[ids]
-            mat=doc.get('materials',[{}])[p.get('material',0)].get('pbrMetallicRoughness',{})
+            material=doc.get('materials',[{}])[p.get('material',0)];mat=material.get('pbrMetallicRoughness',{})
             t=mat.get('baseColorTexture');rgba=np.tile(np.array(mat.get('baseColorFactor',[.8,.76,.62,1]))*255,(len(ids),1))
+            if textured:
+                uv=texture=None
+                if t and 'TEXCOORD_0' in p['attributes']:
+                    tex=doc['textures'][t['index']]
+                    texture=imgs[tex['source'] if 'source' in tex else tex['extensions']['EXT_texture_webp']['source']]
+                    uv=attr(p['attributes']['TEXCOORD_0'])[ids]
+                chunks.append((xyz,uv,texture,rgba[0],material.get('alphaMode','OPAQUE')))
+                continue
             if t and 'TEXCOORD_0' in p['attributes']:
                 tex=doc['textures'][t['index']];im=imgs[tex['source'] if 'source' in tex else tex['extensions']['EXT_texture_webp']['source']];h,w=im.shape[:2]
                 uv=(attr(p['attributes']['TEXCOORD_0'])[ids].mean(axis=1)%1*[w,h]).astype(int)
@@ -55,6 +63,53 @@ def paint(chunks,path,slot='',tint=None):
     rgb=np.uint8(np.clip(col*shade[:,None],0,255));im=Image.new('RGBA',(192,192));pen=ImageDraw.Draw(im)
     for i in np.argsort(depth.mean(axis=1)):pen.polygon([tuple(p) for p in xy[i]],fill=tuple(rgb[i])+(255,))
     im.resize((96,96),Image.Resampling.LANCZOS).save(path,quality=88)
+PETS = 'aibatt mushpang lawolf nyangnyang peakyturtle mothbee bang boo pukepuke nautrepy'.split()
+
+def paint_pet(chunks, path):
+    # Orthographic camera, texture sampled per pixel with a depth buffer.
+    size=512
+    camera=np.array([[.94,-.04,.34],[0,.994,.11],[-.34,-.10,.93]])
+    coords=[pos@camera for pos,*_ in chunks]
+    lo=np.min([c[:,:,:2].min(axis=(0,1)) for c in coords],axis=0)
+    hi=np.max([c[:,:,:2].max(axis=(0,1)) for c in coords],axis=0)
+    canvas=np.zeros((size,size,4),dtype=np.uint8)
+    depths=np.full((size,size),-np.inf)
+    for (xyz,uv,texture,factor,alpha), coord in zip(chunks,coords):
+        pixels=(coord[:,:,:2]-(hi+lo)/2)*(.88*size/max(hi-lo))+size/2
+        pixels[:,:,1]=size-pixels[:,:,1]
+        normals=np.cross(xyz[:,1]-xyz[:,0],xyz[:,2]-xyz[:,0])
+        shade=.79+.30*np.abs(normals@np.array([.24,.88,.4]))/np.maximum(1e-10,np.linalg.norm(normals,axis=1))
+        for i, (a,b,c) in enumerate(pixels):
+            xmin,ymin=np.maximum(0,np.floor(pixels[i].min(axis=0)).astype(int))
+            xmax,ymax=np.minimum(size,np.ceil(pixels[i].max(axis=0)).astype(int)+1)
+            d=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1])
+            if abs(d)<1e-9 or xmin>=xmax or ymin>=ymax:continue
+            y,x=np.ogrid[ymin:ymax,xmin:xmax]
+            a0=((b[1]-c[1])*(x+.5-c[0])+(c[0]-b[0])*(y+.5-c[1]))/d
+            a1=((c[1]-a[1])*(x+.5-c[0])+(a[0]-c[0])*(y+.5-c[1]))/d
+            a2=1-a0-a1
+            z=a0*coord[i,0,2]+a1*coord[i,1,2]+a2*coord[i,2,2]
+            depth=depths[ymin:ymax,xmin:xmax]
+            mask=(a0>=0)&(a1>=0)&(a2>=0)&(z>depth)
+            if not mask.any():continue
+            rgba=np.broadcast_to(factor,(int(mask.sum()),4)).astype(float)
+            if texture is not None:
+                weights=np.stack([a0[mask],a1[mask],a2[mask]],axis=1)
+                samples=((weights@uv[i])%1*np.array([texture.shape[1],texture.shape[0]])).astype(int)
+                rgba*=texture[samples[:,1],samples[:,0]]/255
+            visible=rgba[:,3]>95 if alpha!='OPAQUE' else np.ones(len(rgba),dtype=bool)
+            mask[mask]=visible
+            rgba=rgba[visible]
+            rgba[:,:3]*=shade[i]
+            rgba[:,3]=255
+            canvas[ymin:ymax,xmin:xmax][mask]=np.uint8(np.clip(rgba,0,255))
+            depth[mask]=z[mask]
+    Image.fromarray(canvas).resize((384,384),Image.Resampling.LANCZOS).save(path,quality=91)
+
+if __name__=='__main__' and sys.argv[1:]==['--pets']:
+    dest=OUT/'pets';dest.mkdir(exist_ok=True,parents=True)
+    for key in PETS:paint_pet(scene(PUBLIC/f'flyff-vagrant/monstruos/{key}.glb',True),dest/(key+'.webp'))
+    sys.exit(0)
 if __name__=='__main__':
     dest=OUT/'items';dest.mkdir(exist_ok=True,parents=True)
     for f in sorted((PUBLIC/'flyff-vagrant/equipo').glob('*.glb')):

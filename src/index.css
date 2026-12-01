@@ -162,3 +162,38 @@ canvas[data-madrigal-art] { mask-image: radial-gradient(ellipse farthest-corner,
   [data-combat-default="true"][data-hud-layout="combo"] {left:88% !important; top:auto !important; bottom:8px; translate:0 50%}
   [data-combat-default="true"][data-hud-layout="attack"] {left:88% !important; top:auto !important; bottom:82px; translate:0 50%}
 }
+
+.flyff-action-slots.power-row {
+  display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:2px;
+  width:min(470px,calc(100vw - 12px)); padding:3px; background:#0b1019ec;
+}
+.power-row .power-tile {border:1px solid #b29673; min-width:0; background:#10172b;}
+.power-art {position:absolute; inset:0; overflow:hidden; display:block; pointer-events:none;}
+.power-art .power-backdrop {position:absolute; width:100%; height:100%;}
+.power-art .power-mark {position:absolute; width:59%; height:59%; left:20.5%; top:19%; color:#fff7e1; filter:drop-shadow(0 0 2px currentColor);}
+.power-art .power-accent {position:absolute; width:25%; height:25%; right:5%; bottom:4%; opacity:.88;}
+.power-countdown {position:absolute; z-index:1; inset:0; display:grid; place-items:center; background:#0b1019a6; color:white; font-size:clamp(8px,1.5vw,12px); font-weight:700; pointer-events:none;}
+.combo-art {position:absolute; inset:0; pointer-events:none; background:radial-gradient(#704833,#0b1019);}
+.combo-piece {inset:auto; width:58%; height:57%;}
+.combo-piece-0 {left:-2%;top:-3%}
+.combo-piece-1 {right:-2%;top:-3%}
+.combo-piece-2 {left:-2%;bottom:-2%}
+.combo-piece-3 {right:-2%;bottom:-2%}
+.combo-piece-4 {left:21%;top:19%;border:1px solid #e4bb70;border-radius:50%}
+.power-control-label {position:absolute; bottom:9%; left:0; right:0; background:#0a1023de; padding:.1rem; color:#ffeecf; white-space:nowrap;}
+[data-hud-layout] > button.hud-scenic {position:relative; overflow:hidden; isolation:isolate; background-color:#111a2bb0;}
+[data-hud-layout] > button.hud-scenic > .hud-scenic-art {display:block; position:absolute; z-index:-1; width:80%; height:125%; inset:-12% 10%; opacity:.33; pointer-events:none;}
+[data-hud-layout] > button.hud-scenic > .jump-figure {opacity:.48;}
+@media (orientation:portrait) and (max-width:600px) {
+  [data-combat-default="true"][data-hud-layout="skillTray"] {left:50% !important;}
+  [data-combat-default="true"][data-hud-layout="combo"] {bottom:48px;}
+  [data-combat-default="true"][data-hud-layout="attack"] {bottom:119px;}
+}
+.inventory-drop-active {outline:2px solid #f4d18a; outline-offset:-2px; box-shadow:inset 0 0 14px #ffc86c55;}
+[data-inventory-view="equipment"] {--pack-edge:#b49664;--pack-shade:#49424e;}
+[data-inventory-view="gathering"] {--pack-edge:#88a075;--pack-shade:#273f34;}
+[data-inventory-view="vault"] {--pack-edge:#929ac2;--pack-shade:#2e334d;}
+[data-inventory-view] .pack-tabs {background:linear-gradient(180deg,var(--pack-shade),#201a20);}
+[data-inventory-view] .pack-tabs button {display:flex; align-items:center; justify-content:center; gap:.35rem; font-size:clamp(.7rem,2.8vw,.9rem); line-height:1; min-height:36px; padding:4px;}
+[data-inventory-view] .inventory-tray {border:1px solid var(--pack-edge); background:radial-gradient(ellipse at 50% 0,var(--pack-shade),#15151bea 74%);}
+[data-inventory-view] .inventory-tray [data-inventory-item] {background:linear-gradient(160deg,#ebd5ab20,transparent 56%),#101119b0;}

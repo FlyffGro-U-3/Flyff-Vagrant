@@ -1,9 +1,10 @@
+import { commitPowerTempo, powerCost, powerReserve, refreshPowerTempo, POWER_COOLDOWN_MS } from "./powerTempo";
 import { comboSkills, dropComboSkill } from "./comboLoadout";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TEN_CHARACTER_TABLES, createSkillBuffEffect } from './combatAndProgression';
 import { getDefaultComboConfig, MU_SKILLS } from '../data/muSkillsAndClasses';
-import type { HeroClass } from '../types/game';
+import type { HeroClass, MuCharacter } from '../types/game';
 
 test('all 10 character variants exist, each has 12 unique skills + 5-skill combo, and are competitively balanced', () => {
   assert.equal(TEN_CHARACTER_TABLES.length, 10);
@@ -39,7 +40,25 @@ test('loadouts keep three attacks and two supports and replace only the oldest p
     assert.deepEqual(newIds, [initial[1].id, initial[2].id, fresh.id, initial[3].id, initial[4].id]);
     assert.deepEqual(dropComboSkill(skills,newIds,fresh),newIds);
     assert.deepEqual(comboSkills(skills,[]),[]);
-    assert.ok(skills.every(s => s.cooldownSec === 0));
+    assert.ok(skills.every(s => s.cooldownSec === 2));
     for (const support of skills.filter(s => s.isBuff)) assert.equal(createSkillBuffEffect(support,100).remainingSec,60);
+  }
+});
+
+test('class reserves regenerate and each cast blocks that power for exactly two seconds', () => {
+  for (const [classType,label] of [['DK','Fuerza'],['DW','Energía'],['ELF','Fuerza'],['DL','Vitalidad'],['MG','Energía']] as const) {
+    const hero = {id:classType,classType,str:30,ene:30,vit:30} as MuCharacter;
+    const reserve = powerReserve(hero);
+    assert.equal(reserve.label,label);
+    const [attack,other] = MU_SKILLS[classType].filter(s=>!s.isBuff);
+    const initial = refreshPowerTempo(undefined,hero,100);
+    const used = commitPowerTempo(initial,[attack]);
+    assert.equal(used.reserve,reserve.max-powerCost(attack));
+    assert.equal(used.readyAt[attack.id], 100+POWER_COOLDOWN_MS);
+    assert.equal(used.readyAt[other.id], undefined);
+    assert.ok(refreshPowerTempo(used,hero,2099).readyAt[attack.id]);
+    assert.equal(refreshPowerTempo(used,hero,2100).readyAt[attack.id],undefined);
+    assert.equal(refreshPowerTempo(used,hero,10100).reserve,reserve.max);
+    assert.deepEqual(refreshPowerTempo(used,{...hero,id:'other-hero'},200).readyAt,{});
   }
 });
