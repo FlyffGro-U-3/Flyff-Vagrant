@@ -1820,7 +1820,7 @@ export default function App() {
     const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
     localStorage.setItem(key,id);return id;
   };
-  const [inviteLink,setInviteLink] = useState(()=>({code:new URL(location.href).searchParams.get('sala') ?? ''}));
+  const [inviteLink,setInviteLink] = useState(()=>{const p=new URLSearchParams(location.search);return {code:p.get('sala') ?? '',network:p.get('red')};});
   const openedInviteLink = useRef<typeof inviteLink | null>(null);
   useEffect(()=>{
     // focus-existing keeps the installed game open when its icon or a link is tapped.
@@ -1829,7 +1829,7 @@ export default function App() {
       if (!targetURL) return;
       const url = new URL(targetURL);
       const code = url.searchParams.get('sala') ?? '';
-      if (url.origin === location.origin && /^\d{24}$/.test(code)) setInviteLink({code});
+      if (url.origin === location.origin && /^\d{24}$/.test(code)) setInviteLink({code,network:url.searchParams.get('red')});
     });
     return ()=>queue?.setConsumer(()=>{});
   },[]);
@@ -1975,7 +1975,7 @@ export default function App() {
                   <Bluetooth className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                 )}
                 <span>
-                  Sala {roomState.code} · {roomState.peers.length} conectados
+                  Sala de {roomState.hostName} · {roomState.peers.length} conectados
                 </span>
               </div>
 
@@ -2181,13 +2181,13 @@ export default function App() {
             open={activeDrawer==='sync'} items={items} localPeerId={syncRef.current?.peerId ?? ''}
             roomState={roomState} statusMessage={syncMessage} offers={inviteOffers} pending={invitePending} messages={roomChat}
             onClose={()=>setActiveDrawer('none')}
-            onCreateRoom={async (offline,listed)=>{
+            onCreateRoom={async (offline,listed,password,discoverLocal)=>{
               roomCharacter.current=character.id;
-              try {await syncRef.current?.createRoom(buildPeerSnapshot(),offline,listed);} catch {setSyncMessage('No se pudo iniciar la invitación.');}
+              try {await syncRef.current?.createRoom(buildPeerSnapshot(),offline,listed,password,discoverLocal);} catch {setSyncMessage('No se pudo iniciar la invitación.');}
             }}
-            onJoinRoom={async code=>{
+            onJoinRoom={async (code,access)=>{
               roomCharacter.current=character.id;
-              try {await syncRef.current?.joinRoom(code,buildPeerSnapshot());} catch {setSyncMessage('No se pudo iniciar la invitación.');}
+              try {await syncRef.current?.joinRoom(code,buildPeerSnapshot(),access);} catch {setSyncMessage('No se pudo iniciar la invitación.');}
             }}
             onOffer={async code=>{
               if(!syncRef.current) throw Error('El juego todavía se está cargando.');

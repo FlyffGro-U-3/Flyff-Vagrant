@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { publicRooms } from '../services/peerRoom';
+import { listRooms, type RoomListing, type RoomAccess } from '../services/peerRoom';
 import { X } from 'lucide-react';
 import type { MuItem, RoomState } from '../types/game';
 import { assetName, type InviteTransfer, type InviteOffer } from '../services/inviteTrade';
 
 interface Props {
-  inviteLink:{code:string}; open:boolean; items:MuItem[]; localPeerId:string; roomState:RoomState|null; statusMessage:string|null;
+  inviteLink:{code:string;network:string|null}; open:boolean; items:MuItem[]; localPeerId:string; roomState:RoomState|null; statusMessage:string|null;
   offers:InviteTransfer[]; pending:InviteOffer[]; messages:{name:string;text:string}[];
-  onClose:()=>void; onCreateRoom:(offline:boolean,listed:boolean)=>Promise<void>; onJoinRoom:(code:string)=>Promise<void>;
+  onClose:()=>void; onCreateRoom:(offline:boolean,listed:boolean,password?:string,discoverLocal?:boolean)=>Promise<void>; onJoinRoom:(code:string,access?:RoomAccess)=>Promise<void>;
   onOffer:(code:string)=>Promise<string>; onAnswer:(offer:string)=>Promise<string>; onConnect:(answer:string)=>Promise<void>;
   onTrade:(peerId:string,item?:MuItem,zen?:number)=>void; onRetry:(offer:InviteOffer)=>void;
   onDecide:(offer:InviteTransfer,accept:boolean)=>void; onChat:(text:string)=>void; onEndRoom:()=>void;
@@ -17,11 +17,33 @@ export function SyncLinkDrawer(props:Props) {
   const {open,items,roomState,localPeerId,statusMessage,onClose,onCreateRoom,onJoinRoom,onEndRoom}=props;
   const [code,setCode]=useState('');
   useEffect(()=>{
-    if (/^\d{24}$/.test(props.inviteLink.code)) setCode(props.inviteLink.code);
+    if (/^\d{24}$/.test(props.inviteLink.code)) {
+      setCode(props.inviteLink.code);
+      setView(props.inviteLink.network==='manual'?'manual':'home');
+    }
   },[props.inviteLink]);
   const [itemId,setItemId]=useState(''), [zen,setZen]=useState(''), [target,setTarget]=useState(''),[chat,setChat]=useState('');
-  const [offline,setOffline]=useState(false), [signalIn,setSignalIn]=useState(''),[signalOut,setSignalOut]=useState('');
-  const [rooms,setRooms]=useState<string[]|null>(null);
+  const [view,setView]=useState<'home'|'online'|'rooms'|'manual'>('home'), [signalIn,setSignalIn]=useState(''),[signalOut,setSignalOut]=useState('');
+  const [rooms,setRooms]=useState<RoomListing[]>([]);
+  const [roomChoice,setRoomChoice]=useState<RoomListing>();
+  const [directoryStatus,setDirectoryStatus]=useState({online:false,local:false});
+  const [loadingRooms,setLoadingRooms]=useState(false);
+  const [refresh,setRefresh]=useState(0);
+  const [password,setPassword]=useState(''),[listed,setListed]=useState(true);
+  const offline=view==='manual';
+  useEffect(()=>{
+    if(!open || view!=='rooms' || roomState)return;
+    let live=true;
+    setLoadingRooms(true);
+    void Promise.allSettled([listRooms(),listRooms(true)]).then(([online,local])=>{
+      if(!live)return;
+      setLoadingRooms(false);
+      setDirectoryStatus({online:online.status==='fulfilled' && online.value.version===2,
+        local:local.status==='fulfilled' && local.value.local});
+      setRooms([...(online.status==='fulfilled'?online.value.entries:[]),...(local.status==='fulfilled'?local.value.entries:[])]);
+    });
+    return ()=>{live=false;};
+  },[open,view,refresh,roomState]);
   const [manualError,setManualError]=useState('');
   const [copied,setCopied]=useState(''), [busy,setBusy]=useState(false);
   if(!open) return null;
@@ -33,11 +55,12 @@ export function SyncLinkDrawer(props:Props) {
     setBusy(true);setManualError('');
     try{await action();}catch(e){setManualError(e instanceof Error?e.message:'No se pudo conectar.');}finally{setBusy(false);}
   };
-  const end=()=>{onEndRoom();setSignalIn('');setSignalOut('');setCopied('');};
+  const end=()=>{onEndRoom();setView('home');setRoomChoice(undefined);setPassword('');setSignalIn('');setSignalOut('');setCopied('');};
+  const moveTo=(next:typeof view)=>{setView(next);setRoomChoice(undefined);setPassword('');setManualError('');};
   const connect=(event:React.FormEvent)=>{
     event.preventDefault();
     if(code.length!==24)return;
-    void submit(async()=>{if(offline)setSignalOut(await props.onOffer(code));else await onJoinRoom(code);});
+    void submit(async()=>{if(offline)setSignalOut(await props.onOffer(code));else await onJoinRoom(code,props.inviteLink.network==='local' && props.inviteLink.code===code ? {local:true} : undefined);});
   };
   const copy=async(value:string)=>{
     try {await navigator.clipboard.writeText(value);setCopied('Copiado.');}
@@ -50,29 +73,55 @@ export function SyncLinkDrawer(props:Props) {
     } catch(e) { if (!(e instanceof DOMException && e.name==='AbortError')) await copy(text); }
   };
   const url=new URL(location.origin+location.pathname);
-  if(roomState)url.searchParams.set('sala',roomState.code);
+  const host=roomState && roomState.hostPeerId===localPeerId;
+  const privateCode=host ? (roomState.invitationCode ?? roomState.code) : '';
+  if(roomState){
+    if(privateCode)url.searchParams.set('sala',privateCode);
+    if(roomState.manual)url.searchParams.set('red',roomState.localDirectory?'local':'manual');
+  }
   return <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4">
     <section role="dialog" aria-label="Invitar" className="w-full max-w-md max-h-[90dvh] overflow-auto space-y-4 rounded-xl border border-amber-700 bg-stone-900 p-5 text-stone-100">
       <header className="flex justify-between"><h2 className="font-bold text-amber-200">INVITAR</h2><button aria-label="Cerrar" onClick={onClose}><X/></button></header>
       {!roomState ? <>
         <p>Tu dispositivo aloja la partida para hasta 31 invitados. Déjala abierta mientras juegan.</p>
-        <label className="block"><input type="checkbox" checked={offline} disabled={busy||!!signalOut} onChange={e=>setOffline(e.target.checked)} /> Sin Internet (misma red)</label>
-        {offline ?
-          <button disabled={busy||!!signalOut} className="realm-button p-2 disabled:opacity-40" onClick={()=>void submit(()=>onCreateRoom(true,false))}>Crear sala sin Internet</button> :
-          <div className="space-y-2">
-            <button disabled={busy} className="realm-button p-2 disabled:opacity-40" onClick={()=>void submit(()=>onCreateRoom(false,true))}>Crear sala pública por Internet</button>
-            <p>Cualquier jugador podrá encontrarla en la lista de salas públicas.</p>
-            <button disabled={busy} className="realm-button p-2 disabled:opacity-40" onClick={()=>void submit(()=>onCreateRoom(false,false))}>Crear sala privada por Internet</button>
-            <p>Solo podrán entrar quienes tengan el código o el enlace.</p>
-          </div>}
-        {!offline && <div className="space-y-2">
-          <button disabled={busy} onClick={()=>void submit(async()=>setRooms(await publicRooms()))}>Buscar salas públicas</button>
-          {rooms?.length===0 && <p>No hay salas públicas activas.</p>}
-          {rooms?.map(c=><button key={c} className="block" disabled={busy} onClick={()=>void submit(()=>onJoinRoom(c))}>Entrar · {c}</button>)}
-        </div>}
-        {offline && <p>1. Conéctense a la misma Wi-Fi. 2. Genera y envía tu solicitud. 3. Pega la respuesta del anfitrión. Puedes pasar el texto por Bluetooth; el juego usa Wi-Fi.</p>}
+        <nav className="flex flex-wrap gap-2" aria-label="Opciones de invitación">
+          <button disabled={busy||!!signalOut} className="realm-button p-2" onClick={()=>void submit(()=>onCreateRoom(true,false,'',true))}>Crear servidor Offline</button>
+          <button disabled={busy||!!signalOut} className="realm-button p-2" aria-pressed={view==='online'} onClick={()=>moveTo('online')}>Crear servidor Online</button>
+          <button disabled={busy||!!signalOut} className="realm-button p-2" aria-pressed={view==='rooms'} onClick={()=>moveTo('rooms')}>Salas</button>
+        </nav>
+        {view==='online' && <form className="space-y-2 rounded border border-amber-900 p-3" onSubmit={e=>{
+          e.preventDefault();void submit(()=>onCreateRoom(false,listed,listed?password:''));
+        }}>
+          <label className="block"><input type="checkbox" checked={listed} onChange={e=>setListed(e.target.checked)}/> Mostrar en Salas con el nombre de mi personaje</label>
+          {listed && <label className="block">Contraseña de sala (opcional)<input className={fields} type="password" autoComplete="new-password" maxLength={64} value={password} onChange={e=>setPassword(e.target.value)}/></label>}
+          <p className="text-sm text-stone-300">El código y el enlace permiten entrar directamente. Compártelos solo con tus invitados.</p>
+          <button className="realm-button p-2" disabled={busy}>Publicar servidor</button>
+        </form>}
+        {view==='rooms' && <section aria-label="Salas" className="space-y-3 rounded border border-amber-800 p-3">
+          <header className="flex justify-between gap-2"><h3 className="font-bold text-amber-200">Salas</h3><button type="button" disabled={loadingRooms||busy} onClick={()=>setRefresh(n=>n+1)}>Actualizar lista</button></header>
+          {loadingRooms ? <p role="status">Buscando salas…</p> : ([false,true] as const).map(local=>{
+            const matches=rooms.filter(r=>r.local===local);
+            return <div key={String(local)} className="space-y-1 border-b border-amber-900/60 pb-2">
+              <h4 className="text-amber-200">{local?'Red local · Wi-Fi':'Online'}</h4>
+              {matches.map(r=><button key={r.id} className="realm-button block w-full p-2 text-left" disabled={busy}
+                onClick={()=>{setRoomChoice(r);setPassword('');setManualError('');}}>{r.name} · {r.locked?'Con contraseña':'Abierta'}</button>)}
+              {!matches.length && <p className="text-sm text-stone-300">{local
+                ? directoryStatus.local ? 'No hay salas en este servidor de red local.' : 'Abre el servidor de tu red Wi-Fi para ver sus salas, o usa una invitación manual.'
+                : directoryStatus.online ? 'No hay salas online publicadas.' : 'El directorio online no está disponible. Puedes usar un código.'}</p>}
+            </div>;
+          })}
+          {!loadingRooms && roomChoice && <form className="space-y-2" onSubmit={e=>{
+            e.preventDefault();void submit(()=>onJoinRoom('',{id:roomChoice.id,local:roomChoice.local,password:roomChoice.locked?password:undefined}));
+          }}>
+            <p>Entrar a la sala de <strong>{roomChoice.name}</strong></p>
+            {roomChoice.locked && <label className="block">Contraseña de la sala<input className={fields} type="password" autoComplete="off" maxLength={64} required value={password} onChange={e=>setPassword(e.target.value)}/></label>}
+            <button className="realm-button p-2" disabled={busy}>Entrar a esta sala</button>
+          </form>}
+        </section>}
+        <button className="text-sm text-amber-200 underline" disabled={busy||!!signalOut} onClick={()=>moveTo(offline?'home':'manual')}>{offline?'Usar código por Internet':'Unirme sin Internet con solicitud'}</button>
+        {offline && <p>Conecta ambos dispositivos a la misma Wi-Fi. Envía tu solicitud y pega la respuesta del anfitrión. Bluetooth puede compartir el texto; la partida usa Wi-Fi.</p>}
         <form onSubmit={connect} className="space-y-2">
-          <label className="block">Código de servidor (24 dígitos)<input className={fields} inputMode="numeric" maxLength={24} disabled={busy||!!signalOut} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></label>
+          <label className="block">Código de invitación (24 dígitos)<input className={fields} inputMode="numeric" maxLength={24} disabled={busy||!!signalOut} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></label>
           <button className="realm-button p-2 disabled:opacity-40" disabled={busy||!!signalOut||code.length!==24}>{offline?'Generar solicitud sin Internet':'Unirse con código'}</button>
           {(busy||!!signalOut) && <button type="button" className="ml-3" onClick={end}>Cancelar conexión</button>}
         </form>
@@ -85,14 +134,14 @@ export function SyncLinkDrawer(props:Props) {
         </div>}
       </> : <>
         <p>{roomState.hostName} · {roomState.peers.length}/32 {players.length>0 && '· EXP ×2'}</p>
-        <p>Código de invitación (24 dígitos)</p>
-        <code className="block break-all select-all text-lg text-amber-200">{roomState.code}</code>
+        {host && <><p>{roomState.localDirectory?'Red local: aparece en Salas para jugadores en esta misma dirección.':'Código de invitación (24 dígitos)'}</p>
+        <code className="block break-all select-all text-lg text-amber-200">{privateCode}</code></>}
         <div className="flex flex-wrap gap-2">
-          <button className="realm-button px-2" onClick={()=>void copy(roomState.code)}>Copiar código</button>
-          <button className="realm-button px-2" onClick={()=>void copy(url.href)}>Copiar enlace</button>
+          {host && <><button className="realm-button px-2" onClick={()=>void copy(privateCode)}>Copiar código</button>
+          <button className="realm-button px-2" onClick={()=>void copy(url.href)}>Copiar enlace</button></>}
           <button className="realm-button px-2" onClick={end}>{roomState.hostPeerId===localPeerId?'Cerrar sala':'Salir del grupo'}</button>
         </div>
-        {roomState.manual && roomState.hostPeerId===localPeerId && <div className="space-y-2">
+        {roomState.manual && !roomState.localDirectory && roomState.hostPeerId===localPeerId && <div className="space-y-2">
           <p>Envía el código. Pega la solicitud de cada invitado y compártele su propia respuesta.</p>
           <label className="block">Solicitud del invitado<textarea className={fields} maxLength={64000} value={signalIn} onChange={e=>{setSignalIn(e.target.value);setSignalOut('');}}/></label>
           <button disabled={busy||!signalIn.trim()||!!signalOut} className="realm-button px-2" onClick={()=>void submit(async()=>setSignalOut(await props.onAnswer(signalIn)))}>Generar respuesta</button>

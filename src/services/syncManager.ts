@@ -1,6 +1,6 @@
 import type { SocialMessage } from './social';
 import type { EventDrop } from './eventDrops';
-import { PeerRoom } from './peerRoom';
+import { PeerRoom, type RoomAccess } from './peerRoom';
 import type { InviteOffer, InviteTransfer } from './inviteTrade';
 import type {
   AsyncDuelChallenge,
@@ -131,15 +131,15 @@ export class LocalSyncManager {
     return manager;
   }
 
-  private async connect(peer:RoomPeer, code?:string, offline=false,listed=false) {
+  private async connect(peer:RoomPeer, code?:string, offline=false,listed=false,password='',discoverLocal=false,access?:RoomAccess) {
     if (this.transport) return;
     const manager=this.start(peer);
-    this.callbacks.onStatus?.(code?'Conectando con el anfitrión…':'Creando servidor en tu dispositivo…');
+    this.callbacks.onStatus?.(code!==undefined?'Conectando con el anfitrión…':'Creando servidor en tu dispositivo…');
     try {
-      if (code) await manager.join(code,{type:'room:join',peer,code});
-      else await manager.create({type:'room:create',peer,eventType:'free_trade'},offline,listed);
+      if (code!==undefined) await manager.join(code,{type:'room:join',peer,code},access);
+      else await manager.create({type:'room:create',peer,eventType:'free_trade'},offline,listed,password,discoverLocal);
       if (this.transport!==manager) return;
-      if (!code) this.callbacks.onStatus?.('Comparte el código o el enlace.');
+      if (code===undefined) this.callbacks.onStatus?.('Comparte el código o el enlace.');
       else if(!this.connected) {
         this.callbacks.onStatus?.('Esperando confirmación del anfitrión…');
         setTimeout(()=>{
@@ -155,7 +155,7 @@ export class LocalSyncManager {
     }
   }
 
-  public createRoom(peer:RoomPeer,offline=false,listed=false) { return this.connect(peer,undefined,offline,listed); }
+  public createRoom(peer:RoomPeer,offline=false,listed=false,password='',discoverLocal=false) { return this.connect(peer,undefined,offline,listed,password,discoverLocal); }
   public async manualOffer(code:string,peer:RoomPeer) {
     if(this.transport) throw Error('Cierra la conexión anterior primero.');
     const manager=this.start(peer);
@@ -170,7 +170,7 @@ export class LocalSyncManager {
     if(!this.transport) throw Error('Genera primero tus datos de conexión.');
     return this.transport.completeManual(input);
   }
-  public joinRoom(code:string,peer:RoomPeer) { return this.connect(peer,code); }
+  public joinRoom(code:string,peer:RoomPeer,access?:RoomAccess) { return this.connect(peer,code,false,false,'',false,access); }
   public social(message:SocialMessage){this.send(message);}
   public chat(text:string) { this.send({type:'room:chat',text}); }
   public inviteTrade(phase:'offer'|'accept'|'reject'|'commit'|'saved', message:Partial<InviteOffer>) {

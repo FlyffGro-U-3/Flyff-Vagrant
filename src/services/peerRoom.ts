@@ -2,21 +2,26 @@ import { createRoomHub, type RoomConnection } from './roomHub';
 import { CODE, roomCode } from '../../signaling/protocol.mjs';
 
 const configuredOrigin = import.meta.env.VITE_INVITE_SIGNAL_URL?.trim();
-function getSignalUrl() {
+function getSignalUrl(local=false) {
   try {
-    const origin=new URL(configuredOrigin || location.origin);
+    const origin=new URL((!local && configuredOrigin) || location.origin);
     if(origin.username || origin.password || origin.search || origin.hash || origin.pathname!=='/' ||
         !['http:','https:'].includes(origin.protocol) ||
-        (configuredOrigin && origin.protocol!=='https:' && !import.meta.env.DEV))
+        (!local && configuredOrigin && origin.protocol!=='https:' && !import.meta.env.DEV))
       throw Error();
     return new URL('/api/invite/signal',origin);
   } catch { throw Error('Configura el origen HTTPS completo del puente de invitaciones.'); }
 }
-export async function publicRooms(): Promise<string[]> {
-  const response=await fetch(new URL('/api/invite/rooms',getSignalUrl()),{cache:'no-store',signal:AbortSignal.timeout(8500)});
+export type RoomListing = {id:string;name:string;locked:boolean;local:boolean};
+export type RoomAccess = {id?:string;password?:string;local:boolean};
+export async function listRooms(local=false) {
+  const response=await fetch(new URL('/api/invite/rooms',getSignalUrl(local)),{cache:'no-store',signal:AbortSignal.timeout(8500)});
   const data=await response.json().catch(()=>null);
-  if(!response.ok || !Array.isArray(data?.rooms)) throw Error('El puente no ofrece un directorio de salas.');
-  return data.rooms.filter((code:unknown)=>typeof code==='string' && CODE.test(code));
+  if(!response.ok || !Array.isArray(data?.rooms)) throw Error('El directorio no está disponible.');
+  const entries:RoomListing[]=Array.isArray(data.directory) ? data.directory.filter((r:RoomListing)=>
+    typeof r?.id==='string' && /^[a-f0-9]{32}$/.test(r.id) && typeof r.name==='string' && typeof r.locked==='boolean'
+    && !!r.local===local).map((r:RoomListing)=>({...r,local})) : [];
+  return {entries,version:data.roomDirectoryVersion,local:data.localDiscovery===true};
 }
 export type GlobalMessage={id:string;sender:string;name:string;text:string;at:number};
 export async function globalChat(post?:{sender:string;name:string;text:string}):Promise<GlobalMessage[]> {
@@ -29,7 +34,7 @@ export async function globalChat(post?:{sender:string;name:string;text:string}):
   return data.messages;
 }
 type Packet = { type: string; [key: string]: unknown };
-type SignalReply = { host?:string; ticket?:string; answer?:RTCSessionDescriptionInit; iceServers?:RTCIceServer[];
+type SignalReply = { host?:string; directoryId?:string; ticket?:string; answer?:RTCSessionDescriptionInit; iceServers?:RTCIceServer[];
   offers?:Array<{ticket:string;offer:RTCSessionDescriptionInit}>;
 };
 const delay = (ms:number, signal:AbortSignal) => new Promise<void>((resolve,reject)=>{
@@ -48,6 +53,9 @@ export class PeerRoom {
   private localClose?: ()=>void;
   private host = '';
   private code = '';
+  private local = false;
+  private directoryId?:string;
+  private viaDirectory = false;
   private ticket = '';
   private iceServers: RTCIceServer[] = !configuredOrigin
     ? [] : [{ urls:'stun:stun.l.google.com:19302' }];
@@ -59,13 +67,13 @@ export class PeerRoom {
   constructor(private message:(raw:string)=>void, private ended:(message:string)=>void, private lookupMob?: NonNullable<Parameters<typeof createRoomHub>[0]>['lookupMob']) {}
 
   private async signal(action:string, payload:Record<string,unknown>={}, closing=false): Promise<SignalReply> {
-    const signalUrl=getSignalUrl();
+    const signalUrl=getSignalUrl(this.local);
     let response:Response;
     try {
       const timeout=AbortSignal.timeout(8500);
       response=await fetch(signalUrl,{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',credentials:'omit',
         signal:closing ? timeout : AbortSignal.any([timeout,this.stop.signal]),
-        body:JSON.stringify({action,code:this.code,...payload})});
+        body:JSON.stringify({action,code:this.code,directoryId:this.viaDirectory?this.directoryId:undefined,...payload})});
     } catch (e) {
       if (this.stop.signal.aborted && !closing) throw e;
       throw new Error('No se pudo contactar al puente de invitaciones. Comprueba Internet y la configuración del juego.');
@@ -75,29 +83,44 @@ export class PeerRoom {
     return data;
   }
 
-  async create(packet:Packet, offline=false, listed=false) {
+  async create(packet:Packet, offline=false, listed=false, password='', discoverLocal=false) {
     if (!globalThis.RTCPeerConnection) throw Error('Tu navegador no permite salas WebRTC.');
     this.code=roomCode();
     if (offline) this.iceServers=[];
-    else {
-      const created=await this.signal('create',{listed});
+    if (offline && discoverLocal) {
+      try { this.local=(await listRooms(true)).local; } catch { /* use manual sharing */ }
+    }
+    if (!offline || this.local) {
+      const name=(packet.peer as {name:string}).name;
+      const advertised=listed || this.local;
+      if (!offline && advertised && (await listRooms()).version!==2)
+        throw Error('El anfitrión del sitio debe actualizar el puente para publicar salas con nombre.');
+      const created=await this.signal('create',{listed:advertised,publish:advertised,name,password,local:this.local});
       if (!created.host) throw Error('El puente no confirmó la sala.');
       this.host=created.host;
+      if(advertised && !/^[a-f0-9]{32}$/.test(created.directoryId ?? ''))
+        throw Error('El puente no confirmó el acceso por lista.');
+      this.directoryId=created.directoryId;
       if (this.stop.signal.aborted) {
         void this.signal('close',{host:this.host},true).catch(()=>{});
         this.stop.signal.throwIfAborted();
       }
       this.iceServers=created.iceServers ?? this.iceServers;
     }
-    this.hub=createRoomHub({code:this.code, transport:'wifi', confirmedTrades:true,lookupMob:this.lookupMob,manual:offline});
+    this.hub=createRoomHub({code:this.directoryId??this.code, transport:'wifi', confirmedTrades:true,lookupMob:this.lookupMob,manual:offline,localDirectory:this.local});
     this.hub.attach({
-      send:raw=>this.message(raw),
+      send:raw=>{
+        if(this.directoryId && raw.startsWith('{"type":"room:state"')) {
+          const packet=JSON.parse(raw);
+          this.message(JSON.stringify({...packet,room:{...packet.room,invitationCode:this.code}}));
+        } else this.message(raw);
+      },
       isOpen:()=>!this.stop.signal.aborted,
       onMessage:handler=>{this.localReceive=handler;},
       onClose:handler=>{this.localClose=handler;},
     });
     this.send(packet);
-    if (!offline) void this.poll();
+    if (this.host) void this.poll();
   }
 
   private async poll() {
@@ -162,7 +185,13 @@ export class PeerRoom {
         if (typeof e.data !== 'string' || e.data.length>64_000) return;
         let packet:Packet;
         try { packet=JSON.parse(e.data); } catch { return; }
-        if (packet?.type==='room:join') clearTimeout(admission);
+        if (packet?.type==='room:join') {
+          clearTimeout(admission);
+          if(this.directoryId && (packet.code===this.code || packet.code===this.directoryId)) {
+            handler(JSON.stringify({...packet,code:this.directoryId}));
+            return;
+          }
+        }
         if (packet?.type==='room:ping') {
           if(channel.readyState==='open') channel.send('{"type":"room:pong"}');
           return;
@@ -266,11 +295,16 @@ export class PeerRoom {
     this.send(packet);
   }
 
-  async join(code:string,packet:Packet) {
-    if (!CODE.test(code)) throw Error('Ingresa un código de 24 dígitos.');
+  async join(code:string,packet:Packet,access?:RoomAccess) {
+    if (!access?.id && !CODE.test(code)) throw Error('Ingresa un código de 24 dígitos.');
     if (!globalThis.RTCPeerConnection) throw Error('Tu navegador no permite salas WebRTC.');
     this.code=code;
-    const {ticket,iceServers}=await this.signal('reserve');
+    this.local=access?.local===true;
+    if(this.local)this.iceServers=[];
+    this.directoryId=access?.id;
+    this.viaDirectory=!!access?.id;
+    const {ticket,iceServers}=await this.signal('reserve',access?.id?{password:access.password}:undefined);
+    if(this.directoryId)packet={...packet,code:this.directoryId};
     if (!ticket) throw Error('El puente no devolvió una conexión.');
     this.ticket=ticket;
     this.iceServers=iceServers ?? this.iceServers;
@@ -293,7 +327,7 @@ export class PeerRoom {
       }
       await delay(800,this.stop.signal);
     }
-    throw Error('No se pudo abrir el canal. Verifica que el anfitrión siga en el juego y que el puente tenga TURN para redes restrictivas.');
+    throw Error(this.local ? 'Comprueba que ambos usen la misma red Wi-Fi y que el anfitrión siga en el juego.' : 'No se pudo abrir el canal. Verifica que el anfitrión siga en el juego y que el puente tenga TURN para redes restrictivas.');
   }
 
   send(packet:Packet) {

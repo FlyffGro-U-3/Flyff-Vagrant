@@ -17,6 +17,7 @@ import {
 import { computeHeroDamageStats } from '../game/combatAndProgression';
 import { MU_CLASSES, MU_SKILLS, skillPresentation } from '../data/muSkillsAndClasses';
 import type { HeroClass, MuAccount, MuCharacter, SyncStatusInfo } from '../types/game';
+import { RealmTrailer } from './RealmTrailer';
 import { PWAInstallButton, isStandaloneApp } from './PWAInstallButton';
 
 const classLimits: Record<HeroClass,string> = {
@@ -24,18 +25,18 @@ const classLimits: Record<HeroClass,string> = {
   ELF:'Rinde mejor manteniendo distancia.', DL:'Debe acercarse para golpear.', MG:'Alterna alcance y gasta recursos en ambos estilos.',
 };
 
-function ClassPreviewInfo({kind,name,sex,character}:{kind:HeroClass;name:string;sex:MuCharacter['sex'];character?:MuCharacter}) {
+function ClassPreviewInfo({kind,name,sex}:{kind:HeroClass;name:string;sex:MuCharacter['sex']}) {
   const meta = MU_CLASSES.find(c=>c.id===kind);
   if(!meta)return null;
-  const stats=character ?? {classType:kind,sex,level:1,resets:0,maxHp:meta.baseHp,
+  const stats={classType:kind,sex,level:1,resets:0,maxHp:meta.baseHp,
     str:meta.baseStr,agi:meta.baseAgi,vit:meta.baseVit,ene:meta.baseEne,cmd:meta.baseCmd};
-  const defense=computeHeroDamageStats(stats,character?.equipment ?? []).defense;
+  const defense=computeHeroDamageStats(stats,[]).defense;
   const groups = MU_SKILLS[kind].reduce((acc,skill)=>{
     const key = skill.isBuff ? 'Maná' : skillPresentation(kind,skill).ranged ? 'Lejanos' : 'Cercanos';
     acc[key].push(skill.name);
     return acc;
   },{Cercanos:[] as string[],Lejanos:[] as string[],Maná:[] as string[]});
-  return <section aria-label="Ficha del personaje" className="realm-class-preview rounded-lg border border-amber-600/50 bg-slate-950/85 px-3 py-2 text-xs">
+  return <section aria-label="Ficha del personaje" className="realm-class-preview rounded-lg border border-amber-600/65 bg-slate-950/70 px-3 py-2 text-xs">
     <strong className="text-amber-200">{name} · {meta.name}</strong>
     <p><b>Defensa:</b> {defense} DEF · {stats.maxHp} HP · {stats.vit} VIT</p>
     <p><b>Ventaja:</b> {meta.role}</p>
@@ -158,7 +159,6 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
   const [newAppearanceId, setNewAppearanceId] = useState('');
   const [newCharClass, setNewCharClass] = useState<HeroClass>('DK');
   const newAppearance = findHeroAppearance(newAppearanceId, newCharClass);
-  const selectedCharacter = characters.find(ch=>ch.id===selectedCharId);
 
   const clearFeedback = () => {
     setAuthError(null);
@@ -284,8 +284,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
   };
 
   return (
-    <div className={`realm-screen realm-${stage} absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 overflow-y-auto mu-scroll`}
-      style={stage === 'login' ? {backgroundImage: `url(./flyff-vagrant/portadas/${{login:'acceso',register:'registro',recover:'recuperacion'}[authTab]}.webp)`} : undefined}>
+    <div className={`realm-screen realm-${stage} absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 overflow-y-auto mu-scroll`}>
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-3 shrink-0 flex-wrap">
         <div className="flex items-center gap-3 text-xs text-amber-200/90 font-mono-tabular">
@@ -318,7 +317,8 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
       </div>
 
       {/* STAGE 1: 3-TAB OFFLINE-FIRST AUTHENTICATION */}
-      {stage === 'login' && (
+      {stage === 'login' && <>
+        <RealmTrailer />
         <div className="realm-auth my-auto w-full max-w-lg space-y-3 py-2">
           <div className="text-center">
             <svg viewBox="0 0 460 80" className="w-full max-w-[330px] mx-auto h-auto" role="img" aria-label="Flyff Vagrant">
@@ -681,7 +681,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
             </div>
           </div>
         </div>
-      )}
+      </>}
 
       {/* STAGE 2: CLASSIC MU CHARACTER SELECT & CREATE */}
       {stage === 'character_select' && (
@@ -692,7 +692,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
             onLostPointerCapture={() => {pointer.current=null;}}
             onPointerMove={e => {const p=pointer.current; if (p?.id === e.pointerId) {onRotatePreview(e.clientX-p.x); p.x=e.clientX;}}}>
             <span>Flaris · 1328, 1175 &nbsp; · &nbsp; ↔ Arrastra para girar</span></div>
-          <div className="realm-controls rounded-xl bg-[#0e131f]/95 border-2 border-amber-700/60 p-4 space-y-3 shadow-2xl">
+          <div className="realm-controls rounded-xl bg-[#0e131f]/70 border-2 border-amber-700/60 p-4 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-amber-400" />
@@ -714,8 +714,6 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
               )}
             </div>
 
-            {creatingChar ? <ClassPreviewInfo kind={newCharClass} sex={newCharSex} name={newCharName.trim() || (newAppearance ? heroAppearanceName(newAppearance,newCharSex) : 'Nuevo personaje')}/> :
-              selectedCharacter && <ClassPreviewInfo kind={selectedCharacter.classType} name={selectedCharacter.name} sex={selectedCharacter.sex} character={selectedCharacter}/>}
             {syncStatus.error && currentAccount && <p role="status" className="text-xs text-amber-300">
               No se ha confirmado la recuperación desde otro dispositivo. {syncStatus.error}
             </p>}
@@ -739,8 +737,8 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                         onClick={() => onSelectCharacter(ch.id)}
                         className={`w-full p-3 rounded-lg border text-left transition-colors cursor-pointer flex items-center justify-between ${
                           isSelected
-                            ? 'bg-[#1a2235] border-amber-500'
-                            : 'bg-[#090d16] border-slate-800 hover:border-slate-600'
+                            ? 'bg-[#1a2235]/70 border-amber-500'
+                            : 'bg-[#090d16]/60 border-slate-700 hover:border-slate-500'
                         }`}
                       >
                         <div>
@@ -822,6 +820,9 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
               </form>
             )}
           </div>
+
+          {creatingChar && <ClassPreviewInfo kind={newCharClass} sex={newCharSex}
+            name={newCharName.trim() || (newAppearance ? heroAppearanceName(newAppearance,newCharSex) : 'Nuevo personaje')}/>}
 
           {!creatingChar && selectedCharId && (
             <div className="realm-enter flex flex-col gap-2">

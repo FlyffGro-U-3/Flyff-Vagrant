@@ -410,6 +410,8 @@ export interface RoomPeer {
 }
 
 export interface RoomState {
+  invitationCode?:string;
+  localDirectory?:boolean;
   manual?:boolean;
   hostTime?:number;
   code: string;

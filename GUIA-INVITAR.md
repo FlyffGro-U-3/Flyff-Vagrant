@@ -73,9 +73,17 @@ Para activar el chat global en un puente ya instalado, vuelve a publicar el Work
 
 <!-- coderabbit-ai-generated-section:v1:e56e5d47171af4b6afdd84c2e1659bf602250644b12b9b430768a4d499ffd82a -->
 
-1. El anfitrión entra con su personaje, abre **INVITAR**, deja desmarcado **Sin Internet** y pulsa **Crear sala pública por Internet** para aparecer en la lista, o **Crear sala privada por Internet** para entrar solo con código o enlace. Debe mantener el juego abierto y el teléfono conectado.
-2. Pulsa **Copiar código** o **Copiar enlace**. Comparte el código de 24 dígitos solo con tus invitados. Si lo envías como texto, conserva los ceros iniciales.
-3. Un invitado abre el enlace o abre la misma versión del juego, entra con su propio personaje, abre **INVITAR** y pega el código. Pulsa **Unirse con código**. El enlace abre el panel después de elegir e ingresar con un personaje.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:0e1a73cf3709977249464b4f2d4baccdea379498c9471d5740f9cc2562cb5a97 -->
+
+1. Entra con tu personaje → **INVITAR → Crear servidor Online**. Deja marcada la opción para mostrar tu nombre en **Salas**. Puedes elegir una contraseña para quienes entren por la lista.
+2. Pulsa **Publicar servidor** y mantén el juego abierto. **Copiar código** o **Copiar enlace** permite entrar sin contraseña: comparte esos datos solo con tus invitados.
+3. El invitado abre **INVITAR → Salas**, toca el nombre del anfitrión y pulsa **Entrar a esta sala**. Si la sala tiene contraseña, se la pedirá. También puede usar el código de 24 dígitos, incluidos los ceros iniciales.
+
+Una instalación existente del puente debe publicar la nueva versión del Worker. Desde la raíz de Flyff-Vagrant actualizada, ejecuta `npx --yes wrangler@4.169.0 deploy --config signaling/wrangler.jsonc --keep-vars`. El endpoint `/api/invite/rooms` debe devolver `"roomDirectoryVersion":2`.
+
+<!-- /coderabbit-ai-generated:v1 -->
 4. Comprueba que se muestre **2/32** o el número correspondiente. Los invitados aparecen en el mapa del anfitrión. Para combatir juntos, manténganse en la misma región y cerca de los monstruos; los aliados cercanos reciben sus propias recompensas y la sala activa EXP ×2. Al alejarse a otra región se puede seguir jugando localmente.
 5. **Salir del grupo** afecta solo al invitado. **Cerrar sala** cierra la habitación para todos. Si el anfitrión pierde conexión, los demás vuelven a la partida local tras detectar la desconexión; el anfitrión debe crear otro código para continuar en grupo.
 
@@ -85,11 +93,16 @@ Para activar el chat global en un puente ya instalado, vuelve a publicar el Work
 
 Instala y abre el juego al menos una vez con Internet y espera a que termine la descarga para usarlo sin conexión.
 
-1. Conecta los dos teléfonos a la misma Wi-Fi o a un punto de acceso que permita tráfico entre dispositivos. No hace falta que esa red tenga salida a Internet.
-2. En **INVITAR** el anfitrión marca **Sin Internet (misma red)**, crea el servidor y comparte el código.
-3. El invitado marca la misma opción, ingresa el código y pulsa **Generar solicitud sin Internet**. Copia la solicitud completa y pásasela al anfitrión por un medio que ya tengan disponible sin Internet, por ejemplo un archivo de texto compartido por Bluetooth.
-4. El anfitrión pega la solicitud, pulsa **Generar respuesta** y devuelve esa respuesta completa al invitado que la generó. El invitado la pega y pulsa **Conectar sin Internet**. Hazlo dentro de dos minutos y repite el proceso para cada invitado.
-5. Si la Wi-Fi aísla dispositivos (por ejemplo, una red de invitados), la conexión directa no funcionará. Prueba un punto de acceso distinto. El código identifica la sala; por sí solo no permite descubrir un teléfono en una red sin Internet. El navegador usa Wi-Fi para la conexión WebRTC y no empareja los equipos directamente por Bluetooth.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3044f6cde774b896423bc71d3e50634f6e0c7c702586df86a78b236aeaabdc0d -->
+
+1. Conecta ambos dispositivos a la misma Wi-Fi o punto de acceso que permita tráfico entre ellos.
+2. El anfitrión pulsa **INVITAR → Crear servidor Offline** y comparte el código. En la versión pública, el invitado pulsa **Unirme sin Internet con solicitud**, pega el código y pulsa **Generar solicitud sin Internet**.
+3. El anfitrión pega la solicitud, pulsa **Generar respuesta** y devuelve el texto. El invitado lo pega y pulsa **Conectar sin Internet**. Bluetooth puede compartir esos textos; la partida usa Wi-Fi.
+4. Para que las salas se descubran sin intercambiar textos, un equipo de la red debe servir el juego con `MU_LAN_DISCOVERY=1` y todos deben abrir la misma dirección local. Usa HTTPS de confianza en los teléfonos (HTTP en localhost es suficiente para pruebas en el mismo equipo). Entonces **INVITAR → Salas → Red local · Wi-Fi** muestra esas salas sin depender de Cloudflare. La PWA pública no puede anunciar ni detectar automáticamente otros teléfonos por Wi-Fi o Bluetooth.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## 4. Intercambiar objetos o Zen
 
