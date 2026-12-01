@@ -553,22 +553,23 @@ export async function removeItemFromCharacter(charId: string, itemId: string): P
   return getItemsForCharacter(charId);
 }
 
-export async function equipItem(charId: string, itemId: string): Promise<MuItem[]> {
+async function clearEquippedSlot(charId:string, item: MuItem) {
+  const others = await db.items.where('charId').equals(charId).filter(i=>i.id!==item.id && i.slot===item.slot && i.isEquipped).toArray();
+  await db.items.bulkPut(others.map(i=>({...i,isEquipped:false})));
+}
+
+export async function equipItem(charId: string, itemId: string, desired?:boolean): Promise<MuItem[]> {
   await initDexie();
   await db.transaction('rw', db.items, db.characters, async () => {
     const target = await db.items.get(itemId);
     if (!target || target.charId !== charId) return;
-    const equipping = !target.isEquipped;
+    const equipping = desired ?? !target.isEquipped;
+    if (equipping === target.isEquipped) return;
     if (equipping) {
       if (target.slot === 'consumable') return;
       const character = await db.characters.get(charId);
       if (!character || !canEquip(character,target)) return;
-      const all = await db.items.where('charId').equals(charId).toArray();
-      for (const other of all) {
-        if (other.id !== target.id && other.slot === target.slot && other.isEquipped) {
-          await db.items.update(other.id, { isEquipped: false });
-        }
-      }
+      await clearEquippedSlot(charId,target);
     }
     await db.items.update(target.id, { isEquipped: equipping });
     await touchCharacterWithItems(charId);
@@ -711,7 +712,8 @@ export async function readVault(charId: string) {
   return {items:a?.vault ?? [], wallet:a?.vaultWallet ?? {}};
 }
 
-export async function transferVault(charId: string, selection: {item:string}|{currency:WalletKey}, deposit: boolean) {
+export type VaultSelection = {item:string; fromEquipment?:boolean; equipOnWithdraw?:boolean} | {currency:WalletKey};
+export async function transferVault(charId: string, selection: VaultSelection, deposit: boolean) {
   return db.transaction('rw', db.accounts,db.characters,db.items,async () => {
     const c = await db.characters.get(charId);
     const a = c && await db.accounts.get(c.accountId);
@@ -725,16 +727,20 @@ export async function transferVault(charId: string, selection: {item:string}|{cu
       await db.characters.update(charId, row=>{row[key]=c[key]+(deposit ? -amount : amount)});
     } else if (deposit) {
       const item = await db.items.get(selection.item);
-      if (!item || item.charId !== charId || item.isEquipped) return;
+      if (!item || item.charId !== charId || !!item.isEquipped !== !!selection.fromEquipment) return;
       const stack = vault.find(i=>sameStack(i,item));
       if (stack) stack.quantity=(stack.quantity ?? 1)+(item.quantity ?? 1);
-      else vault.push(item);
+      else vault.push({...item,isEquipped:false});
       await db.items.delete(item.id);
     } else {
       const index=vault.findIndex(i=>i.id===selection.item);
       if (index<0 || await db.items.get(selection.item)) return;
-      const [item]=vault.splice(index,1);
-      await storeStack({...item,charId,isEquipped:false});
+      const item = vault[index];
+      const equipping = !!selection.equipOnWithdraw;
+      if (equipping && (item.slot === 'consumable' || !canEquip(c,item))) return;
+      vault.splice(index,1);
+      if (equipping) await clearEquippedSlot(charId,item);
+      await storeStack({...item,charId,isEquipped:equipping});
     }
     await db.accounts.update(a.id,{vault,vaultWallet:wallet,updatedAt:Math.max(Date.now(),a.updatedAt+1),isSynced:false});
     return touchCharacterWithItems(charId);

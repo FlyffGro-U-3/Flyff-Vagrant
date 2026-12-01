@@ -1,3 +1,4 @@
+import { POWER_COOLDOWN_MS } from '../game/powerTempo.ts';
 import { comboSkills } from '../game/comboLoadout.ts';
 import { supportDescriptions, supportSlots } from './skillSupport.ts';
 import { combatReach } from '../game/huntingRules.ts';
@@ -567,7 +568,7 @@ export const MU_SKILLS: Record<HeroClass, SkillDef[]> = Object.fromEntries(
       const rules: Record<string, Partial<Pick<SkillDef, 'mpCost' | 'agCost' | 'damageMultiplier' | 'cooldownSec'>>> = skillRules.classes[cls].skillOverrides;
       const media=finalSkills[cls][i];
       const support = supportSlots[cls][i];
-      return { ...sk, ...rules[sk.id], cooldownSec: 0, support, isBuff:!!support, range:support ? 1 : combatReach[cls],
+      return { ...sk, ...rules[sk.id], cooldownSec: POWER_COOLDOWN_MS / 1000, support, isBuff:!!support, range:support ? 1 : combatReach[cls],
         description: support ? supportDescriptions[support] : sk.description,
         name:media.name,shortName:media.name,flyffEffect:media.effect,flyffSound:media.sound, badgeColor: sk.badgeColor || sk.colorHex };
     }),

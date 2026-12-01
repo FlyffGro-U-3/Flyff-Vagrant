@@ -1,3 +1,4 @@
+import { commitPowerTempo, powerCost, powerReserve, refreshPowerTempo, type PowerTempo } from './game/powerTempo';
 import { comboSkills } from './game/comboLoadout';
 import { liveQuery } from 'dexie';
 import { GlobalChat } from './components/GlobalChat';
@@ -247,6 +248,14 @@ export default function App() {
     window.setTimeout(()=>setEventWinner(current=>current?.id===id?undefined:current),6000);
   },[]);
   const [banners, setBanners] = useState<FloatingBanner[]>([]);
+  const powerTempo = useRef<PowerTempo>(undefined);
+  const [powerDisplay, setPowerDisplay] = useState<{reserve:number; remaining:Record<string,number>}>({reserve:0,remaining:{}});
+  const updatePowerDisplay = useCallback((tempo:PowerTempo) => {
+    const reserve = Math.floor(tempo.reserve);
+    const remaining = Object.fromEntries(Object.entries(tempo.readyAt).map(([id,end])=>[id,Math.max(0,Math.ceil((end-tempo.at)/100)/10)]));
+    setPowerDisplay(prev=>prev.reserve===reserve && Object.keys(prev.remaining).length===Object.keys(remaining).length &&
+      Object.entries(remaining).every(([id,value])=>prev.remaining[id]===value) ? prev : {reserve,remaining});
+  }, []);
   const [activeEffects, setActiveEffects] = useState<ActiveEffect[]>([]);
   const [targetMonster, setTargetMonster] = useState<TargetMonsterInfo | null>(null);
   const [duelRecords, setDuelRecords] = useState<AsyncDuelRecord[]>([]);
@@ -610,7 +619,13 @@ export default function App() {
   // Tick active effects while playing
   useEffect(() => {
     if (screenStage !== 'playing') return;
+    const updateTempo = () => {
+      const hero = charRef.current;
+      if (hero) updatePowerDisplay(powerTempo.current = refreshPowerTempo(powerTempo.current,hero,performance.now()));
+    };
+    updateTempo();
     const timer = window.setInterval(() => {
+      updateTempo();
       setActiveEffects((prev) => {
         if (prev.length === 0) return prev;
         const next = prev
@@ -620,7 +635,7 @@ export default function App() {
       });
     }, 250);
     return () => window.clearInterval(timer);
-  }, [screenStage]);
+  }, [screenStage, updatePowerDisplay]);
 
   useEffect(() => {
     const agg = aggregateActiveEffects(activeEffects);
@@ -1187,22 +1202,31 @@ export default function App() {
     const inCombo = selected.length > 0;
     const requested = inCombo ? selected : [single];
     const now = Date.now();
+    const tempo = refreshPowerTempo(powerTempo.current,c,performance.now());
     const supportDue = requested.filter(s => s.isBuff && !buffRef.current.some(e => e.id === `buff-${s.id}` && (e.expiresAt ?? Infinity) > now));
     let attacks = engine.isInSafeCity() ? [] : requested.filter(s => !s.isBuff);
+    if (attacks.some(s => tempo.readyAt[s.id])) return;
     const attackCost = (key: 'mpCost' | 'agCost') => Math.round(attacks.reduce((sum,s) => sum+s[key],0) * (inCombo ? .55 : 1));
     if (c.mp < attackCost('mpCost') || c.ag < attackCost('agCost')) {
       if (!helper) pushBanner('MP/AG bajo · Ataque básico', '#fbbf24');
-      attacks = [classSkills[0]];
+      attacks = tempo.readyAt[classSkills[0].id] ? [] : [classSkills[0]];
+    }
+    let reserve = tempo.reserve - attacks.reduce((sum,s)=>sum+powerCost(s),0);
+    if (reserve < 0) {
+      if (!helper) pushBanner(`Reserva de ${powerReserve(c).label} baja`, '#fbbf24');
+      return;
     }
     const mpCost = attackCost('mpCost'), agCost = attackCost('agCost');
     let mp = c.mp - mpCost, ag = c.ag - agCost;
     // Reserve the attack first. Unaffordable support is retried on the next attack.
     const supports = supportDue.filter(s => {
-      if (mp < s.mpCost || ag < s.agCost) return false;
-      mp -= s.mpCost; ag -= s.agCost;
+      const cost = powerCost(s);
+      if (tempo.readyAt[s.id] || mp < s.mpCost || ag < s.agCost || reserve < cost) return false;
+      mp -= s.mpCost; ag -= s.agCost; reserve -= cost;
       return true;
     });
     if (!attacks.length && !supports.length) return;
+    updatePowerDisplay(powerTempo.current = commitPowerTempo(tempo,[...attacks,...supports]));
     const spend = (prev: MuCharacter): MuCharacter => {
       let next = { ...prev, mp: Math.max(0,prev.mp-mpCost), ag: Math.max(0,prev.ag-agCost) };
       for (const skill of supports) {
@@ -1231,7 +1255,7 @@ export default function App() {
     const power = computeBonusStatPower(c);
     if (inCombo) engine.executeComboAttack(attacks, supports, power);
     else engine.executeSkill((attacks[0] ?? supports[0])!, 1, power);
-  }, [comboArmed, comboConfig, pushBanner]);
+  }, [comboArmed, comboConfig, pushBanner, updatePowerDisplay]);
 
   pressAttackRef.current = handlePressAttack;
 
@@ -1541,9 +1565,11 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [screenStage, helperEnabled, handleHealPotion]);
 
-  const handleEquip = async (itemId: string) => {
-    if (!character) return;
-    const nextItems = await equipItem(character.id, itemId);
+  const handleEquip = async (itemId: string, desired?:boolean) => {
+    if (!character) return false;
+    const nextItems = await equipItem(character.id, itemId, desired);
+    if (charRef.current?.id !== character.id) return false;
+    if (desired !== undefined && nextItems.find(i=>i.id===itemId)?.isEquipped !== desired) return false;
     setItems(nextItems);
     setCharacter(current => current?.id === character.id ? applyGearHealth(current, nextItems) : current);
     engineRef.current?.syncHeroAppearance(
@@ -1554,7 +1580,8 @@ export default function App() {
     ).catch(console.error);
     const toggled = nextItems.find((i) => i.id === itemId);
     soundSynth.playEquip(toggled?.slot === 'wings');
-    setForgeMessage('Equipo actualizado y guardado en IndexedDB (Dexie).');
+    setForgeMessage('Equipo actualizado.');
+    return true;
   };
 
   const handleUsePotion = async (itemId: string) => {
@@ -1968,6 +1995,7 @@ export default function App() {
             helperEnabled={helperEnabled}
             onToggleHelper={() => setHelperEnabled(v => !v)}
             comboArmed={comboArmed}
+            powerDisplay={powerDisplay}
             buttonLayouts={buttonLayouts}
             editMode={editMode}
             measuredFps={measuredFps}
@@ -2052,9 +2080,14 @@ export default function App() {
             key={character.id}
             onVault={async (selection, deposit) => {
               const updated=await transferVault(character.id,selection,deposit);
-              if (!updated || charRef.current?.id !== character.id) return;
-              setItems([...(updated.equipment ?? []),...(updated.inventory ?? [])]);
-              setCharacter(prev=>prev && {...prev,...('currency' in selection ? {[selection.currency]:updated[selection.currency]} : {}),inventory:updated.inventory});
+              if (!updated || charRef.current?.id !== character.id) return false;
+              const nextItems = [...(updated.equipment ?? []),...(updated.inventory ?? [])];
+              setItems(nextItems);
+              setCharacter(prev=>prev?.id === updated.id ? applyGearHealth({...prev,...('currency' in selection ? {[selection.currency]:updated[selection.currency]} : {}),inventory:updated.inventory,equipment:updated.equipment}, nextItems) : prev);
+              if ('item' in selection && (selection.fromEquipment || selection.equipOnWithdraw)) {
+                void engineRef.current?.syncHeroAppearance(updated.classType,nextItems.filter(i=>i.isEquipped),updated.sex,updated.appearanceId).catch(console.error);
+              }
+              return true;
             }}
             open={activeDrawer === 'inventory'}
             character={character}

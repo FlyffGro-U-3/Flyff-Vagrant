@@ -1,8 +1,7 @@
 import { equipmentNameClass, formatEquipmentName } from '../data/legendarySets';
 import { equipmentLifeOptions } from '../data/jewelForge';
-import {isBeltSupply} from '../data/supplyBelt';
 import { liveQuery } from 'dexie';
-import { readVault } from '../db/dexieStore';
+import { readVault, type VaultSelection } from '../db/dexieStore';
 import { canEquip, equipmentRequirements } from '../data/equipmentRules';
 import type { WalletKey } from '../types/game';
 const walletKeys: WalletKey[] = ['zen','bless','soul','life'];
@@ -10,8 +9,8 @@ import { forgeSlots, lifeOptions, recipe } from '../data/jewelForge';
 import { previewModelFile, itemAssets } from '../data/itemVisualAssets';
 import { ShopModel } from './ShopModel';
 import { ItemPortrait } from './ItemPortrait';
-import React, { useEffect, useState } from 'react';
-import { Gem, Hammer, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Backpack, Gem, Hammer, Shield, Vault, X } from 'lucide-react';
 import type { ItemSlot, MuCharacter, MuItem } from '../types/game';
 
 interface MuInventoryModalProps {
@@ -19,15 +18,20 @@ interface MuInventoryModalProps {
   character: MuCharacter;
   items: MuItem[];
   onClose: () => void;
-  onVault: (selection: {item:string}|{currency:WalletKey}, deposit:boolean)=>Promise<void>;
+  onVault: (selection: VaultSelection, deposit:boolean)=>Promise<boolean>;
   onOpenStats: () => void;
   onRepair: () => void;
-  onEquip: (itemId: string) => void;
+  onEquip: (itemId: string, desired?:boolean) => Promise<boolean>;
   onUse: (itemId: string) => void;
   economyBusy: boolean;
   onUpgrade: (itemId: string, jewel: 'bless' | 'soul' | 'life' | 'harmony') => void;
   forgeMessage: string | null;
 }
+
+type InventorySection = 'Personaje'|'Recolección'|'Baúl';
+const SECTIONS: InventorySection[] = ['Personaje','Recolección','Baúl'];
+const SECTION_ICON = {Personaje:Shield,Recolección:Backpack,Baúl:Vault};
+const SECTION_SKIN = {Personaje:'equipment',Recolección:'gathering',Baúl:'vault'};
 
 const PAPER_DOLL_SLOTS: Array<{ slot: ItemSlot; label: string; gridArea: string }> = [
   { slot: 'pendant', label: 'Colgante', gridArea: 'col-start-1 row-start-1' },
@@ -60,7 +64,13 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const [tab,setTab] = useState<'Recolección'|'Baúl'|'Personaje'>('Recolección');
+  const [tab,setTab] = useState<InventorySection>('Personaje');
+  const [drag, setDrag] = useState<{item:MuItem;x:number;y:number;target?:string}>();
+  const [moveMessage,setMoveMessage] = useState('');
+  const pointer = useRef<{id:number;x:number;y:number;moved:boolean;source:InventorySection}|null>(null);
+  const moving = useRef(false);
+  const chooseTab = (next:InventorySection) => {setTab(next);setPage(0);setSelectedId(null);setPreviewId(null);};
+  useEffect(()=>{ if(!open) {pointer.current=null;setDrag(undefined);setMoveMessage('');} },[open]);
   const [vault,setVault] = useState<Awaited<ReturnType<typeof readVault>>>({items:[],wallet:{}});
   useEffect(()=>{
     if (!open) return;
@@ -75,7 +85,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
     if (it.isEquipped && !equippedBySlot.has(it.slot)) {
       equippedBySlot.set(it.slot, it);
     } else {
-      if (!isBeltSupply(it)) backpackItems.push(it);
+      backpackItems.push(it);
     }
   }
 
@@ -96,9 +106,62 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
 
   const renderSlotIcon = (it: MuItem) => <ItemPortrait item={it} sex={character.sex}/>;
 
+  const dropItem = async (item:MuItem, source:InventorySection, destination:InventorySection, slot?:string) => {
+    if (moving.current || economyBusy || source === destination) return;
+    if (destination === 'Personaje' && (item.slot === 'consumable' || (slot && slot !== item.slot) || !canEquip(character,item))) {
+      setMoveMessage(item.slot === 'consumable' ? 'Los consumibles se guardan en Recolección o Baúl.' :
+        slot && slot !== item.slot ? 'Esa pieza se equipa en otra casilla.' : 'Tu personaje aún no puede equipar esta pieza.');
+      return;
+    }
+    moving.current = true;
+    setMoveMessage('');
+    try {
+      const moved = source === 'Baúl' ? await onVault({item:item.id,equipOnWithdraw:destination==='Personaje'},false)
+        : destination === 'Baúl' ? await onVault({item:item.id,fromEquipment:source==='Personaje'},true)
+        : await onEquip(item.id,destination==='Personaje');
+      if (!moved) {setMoveMessage('Ese objeto ya no está disponible para mover.');return;}
+      chooseTab(destination);
+      setSelectedId(item.id);
+    } catch {
+      setMoveMessage('No se pudo mover el objeto. Inténtalo de nuevo.');
+    } finally {
+      moving.current = false;
+    }
+  };
+
+  const dragProps = (item?:MuItem): React.HTMLAttributes<HTMLButtonElement> => item ? {
+    onPointerDown: e => {
+      if (e.button !== 0 || pointer.current) return;
+      pointer.current = {id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,source:tab};
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: e => {
+      const state = pointer.current;
+      if (state?.id !== e.pointerId) return;
+      state.moved ||= Math.hypot(e.clientX-state.x,e.clientY-state.y) >= 8;
+      if (!state.moved) return;
+      const target = document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-inventory-drop]');
+      setDrag({item,x:e.clientX,y:e.clientY,target:target?.dataset.inventoryDrop});
+    },
+    onPointerUp: e => {
+      const state = pointer.current;
+      if (state?.id !== e.pointerId) return;
+      pointer.current = null;
+      setDrag(undefined);
+      if (!state.moved) {setSelectedId(item.id); return;}
+      const target = document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-inventory-drop]');
+      const destination = SECTIONS.find(t=>t === target?.dataset.inventoryDrop);
+      if (destination) void dropItem(item,state.source,destination,target?.dataset.inventorySlot);
+    },
+    onLostPointerCapture: e => {
+      if (pointer.current?.id === e.pointerId) {pointer.current=null; setDrag(undefined);}
+    },
+    onClick: e => { if(e.detail===0) setSelectedId(item.id); },
+  } : {};
+
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/35 p-2 sm:p-4">
-      <div className="kingdom-inventory w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border-2 border-amber-700/80 shadow-2xl overflow-hidden">
+      <div data-inventory-view={SECTION_SKIN[tab]} className="kingdom-inventory w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border-2 border-amber-700/80 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#231912] via-[#191d2b] to-[#121622] border-b border-amber-700/60">
           <div>
             <h2 className="font-display text-sm sm:text-base font-bold text-amber-300">
@@ -124,8 +187,18 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
         )}
 
         <nav aria-label="Inventarios" className="pack-tabs">
-          {(['Recolección','Baúl','Personaje'] as const).map(t=><button key={t} aria-pressed={t===tab} onClick={()=>{setTab(t);setPage(0);setSelectedId(null);setPreviewId(null)}}>{t}</button>)}
+          {SECTIONS.map(t=>{
+            const Icon=SECTION_ICON[t];
+            return <button key={t} data-inventory-drop={t} className={drag?.target===t?'inventory-drop-active':''}
+              aria-pressed={t===tab} onClick={()=>chooseTab(t)}><Icon aria-hidden="true" className="size-4"/>{t}</button>;
+          })}
         </nav>
+        <div className="bg-stone-950/70 px-3 py-1 text-[11px] text-amber-100">
+          Arrastra un objeto a Personaje, Recolección o Baúl.
+          {moveMessage && <p role="status" className="text-amber-300">{moveMessage}</p>}
+        </div>
+        {drag && <div aria-hidden="true" className="fixed z-[80] pointer-events-none -translate-x-1/2 -translate-y-1/2 rounded-lg border border-amber-200 bg-slate-950/85 p-1"
+          style={{left:drag.x,top:drag.y}}>{renderSlotIcon(drag.item)}</div>}
         <div className="flex-1 overflow-y-auto mu-scroll p-3 grid grid-cols-1 md:grid-cols-12 gap-3">
           {tab === 'Personaje' && <div className="md:col-span-5 inventory-tray native-doll rounded-lg p-3">
             <div>
@@ -140,8 +213,9 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   return (
                     <button
                       key={slot}
-                      onClick={() => eq && setSelectedId(eq.id)}
-                      className={`${gridArea} min-h-[58px] p-1 rounded-lg border text-center flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                      {...dragProps(eq)}
+                      data-inventory-drop="Personaje" data-inventory-slot={slot} data-inventory-item={eq?.id}
+                      className={`${gridArea} min-h-[58px] touch-none p-1 rounded-lg border text-center flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
                         eq ? getRarityStyle(eq) : 'border-slate-800 bg-[#0d121d] text-slate-600'
                       } ${active ? 'item-selected' : ''}`}
                     >
@@ -188,10 +262,11 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   return (
                     <button
                       key={idx}
-                      onClick={() => it && setSelectedId(it.id)}
+                      {...dragProps(it)}
+                      data-inventory-item={it?.id}
                       className={`min-h-[54px] p-1 rounded border flex flex-col items-center justify-center text-center transition-colors ${
                         it
-                          ? `${getRarityStyle(it)} cursor-pointer`
+                          ? `${getRarityStyle(it)} touch-none cursor-pointer`
                           : 'border-slate-800/80 bg-[#0d111a] cursor-default'
                       } ${active ? 'item-selected' : ''}`}
                     >
@@ -252,7 +327,11 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   {selectedItem.sharedFromSession ? ` · Compartido en sala ${selectedItem.sharedFromSession}` : ''}
                 </div>
 
-                {tab !== 'Personaje' && <button className="realm-button p-2 text-sm" onClick={()=>onVault({item:selectedItem.id},tab==='Recolección')}>{tab==='Baúl' ? 'Retirar a recolección' : 'Guardar en el baúl'}</button>}
+                <div className="flex gap-2 flex-wrap">
+                  {SECTIONS.filter(t=>t!==tab && (t!=='Personaje' || selectedItem.slot!=='consumable')).map(t=><button
+                    key={t} type="button" className="realm-button p-2 text-sm" disabled={economyBusy}
+                    onClick={()=>void dropItem(selectedItem,tab,t)}>Mover a {t}</button>)}
+                </div>
                 {tab !== 'Baúl' && <><button onClick={onRepair} className="min-h-[40px] rounded bg-emerald-900 px-3 text-sm">Reparar equipo · 1 Zen por punto</button>
                 <div className="flex items-center gap-1.5 pt-1 flex-wrap">
                   {selectedItem.recovery && <button onClick={() => onUse(selectedItem.id)}

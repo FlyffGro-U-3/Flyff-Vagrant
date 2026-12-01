@@ -18,6 +18,10 @@ export const companionModel = (name: string) => {
   const entry = byName.get(name);
   return entry ? 'monstruos/'+entry[0]+'.glb' : undefined;
 };
+export const companionPortrait = (name: string) => {
+  const entry = byName.get(name);
+  return entry ? `./flyff-vagrant/ui/pets/${entry[0]}.webp` : undefined;
+};
 export const companionCatalog: ShopItemDef[] = pets.map(([key,name,gearBonus,excellentOpt],i)=>({
   id:i===0?'shop_pet_angel':'companion-'+key, name, slot:'pet', category:'pet', setName:'Mascotas de Madrigal',
   rarity:'excellent', enhanceLevel:0, minDmg:0, maxDmg:0, defense:0, magicPower:0,

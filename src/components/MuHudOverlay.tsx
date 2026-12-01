@@ -1,3 +1,5 @@
+import { PowerArtwork } from './PowerArtwork';
+import { powerCost, powerReserve } from '../game/powerTempo';
 import { comboSkills, dropComboSkill, MANA_DURATION_SECONDS } from '../game/comboLoadout';
 import { InvasionBoard } from './InvasionBoard';
 import React, { useEffect, useRef, useState } from 'react';
@@ -8,6 +10,8 @@ import {
   Cloud,
   CloudOff,
   Compass,
+  Feather,
+  Map as MapArtwork,
   WandSparkles,
   Hand,
   Heart,
@@ -71,6 +75,7 @@ interface MuHudOverlayProps {
   character: MuCharacter;
   comboConfig: CharacterComboConfig;
   comboArmed: boolean;
+  powerDisplay: {reserve:number; remaining:Record<string,number>};
   helperEnabled: boolean;
   onToggleHelper: () => void;
   buttonLayouts: Record<HudButtonId, ButtonLayoutItem>;
@@ -122,7 +127,7 @@ const LOOT_FILTER_OPTIONS: Array<{ key: LootFilterKey; label: string; colorClass
 export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   character, room, banners, chat, trade,
   comboConfig,
-  comboArmed,
+  comboArmed, powerDisplay,
   helperEnabled,
   onToggleHelper,
   buttonLayouts,
@@ -335,6 +340,9 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   };
 
   const assignedCombo = comboSkills(classSkills, comboConfig.comboSkillIds);
+  const reserve = powerReserve(character);
+  const attackArt = comboArmed ? assignedCombo[0] ?? defaultSkill : defaultSkill;
+  const attackRemaining = comboArmed ? Math.max(0,...assignedCombo.filter(s=>!s.isBuff).map(s=>powerDisplay.remaining[s.id] ?? 0)) : powerDisplay.remaining[defaultSkill.id] ?? 0;
   const assignSkill = (target: 'attack' | 'combo', skill: SkillDef) => {
     if (editMode) return;
     setSkillInfo(null);
@@ -644,10 +652,10 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         'mapWarp',
         <button
           onClick={() => !editMode && onOpenMapWarp()}
-          className="min-h-[38px] lg:min-h-[42px] px-2 lg:px-2.5 rounded-lg bg-[#0f1522]/92 border border-emerald-600/50 hover:border-emerald-400 text-emerald-200 text-[11px] lg:text-xs font-semibold inline-flex items-center gap-1 lg:gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
+          className="hud-scenic min-h-[38px] lg:min-h-[42px] px-2 lg:px-2.5 rounded-lg border border-emerald-600/50 hover:border-emerald-400 text-emerald-200 text-[11px] lg:text-xs font-semibold inline-flex items-center gap-1 lg:gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
         >
           <Compass className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-emerald-400" />
-          <span>Mapas<span className="hidden lg:inline"> / Madrigal</span></span>
+          <span>Mapas</span><MapArtwork aria-hidden="true" className="hud-scenic-art" />
         </button>,
       )}
 
@@ -655,10 +663,10 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         'stats',
         <button
           onClick={() => !editMode && onOpenStats()}
-          className="relative min-h-[38px] lg:min-h-[42px] px-2 lg:px-2.5 rounded-lg bg-[#0f1522]/92 border border-purple-500/50 hover:border-purple-400 text-purple-200 text-[11px] lg:text-xs font-semibold inline-flex items-center gap-1 lg:gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
+          className="hud-scenic min-h-[38px] lg:min-h-[42px] px-2 lg:px-2.5 rounded-lg border border-purple-500/50 hover:border-purple-400 text-purple-200 text-[11px] lg:text-xs font-semibold inline-flex items-center gap-1 lg:gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
         >
           <User className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-purple-300" />
-          <span>Héroe<span className="hidden lg:inline"> / Logros</span></span>
+          <span>Inf del personaje</span><User aria-hidden="true" className="hud-scenic-art" />
           {character.level >= 99 && (
             <span className="px-1.5 py-0.2 rounded bg-rose-500 text-white text-[10px] font-bold">
               RESET
@@ -916,14 +924,19 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
             fireImmediateAction('jump', onJump);
           }}
           aria-label="Saltar (J)"
-          className="w-14 h-14 rounded-full bg-[#131b2b]/95 border-2 border-amber-400/80 hover:border-amber-300 text-amber-200 flex flex-col items-center justify-center shadow-xl active:scale-95 cursor-pointer touch-none select-none"
+          className="hud-scenic w-14 h-14 rounded-full border-2 border-amber-400/80 hover:border-amber-300 text-amber-200 flex flex-col items-center justify-center shadow-xl active:scale-95 cursor-pointer touch-none select-none"
         >
+          <svg aria-hidden="true" viewBox="0 0 48 48" className="hud-scenic-art jump-figure">
+            <circle cx="26" cy="10" r="4" fill="currentColor" />
+            <path d="M25 16l-6 12 10 1 7 10m-16-11-5 8-8 3m17-20-10-4-6 4m17 0 10-5 5-8M5 50l7-6m6 3 6-4" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+          </svg>
           <span className="text-[11px] font-extrabold leading-none pointer-events-none">SALTAR</span>
           <span className="text-[9px] font-mono-tabular text-amber-400 mt-0.5 pointer-events-none">J</span>
         </button>,
       )}
 
-      {wrapButton('flight', <button type="button" title="Equipa alas. Avanza mirando hacia arriba o abajo para cambiar de altura. Vuelve a pulsar para aterrizar." onClick={() => !editMode && onFlight()} className="rounded-full border-2 border-amber-300 bg-slate-900/95 px-2 py-2 text-[10px] font-bold text-amber-100">
+      {wrapButton('flight', <button type="button" title="Equipa alas. Avanza mirando hacia arriba o abajo para cambiar de altura. Vuelve a pulsar para aterrizar." onClick={() => !editMode && onFlight()} className="hud-scenic rounded-full border-2 border-amber-300 px-2 py-2 text-[10px] font-bold text-amber-100">
+        <Feather aria-hidden="true" className="hud-scenic-art" />
         {worldTelemetry.flightMode === 'flight' ? 'Aterrizar' : worldTelemetry.flightMode === 'landing' ? 'Descenso' : 'Volar'} · {worldTelemetry.altitude ?? 0} m
       </button>)}
 
@@ -935,15 +948,15 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
             <p>{skillInfo.isBuff ? `Maná · ${MANA_DURATION_SECONDS} s` :
               `${skillPresentation(character.classType,skillInfo).ranged ? 'Ataque lejano' : 'Ataque cercano'} · 1–${skillInfo.range} m · Daño x${skillInfo.damageMultiplier}`}</p>
             <p>{skillInfo.isBuff ? createSkillBuffEffect(skillInfo, getSkillRank(character, skillInfo.id)).statHint : skillInfo.description}</p>
-            <p>MP {skillInfo.mpCost} · AG {skillInfo.agCost}</p>
+            <p>MP {skillInfo.mpCost} · AG {skillInfo.agCost} · {reserve.label} {powerCost(skillInfo)} · Recarga 2 s</p>
           </aside>}
-          <div className="flyff-action-slots grid grid-cols-6 gap-1 rounded-lg bg-[#0b1019]/95 shadow-xl">
+          <div className="flyff-action-slots power-row rounded-lg shadow-xl">
             {classSkills.map(sk => {
-              const media = skillPresentation(character.classType, sk);
+              const remaining = powerDisplay.remaining[sk.id];
               const index = assignedCombo.indexOf(sk);
               return <button key={sk.id} type="button" aria-label={sk.name}
                 aria-keyshortcuts="A C" title={`${sk.name} · Arrastra a ATAQUE o COMBO x5`}
-                className="relative aspect-square w-[clamp(25px,6.8vw,38px)] overflow-hidden rounded bg-slate-900 touch-none select-none"
+                className="power-tile relative aspect-square overflow-hidden rounded touch-none select-none"
                 onPointerDown={e => {
                   if (editMode || e.button !== 0 || skillPress.current) return;
                   skillPress.current = {id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
@@ -972,15 +985,16 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
                   const key = e.key.toLowerCase();
                   if ((key === 'a' || key === 'c') && !editMode) { e.preventDefault(); e.stopPropagation(); assignSkill(key === 'a' ? 'attack' : 'combo',sk); }
                 }}>
-                <img src={media.icon} alt="" draggable={false} className="size-full object-cover pointer-events-none" />
+                <PowerArtwork heroClass={character.classType} skill={sk} />
+                {!!remaining && <span className="power-countdown">{remaining.toFixed(1)}</span>}
                 {defaultSkill.id === sk.id && <span className="absolute bottom-0 left-0 bg-amber-400 px-0.5 text-[8px] font-bold text-black">A</span>}
                 {index >= 0 && <span className="absolute top-0 right-0 bg-slate-950 px-0.5 text-[8px] font-bold text-amber-100">{sk.isBuff ? 'M' : 'C'}{sk.isBuff ? assignedCombo.filter(s=>s.isBuff).indexOf(sk)+1 : index+1}</span>}
               </button>;
             })}
           </div>
         </div>)}
-      {skillGhost && <img alt="" aria-hidden="true" className="fixed z-[70] pointer-events-none size-10 -translate-x-1/2 -translate-y-1/2 rounded shadow-xl ring-2 ring-amber-300"
-        style={{left:skillGhost.x,top:skillGhost.y}} src={skillPresentation(character.classType,skillGhost.skill).icon}/>}
+      {skillGhost && <div aria-hidden="true" className="fixed z-[70] pointer-events-none size-10 -translate-x-1/2 -translate-y-1/2 rounded shadow-xl ring-2 ring-amber-300"
+        style={{left:skillGhost.x,top:skillGhost.y}}><PowerArtwork heroClass={character.classType} skill={skillGhost.skill}/></div>}
 
       {wrapButton('helper', <button type="button" data-testid="hud-helper-btn" aria-pressed={helperEnabled}
         aria-label="Hellpe" onClick={() => !editMode && onToggleHelper()}
@@ -991,12 +1005,12 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
       {wrapButton('combo',
         <button type="button" data-testid="hud-combo-btn" data-skill-drop="combo" aria-pressed={comboArmed}
           onClick={() => !editMode && onToggleComboArmed()}
-          className={`relative w-16 h-16 rounded-full border-2 grid place-items-center font-bold text-[10px] shadow-xl touch-none ${comboArmed
+          className={`relative overflow-hidden w-16 h-16 rounded-full border-2 grid place-items-center font-bold text-[10px] shadow-xl touch-none ${comboArmed
             ? 'border-amber-200 bg-gradient-to-b from-rose-700 to-amber-700 text-white' : 'border-slate-500 bg-slate-900 text-slate-100'}`}>
-          COMBO x5
-          <span aria-hidden="true" className="absolute -bottom-1 flex gap-px pointer-events-none">
-            {assignedCombo.map(sk => <img key={sk.id} alt="" src={skillPresentation(character.classType,sk).icon} className={`size-3.5 rounded-sm border ${sk.isBuff ? 'border-sky-300' : 'border-amber-300'}`} />)}
+          <span aria-hidden="true" className="combo-art">
+            {assignedCombo.map((sk,i) => <PowerArtwork key={sk.id} heroClass={character.classType} skill={sk} className={'combo-piece combo-piece-'+i}/>)}
           </span>
+          <span className="power-control-label">COMBO x5</span>
         </button>)}
 
       {/* DEDICATED MAIN ATTACK BUTTON */}
@@ -1026,7 +1040,8 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
               : 'bg-gradient-to-b from-amber-500 to-amber-700 border-amber-200 text-slate-950'
           }`}
         >
-          <img alt="" className="absolute inset-0 size-full object-cover pointer-events-none" src={skillPresentation(character.classType,comboArmed ? assignedCombo[0] ?? defaultSkill : defaultSkill).icon} />
+          <PowerArtwork heroClass={character.classType} skill={attackArt} />
+          {!!attackRemaining && <span className="power-countdown">{attackRemaining.toFixed(1)} s</span>}
           <span className="absolute bottom-0 w-full bg-slate-950/80 text-white text-[10px] font-bold py-2 truncate pointer-events-none">
             {comboArmed ? 'Atacar x5' : defaultSkill.shortName}
           </span>
@@ -1036,7 +1051,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
       {wrapButton('vitals', <div className="flyff-vitals" style={{backgroundImage:'url("./flyff-vagrant/ui/WndStatus.png")'}}>
         <strong>{character.name} Level {character.level}<small>{measuredFps} FPS</small></strong><aside>{MU_CLASSES.find(c=>c.id===character.classType)?.name}</aside>
         {([['HP',hpPct,character.hp,character.maxHp,'#e93949'],['MP',mpPct,character.mp,character.maxMp,'#3578db'],
-          ['AG',agPct,character.ag,character.maxAg,'#58a74b'],['SD',sdPct,character.sd,character.maxSd,'#d6ae46'],
+          ['AG',agPct,character.ag,character.maxAg,'#58a74b'],[reserve.label.slice(0,3).toUpperCase(),powerDisplay.reserve/reserve.max*100,powerDisplay.reserve,reserve.max,'#b98bdb'],['SD',sdPct,character.sd,character.maxSd,'#d6ae46'],
           ['EXP',xpPct,Math.floor(xpPct),100,'#a28bc6']] as const).map(([label,pct,current,max,color]) =>
             <div className="flyff-gauge" key={label}><b>{label}</b><span><i style={{width:pct+'%',backgroundColor:color}}/><em>{current}/{max}</em></span></div>)}
 

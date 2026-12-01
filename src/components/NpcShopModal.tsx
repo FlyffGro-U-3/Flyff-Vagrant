@@ -1,3 +1,4 @@
+import { companionPortrait } from '../data/companionGear';
 import { SHOP_SETS, equipmentNameClass, jewelLots, jewelPrices } from '../data/legendarySets';
 import { SetPreview } from './SetPreview';
 import {isBeltSupply} from '../data/supplyBelt';
@@ -73,7 +74,6 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
   const setCost = featured.pieces.reduce((sum,item)=>sum+item.zenCost,0);
   const visibleStock = selectedSection==='sets' ? [] : catalogForNpc.filter(item => selectedSection === 'all' || sectionOf(item) === selectedSection);
   const petShop = npc.role === 'pets';
-  const featuredPet = petShop ? visibleStock.find(item => item.id === preview) ?? visibleStock[0] : undefined;
   const sellableItems = items.filter((i) => !i.isEquipped && !isBeltSupply(i));
 
   const jewelOffers: Array<{
@@ -130,12 +130,12 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
         <div className="flex-1 overflow-y-auto mu-scroll p-3 sm:p-4 space-y-2.5">
           {tab === 'buy' && (
             <>
-            <nav aria-label="Categorías de tienda" className="flex flex-wrap gap-1.5">
+            {!petShop && <nav aria-label="Categorías de tienda" className="flex flex-wrap gap-1.5">
               {availableSections.map(([id, label]) => <button key={id} onClick={() => { setSection(id); setPreview(null); }}
                 aria-pressed={selectedSection === id}
                 className={`rounded border border-amber-700/60 px-2 py-1.5 text-xs ${selectedSection === id ? 'bg-amber-700 text-white' : 'text-slate-300'}`}
               >{label}</button>)}
-            </nav>
+            </nav>}
             {selectedSection==='sets' && <section aria-label="Sets completos" className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2 rounded border border-violet-500/60 p-3">
                 <label className="block text-xs">Elige uno de los 30 sets completos
@@ -160,15 +160,6 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                 <button className="realm-button w-full p-2" disabled={economyBusy||character.zen<setCost} onClick={()=>onBuySet(featured.name)}>Comprar set completo · {setCost.toLocaleString()} Zen</button>
               </div>
             </section>}
-            {featuredPet && <section aria-label="Vista previa de mascotas" className="realm-panel mb-3 p-3 space-y-2">
-              <label htmlFor="shop-pet-model" className="block text-xs text-amber-200">Mascota en vista 3D</label>
-              <select id="shop-pet-model" className="realm-button w-full p-2" value={featuredPet.id}
-                onChange={event => setPreview(event.target.value)}>
-                {visibleStock.map(pet => <option key={pet.id} value={pet.id}>{pet.name}</option>)}
-              </select>
-              <ShopModel key={featuredPet.id} item={featuredPet} file={previewModelFile(featuredPet, character.sex)}
-                fallbackMessage="Este navegador no pudo mostrar el modelo 3D de la mascota." />
-            </section>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {visibleStock.map((s) => (
                 <div
@@ -181,6 +172,8 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                         : 'bg-slate-900/55 border-slate-800'
                   }`}
                 >
+                  {petShop && <img src={companionPortrait(s.name)} alt={s.name} loading="lazy" width={384} height={384}
+                    className="w-full h-32 object-contain rounded-lg bg-gradient-to-b from-sky-950/60 to-slate-950/65" />}
                   <div className="flex items-start gap-3">
                     {!petShop && <div className="w-20 h-20 shrink-0 grid place-items-center rounded-md bg-transparent">
                       <ItemPortrait item={s} sex={character.sex} large />
@@ -207,9 +200,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                     <div className="text-[11px] text-emerald-300 mt-0.5">{s.excellentOpt}</div>
                     </div>
                   </div>
-                  {petShop ? <button className="text-xs text-sky-300 text-left py-1" aria-pressed={featuredPet?.id===s.id}
-                    onClick={()=>setPreview(s.id)}>{featuredPet?.id===s.id ? 'Mascota seleccionada' : 'Mostrar en la vista 3D'}</button> : <>
-                  <button className="text-xs text-sky-300 text-left py-1" aria-expanded={preview===s.id}
+                  {!petShop && <><button className="text-xs text-sky-300 text-left py-1" aria-expanded={preview===s.id}
                       onClick={()=>setPreview(preview===s.id ? null : s.id)}>{preview===s.id ? 'Cerrar vista 3D' : 'Ver modelo 3D'}</button>
                     {preview===s.id && <ShopModel key={s.id} item={s} file={previewModelFile(s, character.sex)} />}
                   </>}
