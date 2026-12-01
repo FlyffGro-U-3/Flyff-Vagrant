@@ -282,7 +282,7 @@ export class FlyffActor {
     if(action!==this.referenceAction || !loop) {
       const sequence:Record<string,WingClipName[]> = {
         idle:['IdleEspera01','IdleEspera02','IdleEspera03','IdleEspera04','IdleEspera05','IdleEspera06'],
-        'wing-idle':['IdleAlasTierra','IdleEspera01','AleteoTierra','IdleEspera03','IdleEspera05'], walk:['Caminar'], run:['Correr'],
+        'wing-idle':['IdleAlasTierra','IdleEspera01','AleteoTierra','IdleEspera03','IdleEspera05'], walk:['Caminar'], run: this.hasClip('run') ? [] : ['Correr'],
         'wing-takeoff':['TransicionTierraVuelo','Despegue','AleteoDespegue'], 'wing-hover':['Flotar','AleteoFlotar'],
         'wing-glide':['Vuelo','AleteoVuelo'], 'wing-fast':['VueloRapido'], 'wing-land':['AterrizajeAlas'],
         'wing-down':['Descenso'], 'pickup-low':['AgacharseRecoger'], 'pickup-stand':['RecogerDePie'],
@@ -297,7 +297,7 @@ export class FlyffActor {
         sequence[action]=[(('Ataque'+(near?'Cercano':'Lejano'))+String(slot+1).padStart(2,'0')) as WingClipName];
       }
       this.referenceSequence=sequence[action] ?? [];
-      this.referenceRate = action.startsWith('pickup-') ? .8 : ['wing-hover','wing-glide','wing-fast','wing-idle'].includes(action) ? .68 : action.startsWith('power_') ? 1.08 : 1;
+      this.referenceRate = action === 'run' ? 1.22 : action.startsWith('pickup-') ? .8 : ['wing-hover','wing-glide','wing-fast','wing-idle'].includes(action) ? .68 : action.startsWith('power_') ? 1.08 : 1;
       this.referenceTime=0;this.referenceClip=this.referenceSequence[0];
       this.referenceAction=action;this.referenceLoop=loop && action!=='wing-land';
     }
@@ -322,7 +322,7 @@ export class FlyffActor {
       if (!loop) {
         group.stop();
       }
-      group.start(loop, !loop ? 1.18 : 1.0, group.from, group.to, false);
+      group.start(loop, !loop ? 1.18 : action === 'run' ? 1.18 : 1, group.from, group.to, false);
     } catch {
       return 0;
     }

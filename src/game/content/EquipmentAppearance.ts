@@ -123,8 +123,8 @@ export function wingEffectStrength(level: number) {
 
 export function wingSpanFactor(level: number): number {
   if (level <= 6) return 1;
-  if (level <= 9) return 1 + (level - 6) / 3;
-  return 2 + Math.min(4, level - 9) / 4;
+  if (level <= 9) return 1 + (level - 6) * .1;
+  return 1.3 + Math.min(4, level - 9) * .175;
 }
 
 function getEnhanceVisualSpec(enhanceLevel: number): {
@@ -647,8 +647,7 @@ export class EquipmentAppearance {
         wingAlign.position.copyFrom(pivot).scaleInPlace(-1);
         // Spread the original model at its roots. The extra depth keeps the
         // feather layers readable when seen from above or during a bank.
-        const span = 1.44 + .17 * (evoFactor - 1);
-        wingBackAnchor.scaling.set(fit * span, fit * .80, fit * .88);
+        wingBackAnchor.scaling.set(fit * 1.44 * evoFactor, fit * .80 * evoFactor, fit * .88 * evoFactor);
         // Broad feather wings lie flat in the item file. Raise the tips
         // outward from the centre seam without rotating the actor's spine.
         wingBackAnchor.rotation.x = baseName.includes('feather') ? -.30 : -.12;
@@ -774,7 +773,7 @@ export class EquipmentAppearance {
         tex.hasAlpha = true;
         ps.particleTexture = tex;
         ps.emitter = wingSocket as unknown as AbstractMesh;
-        const emitHalfSpan = .93 + .14 * (actor.wingScaleMultiplier - 1);
+        const emitHalfSpan = .93 * actor.wingScaleMultiplier;
         ps.minEmitBox = new Vector3(-emitHalfSpan, -.15, -.35);
         ps.maxEmitBox = new Vector3(emitHalfSpan, .48, .12);
         ps.color1 = new Color4(col.r, col.g, col.b, 0.43);

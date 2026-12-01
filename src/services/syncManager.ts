@@ -38,7 +38,7 @@ export interface EventRewardPayload {
 export interface LocalSyncCallbacks {
   onConnectionChange?: (connected: boolean) => void;
   onRoomState?: (room: RoomState) => void;
-  onMobState?: (id:string,hp:number,mapId:string,reward:boolean,eventKill?:string,drops?:EventDrop[])=>void;
+  onMobState?: (id:string,hp:number,mapId:string,reward:boolean,eventKill?:string,drops?:EventDrop[],partyXp?:boolean)=>void;
   onEventClaimed?:(drop:EventDrop,winner:string)=>void;
   lookupMob?:(peer:RoomPeer,id:string)=>{hp:number;maxHp:number;respawnMs:number;isBoss?:boolean;x?:number;z?:number}|null;
   onPeerMoved?: (peer: RoomPeer) => void;
@@ -81,7 +81,7 @@ export class LocalSyncManager {
         this.callbacks.onConnectionChange?.(true);
         this.callbacks.onRoomState?.(msg.room as RoomState);
       } else if (msg.type === 'mob:state') {
-        this.callbacks.onMobState?.(String(msg.id),Number(msg.hp),String(msg.mapId),msg.reward!==false,typeof msg.eventKill==='string'?msg.eventKill:undefined,Array.isArray(msg.drops)?msg.drops as EventDrop[]:undefined);
+        this.callbacks.onMobState?.(String(msg.id),Number(msg.hp),String(msg.mapId),msg.reward!==false,typeof msg.eventKill==='string'?msg.eventKill:undefined,Array.isArray(msg.drops)?msg.drops as EventDrop[]:undefined,msg.partyXp===true);
       } else if (msg.type==='event:claimed' && msg.drop) {
         this.callbacks.onEventClaimed?.(msg.drop as EventDrop,String(msg.winner));
       } else if (msg.type === 'peer:moved' && msg.peer) {

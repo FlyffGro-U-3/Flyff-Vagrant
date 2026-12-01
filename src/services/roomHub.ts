@@ -212,7 +212,7 @@ export function createRoomHub(options: {
         if (!room || room.peers.get(currentPeerId)?.ws !== ws) return;
 
         if (options.confirmedTrades && msg.type.startsWith('social:')) {
-          social.message(room.peers,room.hostPeerId,currentPeerId,msg);return;
+          social.message(room.peers,room.hostPeerId,currentPeerId,msg,!options.manual);return;
         }
         if (msg.type === 'mob:hit') {
           const peer = room.peers.get(currentPeerId)!.peer, id = String(msg.id);
@@ -231,7 +231,12 @@ export function createRoomHub(options: {
             if (room.encounters.size>=4096) room.encounters.delete(room.encounters.keys().next().value!);
           }
           room.encounters.set(id,{hp,reset:hp===0 ? now+(mob?.respawnMs ?? (event ? 4800000 : 4000)) : 0});
-          if (!event || hp > 0) broadcastRoom(room,{type:'mob:state',id,hp,mapId:peer.currentMapId,reward:true});
+          if (!event && hp === 0 && options.confirmedTrades && !options.manual) {
+            for (const [viewerId,{peer:viewer,ws:connection}] of room.peers) {
+              say(connection,{type:'mob:state',id,hp,mapId:peer.currentMapId,reward:true,
+                partyXp:viewer.currentMapId===peer.currentMapId && social.sameParty(currentPeerId,viewerId)});
+            }
+          } else if (!event || hp > 0) broadcastRoom(room,{type:'mob:state',id,hp,mapId:peer.currentMapId,reward:true});
           else {
             const drops=eventDrops(room,peer.currentMapId,mob?.x,mob?.z);
             for (const {peer:viewer,ws:connection} of room.peers.values())
@@ -265,7 +270,7 @@ export function createRoomHub(options: {
           const {equipment,nearby}=patch;
           entry.peer = { ...entry.peer, ...patch,
             equipment: equipment ?? entry.peer.equipment, nearby:undefined, peerId: currentPeerId, role: entry.peer.role,
-            transport: entry.peer.transport, name:entry.peer.name, worldRevision:entry.peer.worldRevision };
+            transport:entry.peer.transport,name:entry.peer.name,classType:entry.peer.classType,worldRevision:entry.peer.worldRevision };
           const moved=options.confirmedTrades ? {...entry.peer,equipment,nearby} : {...entry.peer,nearby};
           broadcastRoom(
             room,

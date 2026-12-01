@@ -1,16 +1,25 @@
 import { useId } from 'react';
-import { ArrowUpRight, Axe, BowArrow, Crosshair, Droplet, Flame, HeartPulse, Mountain, Shield, Snowflake, Sparkles, Sword, Swords, Tornado, WandSparkles, Waves, Zap, Orbit } from 'lucide-react';
+import { ArrowBigDown, ArrowDownToLine, ArrowRight, ArrowUpRight, Axe, Bird, BowArrow, Crosshair, Droplet, Flame, HandFist, HeartPulse, Mountain, MountainSnow, Shield, ShieldOff, Skull, Snowflake, Sparkles, Sword, Swords, Tornado, WandSparkles, Waves, Zap, Orbit, Bomb, CircleDot, CloudLightning, Diamond, EyeOff, Fish, Leaf, MoveUpRight, Target, Triangle, Wind } from 'lucide-react';
 import { skillPresentation } from '../data/muSkillsAndClasses';
 import type { HeroClass, SkillDef } from '../types/game';
 
-const motifs = [Crosshair, Orbit, Flame, Snowflake, Sparkles, Sword, Waves, Mountain, Shield, Zap, Axe, Tornado];
+// Motifs follow the published class catalogue, not a shared slot number.
+const motifs = {
+  DK:[Sword,Orbit,Swords,Axe,Shield,ArrowBigDown,Sparkles,Swords,ShieldOff,EyeOff,Bird,Flame],
+  DW:[Bomb,Skull,Flame,Mountain,Diamond,Orbit,Snowflake,Diamond,Shield,Zap,Mountain,Tornado],
+  ELF:[BowArrow,ArrowRight,Crosshair,Snowflake,HeartPulse,ArrowDownToLine,MoveUpRight,Flame,Target,Leaf,EyeOff,BowArrow],
+  DL:[HandFist,HandFist,Bomb,CloudLightning,Swords,Triangle,HeartPulse,Axe,Waves,Droplet,Wind,Zap],
+  MG:[WandSparkles,Flame,Swords,CloudLightning,Waves,Bird,Fish,Zap,Mountain,Wind,Flame,MountainSnow],
+} satisfies Record<HeroClass,readonly typeof Sword[]>;
+const manaMotif = { 'Mental Sign':Diamond, 'Heal Rain':HeartPulse, 'Beef Up':HandFist,
+  'Water Master':Waves, 'Fire Master':Flame, 'Berserk':Flame } as Record<string,typeof Sword>;
 const supportMotif = {heal:HeartPulse,guard:Shield,magic:Droplet,haste:ArrowUpRight,attack:Swords};
 const classMotif = {DK:Sword,DW:WandSparkles,ELF:BowArrow,DL:Axe,MG:Swords};
 
 export function PowerArtwork({heroClass, skill, className = ''}:{heroClass:HeroClass;skill:SkillDef;className?:string}) {
   const id = useId();
   const {slot,ranged} = skillPresentation(heroClass,skill);
-  const Mark = skill.support ? supportMotif[skill.support] : slot===0 ? classMotif[heroClass] : motifs[slot] ?? Sparkles;
+  const Mark = skill.support ? manaMotif[skill.name] ?? supportMotif[skill.support] : motifs[heroClass][slot] ?? CircleDot;
   const Accent = classMotif[heroClass];
   const color = skill.colorHex;
   return <span aria-hidden="true" className={`power-art ${className}`} style={{color}}>

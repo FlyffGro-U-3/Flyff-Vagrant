@@ -7,6 +7,7 @@ import { exclusiveAction } from '../src/services/exclusiveAction.ts';
 import { createRoomHub, type RoomConnection } from '../src/services/roomHub.ts';
 import { globalPost, updateGlobalFeed } from '../signaling/chat.mjs';
 import { canEquip } from '../src/data/equipmentRules.ts';
+import { MU_SKILLS } from '../src/data/muSkillsAndClasses.ts';
 import type { RoomPeer, MuCharacter } from '../src/types/game.ts';
 
 test('30 distinct sale sets and 60 exclusive event sets with all 10 matching slots', () => {
@@ -158,4 +159,58 @@ test('published bonuses and prices match the equipment delivered, without changi
   assert.equal(offer.zenCost,3900);assert.equal(offer.legend,'npc');
   assert.equal(raw.zenCost,1300);assert.equal(raw.legend,undefined);
   assert.equal(vendorEquipment({...raw,slot:'consumable'}).zenCost,1300);
+});
+
+test('shared mana reaches only online Party members, uses the caster class and rejects repeats', () => {
+  const hub=createSocialHub();
+  const events=new Map<string,any[]>();
+  const peers=new Map(['caster','partner','outsider'].map(peerId=>{
+    const rows:any[]=[];events.set(peerId,rows);
+    const peer={peerId,name:peerId,classType:'DW',currentMapId:peerId==='partner'?'robledal':'flaris'} as RoomPeer;
+    return [peerId,{peer,ws:{isOpen:()=>true,send:(raw:string)=>rows.push(JSON.parse(raw))}}] as const;
+  }));
+  hub.message(peers,'caster','caster',{type:'social:invite',kind:'party',target:'partner'});
+  const id=events.get('partner')?.at(-1).invite.id;
+  hub.message(peers,'caster','partner',{type:'social:respond',id,accept:true});
+  const support=MU_SKILLS.DW.find(s=>s.isBuff)!;
+  const attack=MU_SKILLS.DW.find(s=>!s.isBuff)!;
+  const foreign=MU_SKILLS.DK.find(s=>s.isBuff)!;
+  const send=(who:string,skillId:string,online=true)=>hub.message(peers,'caster',who,{type:'social:mana',skillId,potency:9999},online);
+  send('outsider',support.id);
+  send('caster',support.id,false);
+  send('caster',attack.id);
+  send('caster',foreign.id);
+  assert.equal(events.get('partner')?.filter(e=>e.type==='social:mana').length,0);
+  send('caster',support.id);
+  send('caster',support.id);
+  const received=events.get('partner')?.filter(e=>e.type==='social:mana');
+  assert.deepEqual(received,[{type:'social:mana',partyId:events.get('partner')?.find(e=>e.type==='social:party').party.id,from:'caster',skillId:support.id}]);
+  assert.equal(events.get('caster')?.filter(e=>e.type==='social:mana').length,0);
+  assert.equal(events.get('outsider')?.filter(e=>e.type==='social:mana').length,0);
+});
+
+test('only Party members on the encounter map share hunting XP beyond nearby range', () => {
+  const code='0'.repeat(24);
+  const hub=createRoomHub({confirmedTrades:true,code});
+  const player=(peerId:string,currentMapId:string,create=false)=>{
+    let recv!:(msg:string)=>void;
+    const events:any[]=[];
+    const ws:RoomConnection={isOpen:()=>true,send:raw=>events.push(JSON.parse(raw)),onClose:()=>{},onMessage:handler=>{recv=handler;}};
+    hub.attach(ws,create);
+    const send=(type:string,msg:object)=>recv(JSON.stringify({type,...msg}));
+    send(create?'room:create':'room:join',{code,peer:{peerId,name:peerId,x:create?100:250,z:100,rotY:0,
+      classType:'DW',worldRevision:'x',currentMapId}});
+    return {send,events};
+  };
+  const host=player('host','flaris',true), party=player('party','flaris'), other=player('other','robledal'), outsider=player('outsider','flaris');
+  for(const [id,viewer] of [['party',party],['other',other]] as const) {
+    host.send('social:invite',{target:id,kind:'party'});
+    viewer.send('social:respond',{id:viewer.events.findLast(e=>e.type==='social:invitation').invite.id,accept:true});
+  }
+  host.send('mob:hit',{id:'mob-flaris-1',damage:100,maxHp:100});
+  assert.equal(party.events.at(-1).partyXp,true);
+  assert.equal(other.events.at(-1).partyXp,false);
+  assert.equal(outsider.events.at(-1).partyXp,false);
+  host.send('mob:hit',{id:'mob-flaris-1',damage:100,maxHp:100});
+  assert.equal(party.events.filter(e=>e.type==='mob:state').length,1);
 });

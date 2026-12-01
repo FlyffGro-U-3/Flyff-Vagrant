@@ -1,3 +1,4 @@
+import { flarisArrival } from '../game/heroPreview';
 import { comboSkills } from '../game/comboLoadout';
 import { wingSpecialty } from '../data/companionGear';
 import { canCraftWing, wingCraftCost, wingCraftNames } from '../data/wingCraft';
@@ -444,6 +445,7 @@ export async function createCharacterForAccount(
   const meta = MU_CLASSES.find((m) => m.id === classType) || MU_CLASSES[0];
   const charId = `char-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const flaris = getMapById('flaris');
+  const arrival = flarisArrival(flaris.npcs);
   const starterItems = getStarterItemsForMuClass(charId, name.trim(), classType, sex);
 
   const created = normalizeCharacterRecord({
@@ -487,8 +489,8 @@ export async function createCharacterForAccount(
     talisman: 0,
     kills: 0,
     currentMapId: 'flaris',
-    lastX: flaris.spawn.x,
-    lastZ: flaris.spawn.z,
+    lastX: arrival.x,
+    lastZ: arrival.z,
     lastRotY: Math.PI,
     equipment: starterItems.filter((i) => i.isEquipped),
     inventory: starterItems.filter((i) => !i.isEquipped),
@@ -571,7 +573,7 @@ export async function equipItem(charId: string, itemId: string, desired?:boolean
       if (!character || !canEquip(character,target)) return;
       await clearEquippedSlot(charId,target);
     }
-    await db.items.update(target.id, { isEquipped: equipping });
+    await db.items.update(target.id, { isEquipped: equipping, personalSlot: undefined });
     await touchCharacterWithItems(charId);
   });
   return getItemsForCharacter(charId);
@@ -690,7 +692,7 @@ function buildCatalogItem(character: MuCharacter, shopItem: ShopItemDef): MuItem
 }
 
 function sameStack(a: MuItem, b: MuItem) {
-  return a.slot === 'consumable' && b.slot === a.slot && a.name === b.name && !a.isEquipped &&
+  return a.slot === 'consumable' && b.slot === a.slot && a.name === b.name && !a.isEquipped && a.personalSlot===undefined && b.personalSlot===undefined &&
     JSON.stringify(a.recovery) === JSON.stringify(b.recovery);
 }
 async function storeStack(item: MuItem) {
@@ -712,7 +714,33 @@ export async function readVault(charId: string) {
   return {items:a?.vault ?? [], wallet:a?.vaultWallet ?? {}};
 }
 
-export type VaultSelection = {item:string; fromEquipment?:boolean; equipOnWithdraw?:boolean} | {currency:WalletKey};
+export const PERSONAL_BAG_LIMIT = 120;
+const validPersonalSlot = (slot:unknown): slot is number => typeof slot==='number' && Number.isSafeInteger(slot) && slot>=0 && slot<PERSONAL_BAG_LIMIT;
+async function choosePersonalSlot(charId:string,id:string,preferred?:number,previous?:number) {
+  const all = await db.items.where('charId').equals(charId).filter(i=>i.id!==id && !i.isEquipped && validPersonalSlot(i.personalSlot)).toArray();
+  if (validPersonalSlot(preferred)) {
+    const occupied=all.find(i=>i.personalSlot===preferred);
+    if (!occupied) return preferred;
+    if (validPersonalSlot(previous)) {
+      await db.items.update(occupied.id,{personalSlot:previous});
+      return preferred;
+    }
+  }
+  const occupied=new Set(all.map(i=>i.personalSlot));
+  for(let slot=0;slot<PERSONAL_BAG_LIMIT;slot++) if(!occupied.has(slot))return slot;
+  return undefined;
+}
+export async function movePersonalItem(charId:string,id:string,personal:boolean,preferred?:number) {
+  return db.transaction('rw',db.items,db.characters,async()=>{
+    const item=await db.items.get(id);
+    if(!item || item.charId!==charId)return null;
+    const personalSlot=personal ? await choosePersonalSlot(charId,id,preferred,item.personalSlot) : undefined;
+    if (personal && personalSlot===undefined) throw new Error('Bolsa personal llena');
+    await db.items.update(id,{personalSlot,isEquipped:false});
+    return touchCharacterWithItems(charId);
+  });
+}
+export type VaultSelection = {item:string; fromEquipment?:boolean; equipOnWithdraw?:boolean; toPersonal?:boolean; personalSlot?:number} | {currency:WalletKey};
 export async function transferVault(charId: string, selection: VaultSelection, deposit: boolean) {
   return db.transaction('rw', db.accounts,db.characters,db.items,async () => {
     const c = await db.characters.get(charId);
@@ -728,9 +756,10 @@ export async function transferVault(charId: string, selection: VaultSelection, d
     } else if (deposit) {
       const item = await db.items.get(selection.item);
       if (!item || item.charId !== charId || !!item.isEquipped !== !!selection.fromEquipment) return;
-      const stack = vault.find(i=>sameStack(i,item));
+      const stowed = {...item,isEquipped:false,personalSlot:undefined};
+      const stack = vault.find(i=>sameStack(i,stowed));
       if (stack) stack.quantity=(stack.quantity ?? 1)+(item.quantity ?? 1);
-      else vault.push({...item,isEquipped:false});
+      else vault.push(stowed);
       await db.items.delete(item.id);
     } else {
       const index=vault.findIndex(i=>i.id===selection.item);
@@ -740,7 +769,9 @@ export async function transferVault(charId: string, selection: VaultSelection, d
       if (equipping && (item.slot === 'consumable' || !canEquip(c,item))) return;
       vault.splice(index,1);
       if (equipping) await clearEquippedSlot(charId,item);
-      await storeStack({...item,charId,isEquipped:equipping});
+      const personalSlot = !equipping && selection.toPersonal ? await choosePersonalSlot(charId,item.id,selection.personalSlot) : undefined;
+      if (!equipping && selection.toPersonal && personalSlot===undefined) throw new Error('Bolsa personal llena');
+      await storeStack({...item,charId,isEquipped:equipping,personalSlot});
     }
     await db.accounts.update(a.id,{vault,vaultWallet:wallet,updatedAt:Math.max(Date.now(),a.updatedAt+1),isSynced:false});
     return touchCharacterWithItems(charId);
@@ -1280,7 +1311,7 @@ export async function receiveInviteTransfer(charId:string,offer:InviteTransfer) 
     if(!c) return false;
     if(c.inviteTransferReceipts?.includes(offer.tradeId)) return true;
     if(offer.item) await storeStack({...offer.item,id:charId+'-invite-'+offer.tradeId,charId,
-      originalOwner:offer.fromPeerName,isEquipped:false,acquiredAt:new Date().toISOString()});
+      originalOwner:offer.fromPeerName,isEquipped:false,personalSlot:undefined,acquiredAt:new Date().toISOString()});
     else {
       if (!Number.isSafeInteger(c.zen+offer.zen)) return false;
       await db.characters.update(charId,{zen:c.zen+offer.zen});
@@ -1338,7 +1369,10 @@ export async function settleBilateralTrade(charId:string,peerId:string,decision:
     if (!hold || !character || hold.host!==decision.host || !decision.players.includes(hold.partner) || !decision.players.includes(peerId)) return false;
     const basket=decision.commit?hold.incoming:hold.outgoing;
     for(const [i,item] of basket.items.entries()) {
-      const next={...item,id:decision.commit?`trade-${decision.id}-${charId}-${i}`:item.id,charId,isEquipped:false};
+      const id=decision.commit?`trade-${decision.id}-${charId}-${i}`:item.id;
+      const personalSlot=!decision.commit && validPersonalSlot(item.personalSlot)
+        ? await choosePersonalSlot(charId,id,item.personalSlot) : undefined;
+      const next={...item,id,charId,isEquipped:false,personalSlot};
       await storeStack(next);
     }
     await db.characters.update(charId,{zen:character.zen+basket.zen});

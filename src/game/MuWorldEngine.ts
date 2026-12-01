@@ -1,3 +1,4 @@
+import { FLARIS_PREVIEW, PREVIEW_CAMERA_DISTANCE, PREVIEW_HOVER_HEIGHT, flarisArrival } from './heroPreview';
 import { FramePacer } from './FramePacer';
 import { earnsHuntingXp, unlockLevel, combatReach, groundMovementSpeed } from './huntingRules';
 import { drawEventPieces, formatEquipmentName } from '../data/legendarySets';
@@ -288,7 +289,7 @@ export class MuWorldEngine {
       this.callbacks.onFloatingText?.('Equipa alas para volar', '#fbbf24');
       return;
     }
-    this.altitude = Math.max(this.altitude, this.hoverOffset);
+    this.altitude = Math.max(.3, this.altitude, this.hoverOffset);
     this.flightMode = 'flight';
   }
 
@@ -582,7 +583,7 @@ export class MuWorldEngine {
     if (mode !== 'playing') {
       soundSynth.setShoreline(0);
       this.camera.lowerRadiusLimit = 2;
-      this.camera.radius = 5.25;
+      this.camera.radius = mode === 'character_select' ? PREVIEW_CAMERA_DISTANCE : 5.25;
       this.camera.beta = 1.28;
       this.camera.alpha = -Math.PI / 2;
       this.camera.target.set(this.heroX, this.heroY + 1.15, this.heroZ);
@@ -599,9 +600,10 @@ export class MuWorldEngine {
   }
 
   private async showSelectionRegion() {
-    const map = MU_MAPS[Math.floor(Math.random() * MU_MAPS.length)];
     const version = ++this.mapVersion;
-    const { x, z } = map.spawn;
+    const { x, z } = FLARIS_PREVIEW;
+    this.heroRotY = Math.PI;
+    if (this.flyff.actor) this.flyff.actor.root.rotation.y = this.heroRotY;
     try {
       await this.flyff.world.stream(x, z, 0, 450);
       if (this.disposed || this.mode !== 'character_select' || version !== this.mapVersion) return;
@@ -653,8 +655,14 @@ export class MuWorldEngine {
       this.heroZ = savedPose.z;
       this.heroRotY = savedPose.rotY ?? Math.PI;
     } else if (resetPose || savedPose) {
-      this.heroX = map.spawn.x;
-      this.heroZ = map.spawn.z;
+      const live = getLiveWorld();
+      const spawn = map.id === 'flaris' ? flarisArrival(map.npcs.flatMap(npc=>{
+        const rule=live.npcs[npc.id];
+        return rule?.mapId && canonicalMap(rule.mapId)!=='flaris' ? [] : [{id:npc.id,
+          ...normalizeAdminCoord(rule?.x ?? npc.x,rule?.z ?? npc.z)}];
+      })) : map.spawn;
+      this.heroX = spawn.x;
+      this.heroZ = spawn.z;
       this.heroRotY = Math.PI;
     }
 
@@ -914,8 +922,16 @@ export class MuWorldEngine {
     }, Math.min(155,this.attackSwingTimer*300));
   }
 
+  public playPartyMana(classType:HeroClass, skill:SkillDef): void {
+    const {slot,effect,sound,element} = skillPresentation(classType,skill);
+    const origin = new Vector3(this.heroX,this.heroY+this.hoverOffset+.9,this.heroZ);
+    playHeroSignature(this.scene,this.creatureEffectsRoot,origin,origin,classType,slot,skill.colorHex,false,skill.support,element);
+    void this.flyff.fx.play(effect,origin,1,{colorHex:skill.colorHex});
+    soundSynth.playSkill(sound);
+  }
+
   private resolveImpact(skill: SkillDef, baseStatPower: number, combo?: Map<ActiveMonster, { damage: number; critical: boolean }>) {
-    const {style,effect,sound,ranged,slot}=skillPresentation(this.heroStats?.classType ?? 'DK',skill);
+    const {style,effect,sound,ranged,slot,element}=skillPresentation(this.heroStats?.classType ?? 'DK',skill);
     const origin = new Vector3(this.heroX, this.heroY + this.hoverOffset + 0.9, this.heroZ);
     const forward = new Vector3(Math.sin(this.heroRotY), 0, Math.cos(this.heroRotY));
     const reach = skill.range;
@@ -936,7 +952,7 @@ export class MuWorldEngine {
     // The authored particles play at the target. A separate animated shape
     // bridges caster and target, so delayed texture loads never hide the shot.
     playHeroSignature(this.scene,this.creatureEffectsRoot,origin,visualTarget,
-      this.heroStats?.classType ?? 'DK',slot,skill.colorHex,ranged,skill.support);
+      this.heroStats?.classType ?? 'DK',slot,skill.colorHex,ranged,skill.support,element);
     void this.flyff.fx.play(effect, visualTarget, 1.05, { colorHex: skill.colorHex });
     soundSynth.playSkill(sound);
 
@@ -1143,15 +1159,18 @@ export class MuWorldEngine {
     for(const l of [...this.loots]) if(l.info.sharedEvent)this.removeEventDrop(l.info.id);
   }
 
-  public applyGroupHealth(id:string,hp:number,mapId:string,reward:boolean,sharedEvent=false) {
+  public applyGroupHealth(id:string,hp:number,mapId:string,reward:boolean,sharedEvent=false,partyXp=false) {
     if (this.mode!=='playing' || this.currentMap.id!==mapId || !Number.isFinite(hp) || hp<0) return;
     const mob=this.sharedMob(id);
     if (!mob?.alive) return;
     mob.hp=Math.min(mob.maxHp,hp);
-    if (mob.hp===0) this.handleMonsterDefeated(mob,reward && (sharedEvent || Math.hypot(this.heroX-mob.x,this.heroZ-mob.z)<=70),sharedEvent);
+    if (mob.hp===0) {
+      const localReward=reward && (sharedEvent || Math.hypot(this.heroX-mob.x,this.heroZ-mob.z)<=70);
+      this.handleMonsterDefeated(mob,localReward,sharedEvent,reward && partyXp && !localReward);
+    }
   }
 
-  private handleMonsterDefeated(mob: ActiveMonster, reward=true, sharedEvent=false): void {
+  private handleMonsterDefeated(mob: ActiveMonster, reward=true, sharedEvent=false, partyXp=false): void {
     if (!mob.alive) return;
     mob.alive = false;
     this.playMonsterAnim(mob, 'death', false);
@@ -1172,10 +1191,11 @@ export class MuWorldEngine {
     mob.strike = undefined;
     mob.respawnAt = performance.now() + (mob.def.respawnSeconds ?? adminRespawn) * 1000;
 
+    if (!reward && !partyXp) return;
+    void this.callbacks.onKillMonster?.(earnsHuntingXp(this.heroStats?.level ?? 1,mob.scaledLevel) ? mob.def.xpReward : 0, 0);
     if (!reward) return;
     const zen =
       mob.def.zenMin + Math.floor(Math.random() * Math.max(1, mob.def.zenMax - mob.def.zenMin));
-    void this.callbacks.onKillMonster?.(earnsHuntingXp(this.heroStats?.level ?? 1,mob.scaledLevel) ? mob.def.xpReward : 0, 0);
     if (zen > 0 && mob.def.drops?.length !== 0) this.spawnLootDrop(mob.x, mob.z, zen, false, ['zen']);
     if (mob.def.isBoss && this.eventActive) return;
     rollFlyffDrops(mob.def).forEach((id, i) => {
@@ -1842,10 +1862,18 @@ export class MuWorldEngine {
     }
 
     if (this.mode !== 'playing') {
-      if (this.flyff.actor) {
-        this.flyff.actor.playClip('idle', true);
+      const actor = this.flyff.actor;
+      const wings = this.mode === 'character_select' && !!actor?.gear.wings?.equipped;
+      const phase = this.flyff.worldClock / 2.8;
+      const height = wings ? PREVIEW_HOVER_HEIGHT + Math.sin(phase * Math.PI * 2) * .13 : 0;
+      this.hoverOffset = height;
+      this.heroRoot.position.set(this.heroX, this.heroY + height, this.heroZ);
+      this.camera.target.set(this.heroX, this.heroY + height + .94, this.heroZ);
+      if (actor) {
+        actor.wingPhase = phase % 1;
+        actor.playClip(wings ? 'wing-hover' : 'idle', true);
       }
-      this.flyff.update(dt, this.heroY, 'stand', this.heroX, this.heroZ);
+      this.flyff.update(dt, this.heroY, wings ? 'walk' : 'stand', this.heroX, this.heroZ);
       return;
     }
 
@@ -1924,7 +1952,11 @@ export class MuWorldEngine {
         this.heroX = nextX;
         this.heroZ = nextZ;
       }
-      if (manualInput || this.attackSwingTimer <= 0) this.heroRotY = Math.atan2(nx, nz);
+      if (manualInput || this.attackSwingTimer <= 0) {
+        const heading = Math.atan2(nx, nz);
+        const delta = heading - this.heroRotY;
+        this.heroRotY += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1-Math.exp(-dt*19));
+      }
       if (this.flyff.actor) {
         this.flyff.actor.root.rotation.y = this.heroRotY;
       }

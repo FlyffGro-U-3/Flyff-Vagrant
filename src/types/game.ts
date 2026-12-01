@@ -106,6 +106,7 @@ interface FlyffItemRules {
 }
 
 export interface MuItem extends FlyffItemRules {
+  personalSlot?: number;
   boughtFromNpc?: true;
   forgeSteps?: number;
   id: string;

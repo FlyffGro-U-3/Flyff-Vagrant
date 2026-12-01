@@ -1,3 +1,5 @@
+import { movePersonalItem } from './db/dexieStore';
+import { canonicalPartyMana, PARTY_MANA_MS } from './services/partyMana';
 import { commitPowerTempo, powerCost, powerReserve, refreshPowerTempo, type PowerTempo } from './game/powerTempo';
 import { comboSkills } from './game/comboLoadout';
 import { liveQuery } from 'dexie';
@@ -239,7 +241,7 @@ export default function App() {
   const roomCharacter=useRef<string|null>(null);
   const roomMapLoad=useRef<string|null>(null);
   const lastRoomPose=useRef({sentAt:0,gear:""});
-  const pendingRoomHealth=useRef<Array<{id:string;hp:number;map:string;reward:boolean;shared:boolean;drops?:import("./services/eventDrops").EventDrop[]}>>([]);
+  const pendingRoomHealth=useRef<Array<{id:string;hp:number;map:string;reward:boolean;shared:boolean;partyXp?:boolean;drops?:import("./services/eventDrops").EventDrop[]}>>([]);
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [eventWinner,setEventWinner] = useState<{name:string;id:number}>();
   const announceEvent = useCallback((name:string)=>{
@@ -723,7 +725,7 @@ export default function App() {
               roomMapLoad.current=null;
               setCharacter(c=>c && {...c,currentMapId:host.currentMapId,lastX:host.x+1,lastZ:host.z});
               for(const state of pendingRoomHealth.current) {
-                engineRef.current?.applyGroupHealth(state.id,state.hp,state.map,state.shared && state.reward,state.shared);
+                engineRef.current?.applyGroupHealth(state.id,state.hp,state.map,state.reward && (state.shared || state.partyXp===true),state.shared,state.partyXp);
                 state.drops?.forEach(drop=>engineRef.current?.addEventDrop(drop));
               }
               pendingRoomHealth.current=[];
@@ -773,13 +775,13 @@ export default function App() {
           }
         }).catch(()=>pushBanner('No se pudo guardar la pieza.','#f87171'));
       },
-      onMobState:(id,hp,map,reward,eventKill,drops)=>{
+      onMobState:(id,hp,map,reward,eventKill,drops,partyXp)=>{
         if (eventKill) announceEvent(eventKill);
         if(roomMapLoad.current) {
-          if(pendingRoomHealth.current.length<4096)pendingRoomHealth.current.push({id,hp,map,reward,shared:!!eventKill,drops});
+          if(pendingRoomHealth.current.length<4096)pendingRoomHealth.current.push({id,hp,map,reward,shared:!!eventKill,drops,partyXp});
           return;
         }
-        engineRef.current?.applyGroupHealth(id,hp,map,reward,!!eventKill);
+        engineRef.current?.applyGroupHealth(id,hp,map,reward,!!eventKill,partyXp);
         drops?.forEach(drop=>engineRef.current?.addEventDrop(drop));
       },
       onPeerMoved: (peer) => {
@@ -830,6 +832,23 @@ export default function App() {
         } else if (msg.type==='social:party'){
           partyRef.current=(msg.party as PartyView|null)??undefined;
           setParty(partyRef.current);
+        } else if(msg.type==='social:mana'){
+          const party=partyRef.current;
+          const sender=room.peers.find(p=>p.peerId===msg.from);
+          const skill=canonicalPartyMana(sender?.classType,msg.skillId);
+          if(room.manual || !party || party.id!==msg.partyId || !sender || !party.members.includes(sender.peerId) ||
+            !skill || screenStageRef.current!=='playing' || character.hp<=0 ||
+            buffRef.current.some(e=>e.id===`buff-${skill.id}` && (e.expiresAt ?? Infinity)>Date.now()))return;
+          const effect={...createSkillBuffEffect(skill,1),expiresAt:Date.now()+PARTY_MANA_MS};
+          buffRef.current=[...buffRef.current.filter(e=>e.id!==effect.id),effect];
+          setActiveEffects(prev=>[...prev.filter(e=>e.id!==effect.id),effect]);
+          const replenish=(current:MuCharacter):MuCharacter=>({...current,
+            hp:skill.support==='heal'?Math.min(current.maxHp,current.hp+57):current.hp,
+            sd:skill.support==='heal'?Math.min(current.maxSd,current.sd+45):current.sd,
+            mp:skill.support==='magic'?Math.min(current.maxMp,current.mp+Math.round(current.maxMp*.101)):current.mp});
+          charRef.current=replenish(character);
+          setCharacter(prev=>prev?.id===character.id ? replenish(prev) : prev);
+          engineRef.current?.playPartyMana(sender.classType,skill);
         } else if(msg.type==='social:notice')pushBanner(String(msg.text));
         else if(msg.type==='social:trade'){
           const t=msg.trade as TradeView;
@@ -1251,6 +1270,9 @@ export default function App() {
       const add = (prev: ActiveEffect[]) => [...prev.filter(e => !effects.some(newEffect => newEffect.id === e.id)), ...effects];
       buffRef.current = add(buffRef.current);
       setActiveEffects(add);
+      if (partyRef.current && roomRef.current && !roomRef.current.manual && roomCharacter.current === c.id) {
+        for (const skill of supports) syncRef.current?.social({type:'social:mana',skillId:skill.id});
+      }
     }
     const power = computeBonusStatPower(c);
     if (inCombo) engine.executeComboAttack(attacks, supports, power);
@@ -2078,6 +2100,16 @@ export default function App() {
         <>
           <MuInventoryModal
             key={character.id}
+            onMovePersonal={async(itemId,personal,slot)=>{
+              const updated=await movePersonalItem(character.id,itemId,personal,slot);
+              if(!updated || charRef.current?.id!==updated.id)return false;
+              const nextItems=[...(updated.equipment ?? []),...(updated.inventory ?? [])];
+              const wasEquipped=itemsRef.current.some(i=>i.id===itemId && i.isEquipped);
+              setItems(nextItems);
+              setCharacter(prev=>prev?.id===updated.id ? applyGearHealth({...prev,inventory:updated.inventory,equipment:updated.equipment},nextItems) : prev);
+              if(wasEquipped) void engineRef.current?.syncHeroAppearance(updated.classType,updated.equipment ?? [],updated.sex,updated.appearanceId).catch(console.error);
+              return true;
+            }}
             onVault={async (selection, deposit) => {
               const updated=await transferVault(character.id,selection,deposit);
               if (!updated || charRef.current?.id !== character.id) return false;
