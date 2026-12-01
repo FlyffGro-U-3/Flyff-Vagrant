@@ -78,7 +78,6 @@ interface ClassicLoginFlowProps {
   }) => Promise<{ ok: boolean; message?: string; error?: string }>;
   onSelectCharacter: (charId: string) => void;
   onCreateCharacter: (name: string, classType: HeroClass, sex: 'male' | 'female', appearanceId?: string) => Promise<void>;
-  onRotatePreview: (dx:number) => void;
   onRestore: () => Promise<void>;
   onEnterWorld: () => void;
   onLogoutAccount: () => void;
@@ -114,12 +113,11 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
   onRecoverAccount,
   onSelectCharacter,
   onCreateCharacter,
-  onEnterWorld, onRestore, onRotatePreview,
+  onEnterWorld, onRestore,
   onLogoutAccount,
   onOpenApkCenter,
   onPreviewClass,
 }) => {
-  const pointer = React.useRef<{id:number; x:number} | null>(null);
   const [authTab, setAuthTab] = useState<'login' | 'register' | 'recover'>('login');
 
   // Login & Change Password state
@@ -686,12 +684,6 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
       {/* STAGE 2: CLASSIC MU CHARACTER SELECT & CREATE */}
       {stage === 'character_select' && (
         <div className="realm-roster">
-          <div className="realm-turn" tabIndex={0} role="group" aria-label="Girar personaje"
-            onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {e.preventDefault(); onRotatePreview(e.key === 'ArrowLeft' ? -18 : 18);} }}
-            onPointerDown={e => {pointer.current={id:e.pointerId,x:e.clientX}; e.currentTarget.setPointerCapture(e.pointerId);}}
-            onLostPointerCapture={() => {pointer.current=null;}}
-            onPointerMove={e => {const p=pointer.current; if (p?.id === e.pointerId) {onRotatePreview(e.clientX-p.x); p.x=e.clientX;}}}>
-            <span>Flaris · 1328, 1175 &nbsp; · &nbsp; ↔ Arrastra para girar</span></div>
           <div className="realm-controls rounded-xl bg-[#0e131f]/70 border-2 border-amber-700/60 p-4 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">

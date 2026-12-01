@@ -1,3 +1,4 @@
+import {isBeltSupply, provisionPrice} from './supplyBelt';
 import { ITEM_CATALOG } from './itemCatalog';
 import { itemFits } from './equipmentRules';
 import { SHOP_SETS, vendorEquipment } from './legendarySets';
@@ -19,6 +20,7 @@ export function npcStock(npc: NpcDef, character: Pick<MuCharacter,'sex'|'classTy
       const price = npc.stock?.[item.id] ?? (item.fixedPrice ? item.zenCost :
         Math.round(item.zenCost * (Number.isFinite(multiplier) && multiplier >= 0 ? multiplier : 1)));
       const offer = vendorEquipment({...item,zenCost:price});
+      if(npc.role==='potion' && isBeltSupply(offer))return {...offer,zenCost:provisionPrice(price),quantity:Math.max(20,offer.quantity??1)};
       return npc.role === 'pets' ? {...offer,zenCost:Math.max(petPrice,offer.zenCost)} : offer;
     });
 }

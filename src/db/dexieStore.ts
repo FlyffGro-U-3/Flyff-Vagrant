@@ -59,7 +59,7 @@ interface KvMetaRecord {
   value: unknown;
 }
 
-import {isBeltSupply,isPetFood} from '../data/supplyBelt';
+import {isBeltSupply,isPetFood,supplyPackage} from '../data/supplyBelt';
 
 class MuLorenciaDatabase extends Dexie {
   accounts!: Table<MuAccount, string>;
@@ -823,21 +823,23 @@ export async function consumeInventoryPotion(charId: string, itemId: string, liv
 export async function buyShopItem(
   character: MuCharacter,
   shopItem: ShopItemDef,
+  packs=1,
 ): Promise<{ ok: boolean; character: MuCharacter; items: MuItem[]; message: string }> {
   await initDexie();
+  const purchase=isBeltSupply(shopItem)?supplyPackage(shopItem,packs):packs===1?shopItem:undefined;
   const updatedChar = await db.transaction('rw', db.items, db.characters, async () => {
     const current = await db.characters.get(character.id);
-    if (!current || shopItem.dropExclusive || !Number.isSafeInteger(shopItem.zenCost) ||
-        shopItem.zenCost < 0 || current.zen < shopItem.zenCost) return null;
-    await storeStack({...buildCatalogItem(current, shopItem), boughtFromNpc:true});
-    await db.characters.update(current.id, { zen: current.zen - shopItem.zenCost });
+    if (!current || !purchase || purchase.dropExclusive || !Number.isSafeInteger(purchase.zenCost) ||
+        purchase.zenCost < 0 || current.zen < purchase.zenCost) return null;
+    await storeStack({...buildCatalogItem(current, purchase), boughtFromNpc:true});
+    await db.characters.update(current.id, { zen: current.zen - purchase.zenCost });
     return touchCharacterWithItems(current.id);
   });
   if (!updatedChar) return {
     ok: false,
     character: await db.characters.get(character.id) ?? character,
     items: await getItemsForCharacter(character.id),
-    message: `No puedes comprar ${shopItem.name} por ${shopItem.zenCost.toLocaleString()} Zen.`,
+    message: `No puedes comprar ${shopItem.name} por ${(purchase?.zenCost??shopItem.zenCost).toLocaleString()} Zen.`,
   };
 
   const nextItems = await getItemsForCharacter(character.id);
@@ -845,7 +847,7 @@ export async function buyShopItem(
     ok: true,
     character: updatedChar,
     items: nextItems,
-    message: `Compraste ${shopItem.name} ${shopItem.quantity ? '×' + shopItem.quantity : '+' + shopItem.enhanceLevel} y se guardó en ${isBeltSupply(shopItem)?'HP/MP':'tu mochila'}.`,
+    message: `Compraste ${shopItem.name} ${purchase?.quantity ? '×' + purchase.quantity : '+' + shopItem.enhanceLevel} y se guardó en ${isBeltSupply(shopItem)?'HP':'tu mochila'}.`,
   };
 }
 

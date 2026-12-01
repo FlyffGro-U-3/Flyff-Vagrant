@@ -1,7 +1,7 @@
-import { companionPortrait } from '../data/companionGear';
+import { companionPortrait, wingSpecialty } from '../data/companionGear';
 import { SHOP_SETS, equipmentNameClass, jewelLots, jewelPrices } from '../data/legendarySets';
 import { SetPreview } from './SetPreview';
-import {isBeltSupply} from '../data/supplyBelt';
+import {isBeltSupply, SUPPLY_PACK_OPTIONS, supplyPackage} from '../data/supplyBelt';
 import { equipmentRequirements } from '../data/equipmentRules';
 import { ShopModel } from './ShopModel';
 import { ItemPortrait } from './ItemPortrait';
@@ -31,7 +31,7 @@ interface NpcShopModalProps {
   onClose: () => void;
   onBuySet: (name:string) => void;
   economyBusy: boolean;
-  onBuyItem: (shopItem: ShopItemDef) => void;
+  onBuyItem: (shopItem: ShopItemDef, packs?:number) => void;
   onBuyJewel: (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', quantity: number) => void;
   onSellItem: (itemId: string | string[]) => void;
   onChaosMixWing: (variant:number, sacrificeId:string, catalystId:string) => void;
@@ -61,10 +61,10 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
   const [requestedTab,setTab] = useState<'buy'|'sell'>('buy');
   const tab = (tabs as readonly string[]).includes(requestedTab) ? requestedTab : tabs[0];
   const [quantity,setQuantity] = useState(1);
-  const [variant,setVariant] = useState(0);
+  const [supplyPacks,setSupplyPacks] = useState(1);
   const [sacrifice,setSacrifice] = useState('');
   const [catalyst,setCatalyst] = useState('');
-  useEffect(()=>{setTab('buy');setSection('all');setPreview(null);setSacrifice('');setCatalyst('')},[open,npc?.id,character.id]);
+  useEffect(()=>{setTab('buy');setSection('all');setPreview(null);setSacrifice('');setCatalyst('');setSupplyPacks(1)},[open,npc?.id,character.id]);
   const catalogForNpc = useMemo(()=>open && npc ?
     npcStock(npc,character,Number(getAdminConfigSync().items.priceMultiplier)) : [],[open,npc,character.sex,character.classType]);
   if (!open || !npc) return null;
@@ -136,6 +136,11 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                 className={`rounded border border-amber-700/60 px-2 py-1.5 text-xs ${selectedSection === id ? 'bg-amber-700 text-white' : 'text-slate-300'}`}
               >{label}</button>)}
             </nav>}
+            {npc.role==='potion' && <label className="block text-sm">Paquetes de comida o curas
+              <select className="ml-2 rounded bg-slate-900 p-2" value={supplyPacks} onChange={e=>setSupplyPacks(Number(e.target.value))}>
+                {SUPPLY_PACK_OPTIONS.map(n=><option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>}
             {selectedSection==='sets' && <section aria-label="Sets completos" className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2 rounded border border-violet-500/60 p-3">
                 <label className="block text-xs">Elige uno de los 30 sets completos
@@ -205,11 +210,11 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                     {preview===s.id && <ShopModel key={s.id} item={s} file={previewModelFile(s, character.sex)} />}
                   </>}
                   <button
-                    onClick={() => onBuyItem(s)}
-                    disabled={economyBusy || character.zen < s.zenCost}
+                    onClick={() => onBuyItem(s,npc.role==='potion' && isBeltSupply(s) ? supplyPacks : 1)}
+                    disabled={economyBusy || character.zen < (npc.role==='potion' && isBeltSupply(s) ? s.zenCost*supplyPacks : s.zenCost)}
                     className="min-h-[38px] px-3 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 font-bold text-xs cursor-pointer"
                   >
-                    Comprar ({s.zenCost.toLocaleString()} Zen)
+                    {npc.role==='potion' && isBeltSupply(s) ? (()=>{const pack=supplyPackage(s,supplyPacks)!;return `Comprar ×${pack.quantity} (${pack.zenCost.toLocaleString()} Zen)`;})() : `Comprar (${s.zenCost.toLocaleString()} Zen)`}
                   </button>
                 </div>
               ))}
@@ -289,24 +294,39 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
           )}
 
           {tab === 'chaos' && (
-            <section className="space-y-3 text-sm">
-              <p>Forja unas alas +0. Después podrás mejorarlas hasta +13 desde tu inventario.</p>
-              <label className="block">Modelo <select className="block w-full bg-slate-900 p-2" value={variant} onChange={e=>setVariant(Number(e.target.value))}>
-                {wingCraftNames.map((name,i)=><option key={name} value={i}>{name}</option>)}
-              </select></label>
-              <ItemPortrait item={{slot:'wings',name:wingCraftNames[variant],enhanceLevel:0}} sex={character.sex}/>
-              <p>{wingCraftCost.soul} Soul · {wingCraftCost.bless} Bless · {wingCraftCost.life} Life · {wingCraftCost.zen.toLocaleString()} Zen</p>
-              <label className="block">Objeto para sacrificar <select className="block w-full bg-slate-900 p-2" value={sacrifice} onChange={e=>setSacrifice(e.target.value)}>
-                <option value="">Elige un objeto sin equipar</option>
-                {items.filter(i=>i.id!==catalyst && canSacrificeForWing(i,character.id)).map(i=><option key={i.id} value={i.id}>{i.name} +{i.enhanceLevel}</option>)}
-              </select></label>
-              <label className="block">Pieza de tienda +13 <select className="block w-full bg-slate-900 p-2" value={catalyst} onChange={e=>setCatalyst(e.target.value)}>
-                <option value="">Elige una pieza de tienda +13 sin equipar</option>
-                {items.filter(i=>i.id!==sacrifice && isWingForgeCatalyst(i,character.id)).map(i=><option key={i.id} value={i.id}>{i.name} +13</option>)}
-              </select></label>
-              <button className="realm-button w-full min-h-10" disabled={economyBusy ||
-                !canCraftWing(character,items.find(i=>i.id===sacrifice),items.find(i=>i.id===catalyst))}
-                onClick={()=>onChaosMixWing(variant,sacrifice,catalyst)}>Consumir materiales y forjar alas +0</button>
+            <section className="space-y-4 text-sm">
+              <p>Forja alas +0 por {wingCraftCost.soul} Soul · {wingCraftCost.bless} Bless · {wingCraftCost.life} Life · {wingCraftCost.zen.toLocaleString()} Zen y dos piezas.</p>
+              {([{label:'Objeto para sacrificar',selected:sacrifice,set:setSacrifice,filter:(i:MuItem)=>i.id!==catalyst && canSacrificeForWing(i,character.id)},
+                {label:'Pieza de tienda +13',selected:catalyst,set:setCatalyst,filter:(i:MuItem)=>i.id!==sacrifice && isWingForgeCatalyst(i,character.id)}]).map(group=>{
+                const choices=items.filter(group.filter);
+                return <fieldset key={group.label} className="rounded border border-amber-900/70 p-2">
+                  <legend className="px-1 text-amber-200">{group.label}</legend>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-36 overflow-auto">
+                    {choices.map(i=><button type="button" key={i.id} aria-pressed={group.selected===i.id}
+                      className="realm-button grid place-items-center px-1 py-2 aria-pressed:border-amber-300 aria-pressed:bg-amber-900"
+                      onClick={()=>group.set(group.selected===i.id?'':i.id)}>
+                      <ItemPortrait item={i} sex={character.sex}/><span className="text-xs">{i.name} +{i.enhanceLevel}</span>
+                    </button>)}
+                  </div>
+                  {!choices.length && <p className="text-xs text-stone-300">No tienes piezas disponibles para esta casilla.</p>}
+                </fieldset>;
+              })}
+              <div className="grid gap-3 sm:grid-cols-2" aria-label="Alas para forjar">
+                {wingCraftNames.map((name,variant)=>{
+                  const wing={slot:'wings' as const,name,enhanceLevel:0};
+                  return <article key={name} className="rounded-lg border border-amber-800/80 bg-slate-900/60 p-3 space-y-2">
+                    <div className="grid h-28 place-items-center rounded bg-gradient-to-b from-sky-950/60 to-slate-950">
+                      <ItemPortrait item={wing} sex={character.sex} large/>
+                    </div>
+                    <h3 className="font-semibold text-amber-200">{name} +0</h3>
+                    <p className="text-xs">Daño 12–20 · DEF +26 · Magia +18</p>
+                    <p className="text-xs text-emerald-300">{wingSpecialty(name)?.excellentOpt}</p>
+                    <button className="realm-button w-full min-h-10" disabled={economyBusy ||
+                      !canCraftWing(character,items.find(i=>i.id===sacrifice),items.find(i=>i.id===catalyst))}
+                      onClick={()=>onChaosMixWing(variant,sacrifice,catalyst)}>Forjar {name}</button>
+                  </article>;
+                })}
+              </div>
             </section>
           )}
         </div>
