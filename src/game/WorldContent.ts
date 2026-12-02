@@ -277,7 +277,7 @@ export class FlyffActor {
     return this.outfit.animations.some((a) => a.name.toLowerCase() === lower);
   }
 
-  public playClip(name: string, loop = true): number {
+  public playClip(name: string, loop = true, maxDuration = Infinity): number {
     const action=name==='idle' && this.gear.wings?.equipped ? 'wing-idle' : name;
     if(action!==this.referenceAction || !loop) {
       const sequence:Record<string,WingClipName[]> = {
@@ -302,6 +302,7 @@ export class FlyffActor {
       this.referenceAction=action;this.referenceLoop=loop && action!=='wing-land';
     }
     const clip=this.referenceClip;
+    if (clip && !loop) this.referenceRate = Math.max(this.referenceRate, clipDuration(clip) / maxDuration);
     this.airbornePose = name === 'wing-glide' || name === 'wing-hover' || name === 'wing-land' ? name : undefined;
     // Keep the native animation running underneath the retargeted joints.
     if (this.airbornePose || (clip && !this.hasClip(name))) name = 'idle';
@@ -318,17 +319,18 @@ export class FlyffActor {
       if (a !== group && a.isPlaying) a.stop();
     }
     this.activeClip = group.name;
+    const fps = group.targetedAnimations[0]?.animation.framePerSecond || 30;
+    const speed = !loop ? Math.max(1.18, (group.to - group.from) / (fps * maxDuration)) : action === 'run' ? 1.18 : 1;
     try {
       if (!loop) {
         group.stop();
       }
-      group.start(loop, !loop ? 1.18 : action === 'run' ? 1.18 : 1, group.from, group.to, false);
+      group.start(loop, speed, group.from, group.to, false);
     } catch {
       return 0;
     }
-    const fps = group.targetedAnimations[0]?.animation.framePerSecond || 30;
     if (clip && !loop) return clipDuration(clip) / this.referenceRate;
-    return Math.max(0.16, (group.to - group.from) / (fps * (loop ? 1 : 1.18)));
+    return Math.max(0.16, (group.to - group.from) / (fps * speed));
   }
 
   public playWingAnimation(mode: 'stand' | 'walk' | 'landing'): void {

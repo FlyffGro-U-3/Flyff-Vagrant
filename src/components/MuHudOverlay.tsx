@@ -1,7 +1,7 @@
 import { ItemPortrait } from './ItemPortrait';
 import { PowerArtwork } from './PowerArtwork';
 import { powerCost, powerPoolCost, powerReserve } from '../game/powerTempo';
-import { comboSkills, dropComboSkill, MANA_DURATION_SECONDS } from '../game/comboLoadout';
+import { comboSkills, comboSlots, placeComboSkill, COMBO_ATTACKS, MANA_DURATION_SECONDS } from '../game/comboLoadout';
 import { InvasionBoard } from './InvasionBoard';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -161,6 +161,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   const [skillGhost, setSkillGhost] = useState<{skill: SkillDef; x: number; y: number} | null>(null);
   const skillPress = useRef<{id: number; x: number; y: number; moved: boolean} | null>(null);
   useEffect(() => { setSkillInfo(null); setSkillGhost(null); skillPress.current = null; }, [character.id, editMode]);
+  const [editingCombo, setEditingCombo] = useState(false);
   const [showLootMenu, setShowLootMenu] = useState(false);
   const [showPotionMenu, setShowPotionMenu] = useState(false);
   const attackTimeout = useRef<number | null>(null);
@@ -290,7 +291,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
     const layout = buttonLayouts[id] || DEFAULT_BUTTON_LAYOUTS[id];
     const isSelected = editMode && selectedEditId === id;
     const isPassiveDisplay = !editMode && (id === 'room' || id === 'banners' || id === 'minimap' || id === 'targetMonster' || id === 'damageBox' || id === 'vitals');
-    const zClass = id === 'editToolbar' ? 'z-40' : id === 'damageBox' ? 'z-15' : 'z-20';
+    const zClass = id === 'editToolbar' ? 'z-40' : id === 'combo' && editingCombo && !editMode ? 'z-30' : id === 'damageBox' ? 'z-15' : 'z-20';
     return (
       <div
         key={id}
@@ -329,18 +330,25 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
     );
   };
 
+  const slots = comboSlots(classSkills, comboConfig.comboSkillIds);
+  const comboOnRight = (buttonLayouts.combo ?? DEFAULT_BUTTON_LAYOUTS.combo).xPct >= 50;
   const assignedCombo = comboSkills(classSkills, comboConfig.comboSkillIds);
   const reserve = powerReserve(character);
   const attackArt = comboArmed ? assignedCombo[0] ?? defaultSkill : defaultSkill;
   const attackRemaining = comboArmed ? Math.max(0,...assignedCombo.filter(s=>!s.isBuff).map(s=>powerDisplay.remaining[s.id] ?? 0)) : powerDisplay.remaining[defaultSkill.id] ?? 0;
-  const assignSkill = (target: 'attack' | 'combo', skill: SkillDef) => {
+  const assignSkill = (target: 'attack' | 'combo' | number, skill: SkillDef) => {
     if (editMode) return;
     setSkillInfo(null);
     if (target === 'attack') {
       onAssignAttack();
       onUpdateComboConfig({ ...comboConfig, defaultSkillId: skill.id });
     } else {
-      onUpdateComboConfig({ ...comboConfig, comboSkillIds: dropComboSkill(classSkills, comboConfig.comboSkillIds, skill) });
+      const start = skill.isBuff ? COMBO_ATTACKS : 0;
+      const end = skill.isBuff ? slots.length : COMBO_ATTACKS;
+      const free = slots.findIndex((id, i) => !id && i >= start && i < end);
+      if (target === 'combo' && slots.includes(skill.id)) return;
+      const index = typeof target === 'number' ? target : free < 0 ? start : free;
+      onUpdateComboConfig({ ...comboConfig, comboSkillIds: placeComboSkill(classSkills, slots, skill, index) });
     }
   };
 
@@ -882,7 +890,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
           <div className="flyff-action-slots power-row rounded-lg shadow-xl">
             {classSkills.map(sk => {
               const remaining = powerDisplay.remaining[sk.id];
-              const index = assignedCombo.indexOf(sk);
+              const index = slots.indexOf(sk.id);
               return <button key={sk.id} type="button" aria-label={sk.name}
                 aria-keyshortcuts="A C" title={`${sk.name} · Arrastra a ATAQUE o COMBO x5`}
                 className="power-tile relative aspect-square overflow-hidden rounded touch-none select-none"
@@ -905,6 +913,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
                   if (!press.moved) { setSkillInfo(prev => prev?.id === sk.id ? null : sk); return; }
                   const target = document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-skill-drop]')?.getAttribute('data-skill-drop');
                   if (target === 'attack' || target === 'combo') assignSkill(target,sk);
+                  else if (target?.startsWith('combo-')) assignSkill(Number(target.slice(6)),sk);
                 }}
                 onLostPointerCapture={e => {
                   if (skillPress.current?.id === e.pointerId) { skillPress.current = null; setSkillGhost(null); }
@@ -917,7 +926,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
                 <PowerArtwork heroClass={character.classType} skill={sk} />
                 {!!remaining && <span className="power-countdown">{remaining.toFixed(1)}</span>}
                 {defaultSkill.id === sk.id && <span className="absolute bottom-0 left-0 bg-amber-400 px-0.5 text-[8px] font-bold text-black">A</span>}
-                {index >= 0 && <span className="absolute top-0 right-0 bg-slate-950 px-0.5 text-[8px] font-bold text-amber-100">{sk.isBuff ? 'M' : 'C'}{sk.isBuff ? assignedCombo.filter(s=>s.isBuff).indexOf(sk)+1 : index+1}</span>}
+                {index >= 0 && <span className="absolute top-0 right-0 bg-slate-950 px-0.5 text-[8px] font-bold text-amber-100">{sk.isBuff ? 'M' : 'C'}{sk.isBuff ? index-COMBO_ATTACKS+1 : index+1}</span>}
               </button>;
             })}
           </div>
@@ -932,6 +941,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
         <span className="power-control-label">Hellpe</span>
       </button>)}
       {wrapButton('combo',
+        <div className="relative flex items-center">
         <button type="button" data-testid="hud-combo-btn" data-skill-drop="combo" aria-pressed={comboArmed}
           onClick={() => !editMode && onToggleComboArmed()}
           className={`relative overflow-hidden w-16 h-16 rounded-full border-2 grid place-items-center font-bold text-[10px] shadow-xl touch-none ${comboArmed
@@ -940,7 +950,23 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
             {assignedCombo.map((sk,i) => <PowerArtwork key={sk.id} heroClass={character.classType} skill={sk} className={'combo-piece combo-piece-'+i}/>)}
           </span>
           <span className="power-control-label">COMBO x5</span>
-        </button>)}
+        </button>
+        <button type="button" aria-expanded={editingCombo} onClick={() => !editMode && setEditingCombo(v => !v)}
+          className={`absolute top-0 rounded border border-amber-300/60 bg-slate-950/90 px-2 py-1 text-[10px] text-amber-100 ${comboOnRight ? 'right-full mr-1' : 'left-full ml-1'}`}
+        >Edita</button>
+        {editingCombo && !editMode && <div aria-label="Editar COMBO x5" className={`absolute bottom-full z-10 mb-8 flex gap-1 rounded-lg border border-amber-300/60 bg-slate-950/95 p-2 ${comboOnRight ? 'right-0' : 'left-0'}`}>
+          {slots.map((id, i) => {
+            const skill = classSkills.find(s => s.id === id);
+            const label = i < COMBO_ATTACKS ? `Ataque ${i+1}` : `Maná ${i-COMBO_ATTACKS+1}`;
+            return <div key={i} data-skill-drop={`combo-${i}`} aria-label={label + (skill ? `: ${skill.name}` : '')}
+              className="relative grid size-9 place-items-center overflow-hidden rounded border border-amber-300/60 bg-slate-800 text-amber-100"
+              title={label + (skill ? `: ${skill.name}` : '')}>
+              {skill && <PowerArtwork heroClass={character.classType} skill={skill}/>}
+              <span className="absolute bottom-0 inset-x-0 bg-slate-950/85 text-center text-[8px]">{label}</span>
+            </div>;
+          })}
+        </div>}
+        </div>)}
 
       {/* DEDICATED MAIN ATTACK BUTTON */}
       {wrapButton(

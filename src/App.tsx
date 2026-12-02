@@ -1212,7 +1212,7 @@ export default function App() {
 
   const handlePressAttack = useCallback((useCombo = comboArmed, helper = false) => {
     const c = charRef.current, engine = engineRef.current;
-    if (!c || !engine || screenStageRef.current !== 'playing' || c.hp <= 0) return;
+    if (!c || !engine || screenStageRef.current !== 'playing' || c.hp <= 0 || engine.isComboCasting() || engine.isPickingUpLoot()) return;
     const classSkills = MU_SKILLS[c.classType];
     const single = classSkills.find(s => s.id === comboConfig.defaultSkillId) ?? classSkills[0];
     const selected = useCombo ? comboSkills(classSkills, comboConfig.comboSkillIds) : [];
@@ -1527,6 +1527,7 @@ export default function App() {
   };
 
   const handleUpdateLootFilters = (next: LootFilterSettings) => {
+    if (lootFiltersRef.current.autoLootEnabled && !next.autoLootEnabled && !helperEnabled) engineRef.current?.cancelLootApproach();
     setLootFilters(next);
     void saveLootFilters(next);
   };
@@ -1560,7 +1561,7 @@ export default function App() {
     const timer = window.setInterval(() => {
       if (helperEnabled || lootFiltersRef.current.autoLootEnabled) {
         engineRef.current?.collectAutoLoot(lootFiltersRef.current);
-      } else engineRef.current?.cancelLootApproach();
+      }
       if (helperEnabled) {
         const c = charRef.current;
         if (c && (c.hp < c.maxHp || c.mp < c.maxMp)) {
@@ -2027,7 +2028,7 @@ export default function App() {
             onToggleComboArmed={() => setComboArmed(v => !v)}
             onAssignAttack={() => setComboArmed(false)}
             onUpdateComboConfig={handleUpdateComboConfig}
-            onPickupLoot={() => { handleUpdateLootFilters({...lootFiltersRef.current, autoLootEnabled:true}); engineRef.current?.collectAutoLoot(lootFiltersRef.current); }}
+            onPickupLoot={() => engineRef.current?.collectAutoLoot(lootFiltersRef.current, true)}
             onTalkNpc={(npc) => {
               if (npc.warpTarget) { void handleWarpToMap(npc.warpTarget); return; }
               setActiveNpc(npc);

@@ -1,5 +1,5 @@
 import { flarisArrival } from '../game/heroPreview';
-import { comboSkills } from '../game/comboLoadout';
+import { comboSlots } from '../game/comboLoadout';
 import { canCraftWing, wingCraftCost, wingCraftOffer } from '../data/wingCraft';
 import { refreshLegend, jewelPrices, jewelLots } from '../data/legendarySets';
 import { validBasket, type TradeBasket, type TradeDecision } from "../services/social";
@@ -1130,7 +1130,7 @@ export async function loadComboConfig(charId: string, classType: HeroClass): Pro
     return {
       charId,
       defaultSkillId: skills.find(s => s.id === saved.defaultSkillId)?.id ?? skills[0].id,
-      comboSkillIds: comboSkills(skills, Array.isArray(saved.comboSkillIds) ? saved.comboSkillIds : []).map(s => s.id),
+      comboSkillIds: comboSlots(skills, Array.isArray(saved.comboSkillIds) ? saved.comboSkillIds : []),
     };
   }
   return getDefaultComboConfig(classType, charId);

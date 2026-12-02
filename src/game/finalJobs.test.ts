@@ -62,3 +62,26 @@ test('class reserves regenerate and each cast blocks that power for exactly two 
     assert.deepEqual(refreshPowerTempo(used,{...hero,id:'other-hero'},200).readyAt,{});
   }
 });
+
+test('the combo editor preserves empty positions and keeps both mana slots separate', async () => {
+  const { comboSlots, placeComboSkill } = await import('./comboLoadout');
+  const skills = MU_SKILLS.DW;
+  const [attack, other] = skills.filter(s => !s.isBuff);
+  const [mana, secondMana] = skills.filter(s => s.isBuff);
+  let ids = placeComboSkill(skills, [mana.id, attack.id], other, 2);
+  assert.deepEqual(ids, [attack.id, '', other.id, mana.id, '']);
+  assert.deepEqual(comboSlots(skills, ids), ids);
+  assert.deepEqual(placeComboSkill(skills, ids, mana, 1), ids);
+  ids = placeComboSkill(skills, ids, secondMana, 4);
+  assert.deepEqual(placeComboSkill(skills, ids, attack, 2), [other.id, '', attack.id, mana.id, secondMana.id]);
+  assert.deepEqual(comboSkills(skills, ids), [attack, other, mana, secondMana]);
+});
+
+test('only powered travel above the hover band gets a 40 percent speed increase', async () => {
+  const { flightTravelMultiplier } = await import('./flight');
+  for (const mode of ['auto', 'landing', 'ground'] as const) assert.equal(flightTravelMultiplier(mode, true, 8, false), 1);
+  assert.equal(flightTravelMultiplier('flight', true, 4, false), 1);
+  assert.equal(flightTravelMultiplier('flight', false, 8, false), 1);
+  assert.equal(flightTravelMultiplier('flight', true, 8, true), 1);
+  assert.equal(flightTravelMultiplier('flight', true, 8, false), 1.4);
+});

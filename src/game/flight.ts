@@ -5,3 +5,8 @@ export function flightAltitude(mode: FlightMode, height: number, pitch: number, 
   const lift = height < 4 ? 10 : 0;
   return Math.max(Math.min(4, height + lift*dt), Math.min(500, height + (lift - Math.cos(pitch)*48*throttle)*dt));
 }
+
+// Auto hover and landing keep their existing travel speed.
+export function flightTravelMultiplier(mode: FlightMode, hasWings: boolean, height: number, retrieving: boolean) {
+  return mode === 'flight' && hasWings && height > 4 && !retrieving ? 1.4 : 1;
+}
