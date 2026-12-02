@@ -27,7 +27,11 @@ export function mergeBackup(local: Backup, remote?: Backup): Backup {
   if (!remote) return local;
   if (local.account.id !== remote.account.id) throw new Error('El código corresponde a otra cuenta.');
   const characters = new Map(remote.characters.map(c => [c.id,c]));
-  for (const c of local.characters) if (c.updatedAt > (characters.get(c.id)?.updatedAt ?? -1)) characters.set(c.id,c);
+  for (const c of local.characters) {
+    const existing = characters.get(c.id);
+    if (!existing || (Boolean(c.deletedAt) === Boolean(existing.deletedAt)
+      ? c.updatedAt > existing.updatedAt : Boolean(c.deletedAt))) characters.set(c.id,c);
+  }
   return {
     account: local.account.updatedAt >= remote.account.updatedAt ? local.account : remote.account,
     characters: [...characters.values()].sort((a,b) => a.id.localeCompare(b.id)),
@@ -61,7 +65,7 @@ export async function syncEncryptedBackup(
   // Avoid an upload on each polling interval when records have not changed.
   if (remote && remote.account.updatedAt === result.account.updatedAt &&
       remote.characters.length === result.characters.length &&
-      remote.characters.every(c => result.characters.some(r => r.id === c.id && r.updatedAt === c.updatedAt))) return result;
+      remote.characters.every(c => result.characters.some(r => r.id === c.id && r.updatedAt === c.updatedAt && r.deletedAt === c.deletedAt))) return result;
 
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encoded = await crypto.subtle.encrypt({name:'AES-GCM',iv},key,text.encode(JSON.stringify(result)));

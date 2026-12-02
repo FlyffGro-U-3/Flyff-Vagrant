@@ -114,3 +114,16 @@ test('online recovery accepts either single answer without exposing the sealed r
     await rm(root,{recursive:true,force:true});
   }
 });
+
+test('a character deletion survives backup merge regardless of a stale clock', async () => {
+  const { mergeBackup } = await import('../src/services/privateBackup.ts');
+  const account = { id:'a', updatedAt:10 } as MuAccount;
+  const character = { id:'hero', accountId:'a', updatedAt:500 } as MuCharacter;
+  const deleted = { ...character, updatedAt:20, deletedAt:20, inventory:[], equipment:[] };
+  const survivor = { ...character, id:'other' };
+  const old = { account, characters:[character,survivor] };
+  const next = { account, characters:[deleted] };
+  for (const merged of [mergeBackup(old,next),mergeBackup(next,old)]) {
+    assert.deepEqual(merged.characters,[deleted,survivor]);
+  }
+});

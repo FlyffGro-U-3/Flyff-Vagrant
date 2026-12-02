@@ -282,11 +282,12 @@ class CloudSyncManager {
       }
       for (const ch of copy.characters) {
         const old = await db.characters.get(ch.id);
-        if (old && (old.accountId !== copy.account.id || old.updatedAt > ch.updatedAt)) continue;
-        if (!old || old.updatedAt < ch.updatedAt) {
+        if (old && (old.accountId !== copy.account.id || (old.deletedAt && !ch.deletedAt) ||
+          (Boolean(old.deletedAt) === Boolean(ch.deletedAt) && old.updatedAt > ch.updatedAt))) continue;
+        if (!old || old.updatedAt < ch.updatedAt || Boolean(old.deletedAt) !== Boolean(ch.deletedAt)) {
           await db.characters.put(normalizeCharacterRecord({ ...ch, isSynced: true }));
           await db.items.where('charId').equals(ch.id).delete();
-          const gear = [...(ch.equipment || []), ...(ch.inventory || [])].map(i=>restoreEquipment(i,ch.classType,ch.sex));
+          const gear = ch.deletedAt ? [] : [...(ch.equipment || []), ...(ch.inventory || [])].map(i=>restoreEquipment(i,ch.classType,ch.sex));
           const owners = await db.items.bulkGet(gear.map(item => item.id));
           if (owners.some(item => item && item.charId !== ch.id)) throw new Error('Conflicto de inventario.');
           await db.items.bulkPut(gear.map(item => ({ ...item, charId: ch.id })));
@@ -352,7 +353,7 @@ class CloudSyncManager {
       const code = rawCode.trim().toLowerCase();
       const copy = await syncEncryptedBackup(endpoint, code);
       await this.applyBackup(copy, endpoint, code);
-      return copy.characters.length;
+      return copy.characters.filter(c => !c.deletedAt).length;
     } finally {
       this.syncing = false;
     }

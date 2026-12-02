@@ -1,4 +1,4 @@
-import { HERO_APPEARANCES, findHeroAppearance, heroAppearanceName } from '../data/heroAppearances';
+import { HERO_APPEARANCES, findHeroAppearance, heroAppearanceName, heroAppearancePath } from '../data/heroAppearances';
 import { PrivateBackupPanel } from './PrivateBackupPanel';
 import React, { useState } from 'react';
 import {
@@ -10,9 +10,7 @@ import {
   Plus,
   RefreshCw,
   Shield,
-  Sparkles,
   UserPlus,
-  Users,
 } from 'lucide-react';
 import { computeHeroDamageStats } from '../game/combatAndProgression';
 import { MU_CLASSES, MU_SKILLS, skillPresentation } from '../data/muSkillsAndClasses';
@@ -76,7 +74,8 @@ interface ClassicLoginFlowProps {
     answer: string;
     newPassword: string;
   }) => Promise<{ ok: boolean; message?: string; error?: string }>;
-  onSelectCharacter: (charId: string) => void;
+  onSelectCharacter: (charId: string) => void | Promise<void>;
+  onDeleteCharacter: (charId: string) => Promise<void>;
   onCreateCharacter: (name: string, classType: HeroClass, sex: 'male' | 'female', appearanceId?: string) => Promise<void>;
   onRestore: () => Promise<void>;
   onEnterWorld: () => void;
@@ -112,6 +111,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
   onLookupRecoveryQuestions,
   onRecoverAccount,
   onSelectCharacter,
+  onDeleteCharacter,
   onCreateCharacter,
   onEnterWorld, onRestore,
   onLogoutAccount,
@@ -152,6 +152,19 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
 
   // Character creation
   const [creatingChar, setCreatingChar] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [rosterError, setRosterError] = useState('');
+  const active = characters.find(c => c.id === selectedCharId);
+  const deleting = characters.find(c => c.id === confirmDelete);
+  const activeClass = MU_CLASSES.find(c => c.id === active?.classType);
+  const runRosterAction = async (action: () => void | Promise<void>) => {
+    if (busy) return;
+    setRosterError('');
+    setBusy(true);
+    try { await action(); }
+    catch (error) { setRosterError(error instanceof Error ? error.message : 'No se pudo completar la acción.'); }
+    finally { setBusy(false); }
+  };
   const [newCharName, setNewCharName] = useState('');
   const [newCharSex, setNewCharSex] = useState<'male' | 'female'>('male');
   const [newAppearanceId, setNewAppearanceId] = useState('');
@@ -275,10 +288,12 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCharName.trim()) return;
-    await onCreateCharacter(newCharName.trim(), newCharClass, newCharSex, newAppearance?.id);
-    setNewCharName('');
-    setCreatingChar(false);
+    if (!newCharName.trim() || busy) return;
+    await runRosterAction(async () => {
+      await onCreateCharacter(newCharName.trim(), newCharClass, newCharSex, newAppearance?.id);
+      setNewCharName('');
+      setCreatingChar(false);
+    });
   };
 
   return (
@@ -305,6 +320,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
           {stage === 'character_select' && currentAccount && (
             <button
               onClick={onLogoutAccount}
+              disabled={busy}
               className="min-h-[40px] px-3 rounded-lg bg-[#151b28] border border-slate-700 hover:border-amber-500/60 text-xs text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -681,76 +697,21 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
         </div>
       </>}
 
-      {/* STAGE 2: CLASSIC MU CHARACTER SELECT & CREATE */}
       {stage === 'character_select' && (
-        <div className="realm-roster">
-          <div className="realm-controls rounded-xl bg-[#0e131f]/70 border-2 border-amber-700/60 p-4 space-y-3 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-amber-400" />
-                <h2 className="font-display text-sm font-bold text-amber-300">
-                  Selección de Personaje ({characters.length}/10)
-                </h2>
-              </div>
-              {characters.length < 10 && !creatingChar && (
-                <button
-                  onClick={() => {
-                    setCreatingChar(true);
-                    onPreviewClass(newCharClass, newCharSex, newAppearance?.id);
-                  }}
-                  className="min-h-[38px] px-3 rounded-lg bg-amber-600/20 border border-amber-500/60 hover:bg-amber-600/30 text-amber-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Crear Personaje
-                </button>
-              )}
-            </div>
-
-            {syncStatus.error && currentAccount && <p role="status" className="text-xs text-amber-300">
-              No se ha confirmado la recuperación desde otro dispositivo. {syncStatus.error}
-            </p>}
-            {!creatingChar && <details className="text-xs text-amber-200"><summary>Copia y recuperación de cuenta</summary>
+        <main className={`realm-roster ${creatingChar ? 'realm-roster-create' : ''}`}>
+          <section className="realm-roster-heading">
+            <p className="realm-kicker">CRÓNICAS DE MADRIGAL</p>
+            <h1>{creatingChar ? 'Crea tu personaje' : 'Elige tu personaje'}</h1>
+            <p>{creatingChar ? 'Elige su clase, apariencia y nombre.' : 'Selecciona a tu héroe para continuar la aventura.'}</p>
+            {!creatingChar && <details className="realm-recovery"><summary>Copia y recuperación de cuenta</summary>
               <PrivateBackupPanel key={currentAccount?.id} onRestored={onRestore} />
-              <button onClick={onOpenApkCenter}>Configurar servidor de respaldo</button></details>}
-            {!creatingChar ? (
-              <div className="space-y-2 max-h-[240px] overflow-y-auto mu-scroll">
-                {characters.length === 0 ? (
-                  <div className="p-4 rounded-lg bg-[#090d16] border border-slate-800 text-xs text-slate-400 text-center">
-                    Tu cuenta nueva aún no tiene personajes. Toca "Crear Personaje" para elegir una clase y una apariencia.
-                  </div>
-                ) : (
-                  characters.map((ch) => {
-                    const clsMeta = MU_CLASSES.find((m) => m.id === ch.classType);
-                    const isSelected = ch.id === selectedCharId;
-                    const look = findHeroAppearance(ch.appearanceId, ch.classType);
-                    return (
-                      <button
-                        key={ch.id}
-                        onClick={() => onSelectCharacter(ch.id)}
-                        className={`w-full p-3 rounded-lg border text-left transition-colors cursor-pointer flex items-center justify-between ${
-                          isSelected
-                            ? 'bg-[#1a2235]/70 border-amber-500'
-                            : 'bg-[#090d16]/60 border-slate-700 hover:border-slate-500'
-                        }`}
-                      >
-                        <div>
-                          <div className="text-sm font-bold text-slate-100">{ch.name}</div>
-                          <div className="text-xs text-slate-400 font-mono-tabular">
-                            {look ? heroAppearanceName(look, ch.sex) : clsMeta?.name ?? ch.classType} · {ch.sex === 'female' ? 'Femenino' : 'Masculino'} · Nv.{ch.level} · {ch.isSynced ? 'Sync OK' : 'Local'}
-                          </div>
-                        </div>
-                        <span className="text-xs font-mono-tabular text-amber-300">
-                          {isSelected ? 'Seleccionado' : 'Elegir'}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            ) : (
-              <form onSubmit={handleCreateSubmit} className="space-y-3">
+              <button onClick={onOpenApkCenter}>Configurar servidor de respaldo</button>
+            </details>}
+            {syncStatus.error && currentAccount && <p role="status">Respaldo: {syncStatus.error}</p>}
+            {creatingChar && <form onSubmit={handleCreateSubmit} className="space-y-3">
+                <fieldset disabled={busy} className="space-y-3">
                 <div className="text-xs font-semibold text-amber-200">
-                  Nuevo héroe · Elige tu personaje
+                  Clase y apariencia
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 max-h-[215px] overflow-y-auto mu-scroll">
                   {MU_CLASSES.map((cls) => (
@@ -789,7 +750,8 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                   type="text"
                   value={newCharName}
                   onChange={(e) => setNewCharName(e.target.value)}
-                  placeholder="Nombre del personaje (máx 16)"
+                  placeholder="Nombre del personaje (máx. 16)"
+                  aria-label="Nombre del personaje"
                   maxLength={16}
                   required
                   className="w-full min-h-[42px] rounded-lg bg-[#080b12] border border-slate-700 px-3 text-sm text-slate-100"
@@ -797,41 +759,74 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => {setCreatingChar(false); if(selectedCharId) onSelectCharacter(selectedCharId);}}
+                    onClick={() => {setCreatingChar(false); setRosterError(''); if(active) void runRosterAction(() => onSelectCharacter(active.id));}}
                     className="flex-1 min-h-[42px] rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
+                    disabled={busy}
                     className="flex-1 min-h-[42px] rounded-lg bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold cursor-pointer"
                   >
                     Crear Héroe
                   </button>
                 </div>
-              </form>
-            )}
-          </div>
+                </fieldset>
+              </form>}
+            {creatingChar && rosterError && <p role="alert">{rosterError}</p>}
+          </section>
 
-          {creatingChar && <ClassPreviewInfo kind={newCharClass} sex={newCharSex}
-            name={newCharName.trim() || (newAppearance ? heroAppearanceName(newAppearance,newCharSex) : 'Nuevo personaje')}/>}
+          {creatingChar ? <ClassPreviewInfo kind={newCharClass} sex={newCharSex}
+            name={newCharName.trim() || (newAppearance ? heroAppearanceName(newAppearance,newCharSex) : 'Nuevo personaje')}/>
+          : <>
+            <section className="realm-entry-panel" aria-label="Personaje seleccionado">
+              <p className="realm-kicker">PERSONAJE SELECCIONADO</p>
+              {active ? <>
+                <h2>{active.name}</h2>
+                <p>{activeClass?.name ?? active.classType} · Nv. {active.level}</p>
+                <button type="button" className="realm-enter-primary" disabled={busy || Boolean(deleting)} onClick={onEnterWorld}>
+                  <Play size={16} /> Ingresar al juego
+                </button>
+                {deleting ? <div className="realm-delete-confirm" role="group" aria-label="Confirmar eliminación">
+                  <p>¿Eliminar a <strong>{deleting.name}</strong>? Perderás su progreso, equipo e inventario.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={busy} onClick={() => setConfirmDelete(null)}>Cancelar</button>
+                    <button type="button" disabled={busy} onClick={() => void runRosterAction(async () => {
+                      await onDeleteCharacter(deleting.id);
+                      setConfirmDelete(null);
+                    })}>Sí, eliminar</button>
+                  </div>
+                </div> : <button type="button" className="realm-delete" disabled={busy} onClick={() => {
+                  setRosterError('');
+                  setConfirmDelete(active.id);
+                }}>Eliminar personaje</button>}
+              </> : <p>Crea tu primer personaje para entrar en Flaris.</p>}
+              {rosterError && <p role="alert">{rosterError}</p>}
+            </section>
 
-          {!creatingChar && selectedCharId && (
-            <div className="realm-enter flex flex-col gap-2">
-              <button
-                onClick={onEnterWorld}
-                className="min-h-[54px] px-8 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-display font-bold text-base inline-flex items-center justify-center gap-2.5 shadow-2xl cursor-pointer"
-              >
-                <Play className="w-5 h-5 fill-current" />
-                INGRESAR A Flyff Vagrant
-              </button>
-              <div className="text-xs text-slate-300 font-mono-tabular flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                4 Mundos de Madrigal: Flaris · Robledal · Puerto de Bruma · Cráter de Ceniza
+            <section className="realm-roster-tray" aria-label="Mis personajes">
+              <header><span className="realm-kicker">MIS PERSONAJES</span><span>{characters.length}/10</span></header>
+              <div className="realm-roster-cards mu-scroll">
+                {characters.map(ch => {
+                  const cls = MU_CLASSES.find(m => m.id === ch.classType);
+                  const look = findHeroAppearance(ch.appearanceId, ch.classType);
+                  return <button key={ch.id} type="button" aria-pressed={ch.id === selectedCharId} disabled={busy}
+                    onClick={() => { setConfirmDelete(null); void runRosterAction(() => onSelectCharacter(ch.id)); }}>
+                    <img alt="" src={look ? `./flyff-vagrant/${heroAppearancePath(look.id,ch.sex)}.png` : `./flyff-vagrant/ui/roster/${ch.classType}_${ch.sex}.webp`} />
+                    <span><strong>{ch.name}</strong><small>{look ? heroAppearanceName(look,ch.sex) : cls?.name ?? ch.classType} · Nv. {ch.level}</small></span>
+                  </button>;
+                })}
+                {characters.length < 10 && <button type="button" className="realm-new-character" disabled={busy} onClick={() => {
+                  setConfirmDelete(null);
+                  setRosterError('');
+                  setCreatingChar(true);
+                  onPreviewClass(newCharClass,newCharSex,newAppearance?.id);
+                }}><Plus size={18}/> Crear personaje</button>}
               </div>
-            </div>
-          )}
-        </div>
+            </section>
+          </>}
+        </main>
       )}
 
       <div className="text-[11px] text-slate-400 font-mono-tabular text-center pt-2 shrink-0">
