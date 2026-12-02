@@ -46,12 +46,6 @@
 
 .realm-screen,.realm-load{background-position:center;background-size:cover}
 .realm-auth{margin-left:3vw;max-width:min(31rem,51vw)}
-.realm-roster{flex:1;min-height:0;display:grid;grid-template-columns:min(32%,22rem) 1fr;grid-template-rows:minmax(0,1fr) auto;gap:.5rem;align-items:center}
-.realm-controls,.realm-enter{grid-column:1;z-index:1;max-height:100%;overflow:auto}
-.realm-controls{grid-row:1}
-.realm-enter{grid-row:2}
-.realm-turn{grid-column:2;grid-row:1/3;align-self:stretch;touch-action:none;cursor:grab;display:grid;align-content:end;justify-content:center}
-.realm-turn span{padding:.4rem 1rem;border-radius:22px;background:#091322c9;color:#e8d8ae;font:small Georgia,serif}
 .realm-astral{color:#e3d1ff;border-color:#8866aa;background:#221832}
 .realm-astral[aria-pressed=true]{border-color:#f2cd84;background:#423051}
 .realm-load{position:fixed;inset:0;z-index:100;display:flex;align-items:center;color:#fff2d4;background-color:#101828}
@@ -64,7 +58,7 @@
 .realm-load progress:indeterminate::-webkit-progress-bar{background:transparent}
 @keyframes realm-pulse{to{background-position:100%}}
 @media(prefers-reduced-motion:reduce){.realm-load progress:indeterminate{animation:none}}
-@media(orientation:portrait){.realm-auth{max-width:100%;margin:28vh 0 0}.realm-login{background-position:70% top;background-size:auto 73vh;background-repeat:no-repeat;background-color:#101629}.realm-roster{grid-template-columns:1fr;grid-template-rows:1fr auto auto}.realm-turn{grid-column:1;grid-row:1}.realm-controls{grid-row:2;max-height:38vh}.realm-enter{grid-row:3}.realm-load>div{margin-top:50vh;width:80vw}}
+@media(orientation:portrait){.realm-auth{max-width:100%;margin:28vh 0 0}.realm-login{background-position:70% top;background-size:auto 73vh;background-repeat:no-repeat;background-color:#101629}.realm-load>div{margin-top:50vh;width:80vw}}
 @media(orientation:portrait){.realm-canvas{height:52vh;top:4vh}}
 
 /* Keep the default navigation usable on narrow phones without moving saved layouts. */
@@ -218,14 +212,49 @@ canvas[data-madrigal-art] { mask-image: radial-gradient(ellipse farthest-corner,
   4%,33% { opacity:1; }
   36%,39% { opacity:0; transform:scale(1.065); }
 }
-.realm-roster { position:relative; }
-.realm-class-preview { position:absolute; inset:1rem 0 auto auto; width:min(28%,19rem); max-height:calc(100% - 2rem); overflow:auto; z-index:2; }
+/* Character selection: gold cards, live Flaris stage and a separate action panel. */
+.realm-character_select { background-image: linear-gradient(0deg,#080e18 1%,transparent 48%),linear-gradient(90deg,#080e18c7,transparent 38%,transparent 62%,#080e18a6); }
+.realm-roster { flex:1; display:grid; grid-template-columns:minmax(13rem,18rem) 1fr minmax(12rem,17rem); grid-template-rows:1fr auto; gap:1rem; align-items:center; width:100%; max-width:90rem; margin-inline:auto; min-height:min-content; }
+.realm-roster-heading,.realm-entry-panel,.realm-roster-tray,.realm-roster .realm-class-preview {
+  padding:clamp(.65rem,1.6vw,1.15rem); border:1px solid #b99c6977; border-radius:.35rem;
+  background:linear-gradient(155deg,#15232de8,#080e17e8 75%); box-shadow:0 12px 28px #0004;
+}
+.realm-roster-heading { grid-area:1/1; }
+.realm-entry-panel,.realm-roster .realm-class-preview { grid-area:1/3; }
+.realm-roster h1,.realm-roster h2 { margin:.3rem 0; color:#fff0d1; font:normal clamp(1.2rem,2.3vw,2rem)/1.1 Georgia,serif; overflow-wrap:anywhere; }
+.realm-roster p { font-size:.8rem; color:#c0cad1; }
+.realm-roster .realm-kicker { color:#e5c58b; font:bold .65rem/1.35 system-ui,sans-serif; letter-spacing:.15em; }
+.realm-roster .realm-recovery { margin-top:.75rem; font-size:.75rem; color:#e5c58b; }
+.realm-enter-primary { margin-top:1rem; width:100%; display:flex; align-items:center; justify-content:center; gap:.5rem; padding:.5rem; min-height:44px; border:1px solid #a4e8db; border-radius:.2rem; background:linear-gradient(#9cddce,#5a9f95); color:#071c21; font-weight:750; }
+.realm-delete,.realm-delete-confirm button { color:#ffc3bc; min-height:44px; padding:.25rem .45rem; }
+.realm-delete:hover,.realm-delete-confirm button:hover { text-decoration:underline; }
+.realm-delete-confirm { margin-top:.6rem; border-top:1px solid #ac736a; padding-top:.5rem; }
+.realm-roster button:disabled { opacity:.55; cursor:not-allowed; }
+.realm-roster :focus-visible { outline:2px solid #8de7d8; outline-offset:2px; }
+.realm-roster-tray { grid-column:1/-1; grid-row:2; width:min(100%,66rem); justify-self:center; align-self:end; }
+.realm-roster-tray header { display:flex; justify-content:space-between; color:#e5c58b; font-size:.75rem; margin-bottom:.5rem; }
+.realm-roster-cards { display:flex; gap:.5rem; overflow-x:auto; padding:.22rem; }
+.realm-roster-cards button { flex:0 0 auto; display:flex; align-items:center; gap:.5rem; text-align:left; padding:.4rem .6rem; min-height:50px; border:1px solid #bfaa775c; border-radius:.2rem; background:#101d2a; color:#fff0d1; }
+.realm-roster-cards button[aria-pressed=true] { border-color:#dfbe81; background:#302b23; box-shadow:inset 2px 0 #dfbe81; }
+.realm-roster-cards small { display:block; color:#c4c9cc; }
+.realm-roster-cards img { width:40px; height:40px; object-fit:cover; object-position:top; background:#25404a; border:1px solid #b99c6955; }
+.realm-roster-cards .realm-new-character { border-style:dashed; }
+.realm-roster form { margin-top:.8rem; }
+.realm-roster-create { grid-template-rows:1fr; }
+@media (orientation:portrait), (max-width:720px) {
+  .realm-roster { display:flex; flex-direction:column; align-items:stretch; padding-top:clamp(11rem,41svh,25rem); gap:.6rem; }
+  .realm-roster .realm-roster-tray { order:1; width:100%; }
+  .realm-roster .realm-entry-panel { order:2; }
+  .realm-roster .realm-class-preview { width:auto; }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .realm-roster-create { min-height:28rem; align-items:start; }
+}
 @media(orientation:portrait) {
   .realm-trailer-frame { background-position:70% top; background-size:auto 60vh; }
   .realm-trailer-frame::after { background:linear-gradient(0deg,#101629 44%,transparent 87%); }
   .realm-trailer-caption { top:18vh; bottom:auto; right:4vw; }
   .realm-trailer-toggle { top:23vh; bottom:auto; right:4vw; }
-  .realm-class-preview { width:min(46%,16rem); max-height:24vh; inset:.5rem 0 auto auto; }
 }
 @media(prefers-reduced-motion:reduce) {
   .realm-trailer-frame { animation:none; }

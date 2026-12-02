@@ -430,7 +430,26 @@ export async function recoverAccountLocal(
 export async function listCharactersByAccount(accountId: string): Promise<MuCharacter[]> {
   await initDexie();
   const list = await db.characters.where('accountId').equals(accountId).toArray();
-  return list.map(normalizeCharacterRecord);
+  return list.filter(c => !c.deletedAt).map(normalizeCharacterRecord);
+}
+
+export async function deleteCharacterForAccount(accountId: string, charId: string): Promise<void> {
+  await initDexie();
+  await db.transaction('rw', db.characters, db.items, db.kvMeta, async () => {
+    const current = await db.characters.get(charId);
+    if (!current || current.accountId !== accountId || current.deletedAt) throw new Error('Personaje no disponible.');
+    if (await db.kvMeta.where('key').startsWith('trade:held:' + charId + ':').first() ||
+        await db.kvMeta.where('key').startsWith('invite:out:' + charId + ':').first()) {
+      throw new Error('El personaje tiene un intercambio pendiente.');
+    }
+    const deletedAt = Math.max(Date.now(), current.updatedAt + 1);
+    await db.characters.update(charId, { deletedAt, updatedAt: deletedAt, isSynced: false, equipment: [], inventory: [] });
+    await db.items.where('charId').equals(charId).delete();
+    await db.kvMeta.delete('combo_' + charId);
+    if (await db.kvMeta.get('privateBackup:' + accountId)) {
+      await db.kvMeta.put({ key: 'privateBackup:pending:' + accountId, value: true });
+    }
+  });
 }
 
 export async function createCharacterForAccount(
@@ -498,6 +517,9 @@ export async function createCharacterForAccount(
   });
 
   await db.transaction('rw', db.characters, db.items, async () => {
+    if (await db.characters.where('accountId').equals(accountId).filter(c => !c.deletedAt).count() >= 10) {
+      throw new Error('Ya tienes 10 personajes.');
+    }
     await db.characters.put(created);
     await db.items.bulkPut(starterItems);
   });
@@ -508,6 +530,7 @@ export async function updateCharacter(charObj: MuCharacter, zenEarned?:number): 
   await initDexie();
   return db.transaction('rw', db.characters, async () => {
     const current=await db.characters.get(charObj.id);
+    if (current?.deletedAt) throw new Error('El personaje fue eliminado.');
     const next = normalizeCharacterRecord({
       ...charObj,
       ...(current && zenEarned!==undefined ? {zen:Math.min(Number.MAX_SAFE_INTEGER,current.zen+zenEarned)} : {}),
@@ -522,7 +545,7 @@ export async function updateCharacter(charObj: MuCharacter, zenEarned?:number): 
 
 async function touchCharacterWithItems(charId: string): Promise<MuCharacter | null> {
   const cur = await db.characters.get(charId);
-  if (!cur) return null;
+  if (!cur || cur.deletedAt) return null;
   const items = await db.items.where('charId').equals(charId).toArray();
   const updated = normalizeCharacterRecord({
     ...applyGearHealth(cur, items),
@@ -744,7 +767,7 @@ export async function transferVault(charId: string, selection: VaultSelection, d
   return db.transaction('rw', db.accounts,db.characters,db.items,async () => {
     const c = await db.characters.get(charId);
     const a = c && await db.accounts.get(c.accountId);
-    if (!a || !c) return;
+    if (!a || !c || c.deletedAt) return;
     const vault = [...(a.vault ?? [])], wallet = {...a.vaultWallet};
     if ('currency' in selection) {
       const key = selection.currency;
@@ -1244,10 +1267,17 @@ export async function importDatabaseFile(file: File): Promise<void> {
     [db.accounts, db.characters, db.items, db.sharedLedger, db.eventSessions, db.chatMessages, db.asyncDuels, db.kvMeta],
     async () => {
       if (Array.isArray(t.accounts)) await db.accounts.bulkPut(t.accounts);
-      if (Array.isArray(t.characters)) await db.characters.bulkPut(t.characters.map(normalizeCharacterRecord));
+      if (Array.isArray(t.characters)) {
+        for (const incoming of t.characters) {
+          const current = await db.characters.get(incoming.id);
+          if (current?.deletedAt || (current && current.accountId !== incoming.accountId)) continue;
+          await db.characters.put(normalizeCharacterRecord(incoming));
+          if (incoming.deletedAt) await db.items.where('charId').equals(incoming.id).delete();
+        }
+      }
       if (Array.isArray(t.items)) {
         const owners=new Map((await db.characters.toArray()).map(c=>[c.id,c]));
-        await db.items.bulkPut(t.items.map(item=>{
+        await db.items.bulkPut(t.items.filter(item => !owners.get(item.charId)?.deletedAt).map(item=>{
           const owner=owners.get(item.charId);
           return owner ? restoreEquipment(item,owner.classType,owner.sex) : item;
         }));
@@ -1276,7 +1306,7 @@ export async function reserveInviteTransfer(charId:string,offer:InviteOffer) {
     const pending=await db.kvMeta.get(key);
     if(pending) return pending.value as InviteOffer;
     const c=await db.characters.get(charId);
-    if(!c || !validInviteAsset(offer)) throw Error('La propuesta no es válida.');
+    if(!c || c.deletedAt || !validInviteAsset(offer)) throw Error('La propuesta no es válida.');
     let saved:InviteOffer;
     if(offer.item) {
       const item=await db.items.get(offer.item.id);
@@ -1305,7 +1335,7 @@ export async function receiveInviteTransfer(charId:string,offer:InviteTransfer) 
     if(!accepted || accepted.fromPeerId!==offer.fromPeerId || accepted.targetPeerId!==offer.targetPeerId ||
         !validInviteAsset(offer) || accepted.zen!==offer.zen || JSON.stringify(accepted.item)!==JSON.stringify(offer.item)) return false;
     const c=await db.characters.get(charId);
-    if(!c) return false;
+    if(!c || c.deletedAt) return false;
     if(c.inviteTransferReceipts?.includes(offer.tradeId)) return true;
     if(offer.item) await storeStack({...offer.item,id:charId+'-invite-'+offer.tradeId,charId,
       originalOwner:offer.fromPeerName,isEquipped:false,personalSlot:undefined,acquiredAt:new Date().toISOString()});
@@ -1342,7 +1372,7 @@ export async function holdBilateralTrade(charId:string,hold:BilateralHold) {
       return;
     }
     const character=await db.characters.get(charId);
-    if(!character || character.zen<hold.outgoing.zen)throw Error('Zen insuficiente para TRADE.');
+    if(!character || character.deletedAt || character.zen<hold.outgoing.zen)throw Error('Zen insuficiente para TRADE.');
     const ids=hold.outgoing.items.map(i=>i.id);
     const rows=await db.items.bulkGet(ids);
     if(rows.some((row,i)=>!row || row.charId!==charId || row.isEquipped || JSON.stringify({...row,name:displayItemName(row.name)})!==JSON.stringify(hold.outgoing.items[i])))

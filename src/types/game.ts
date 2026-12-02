@@ -131,6 +131,7 @@ export interface MuItem extends FlyffItemRules {
 }
 
 export interface MuCharacter {
+  deletedAt?: number;
   inviteTransferReceipts?:string[];
   id: string;
   accountId: string;

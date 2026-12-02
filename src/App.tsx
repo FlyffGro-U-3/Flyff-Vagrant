@@ -50,6 +50,7 @@ import {
   recoverAccountLocal,
   listAccounts,
   listCharactersByAccount,
+  deleteCharacterForAccount,
   loadButtonLayouts,
   loadComboConfig,
   loadGameSettings,
@@ -402,11 +403,27 @@ export default function App() {
     let lastZen: number | undefined;
     const subscription = liveQuery(() => db.transaction('r', db.characters, db.items, async () => {
       const stored = await db.characters.get(inventoryCharacterId);
-      if (!stored) return;
+      if (!stored || stored.deletedAt) return null;
       return { zen: stored.zen, items: await getItemsForCharacter(inventoryCharacterId) };
     })).subscribe({
       next: snapshot => {
-        if (!snapshot || charRef.current?.id !== inventoryCharacterId) return;
+        if (charRef.current?.id !== inventoryCharacterId) return;
+        if (!snapshot) {
+          if (worldLoadRef.current) return;
+          const accountId = currentAccRef.current?.id;
+          if (!accountId) return;
+          void listCharactersByAccount(accountId).then(remaining => {
+            if (currentAccRef.current?.id !== accountId || charRef.current?.id !== inventoryCharacterId) return;
+            engineRef.current?.setMode('character_select');
+            setScreenStage('character_select');
+            setCharacters(remaining);
+            if (remaining[0]) return selectAndHydrateCharacter(remaining[0]);
+            setCharacter(null);
+            setItems([]);
+            engineRef.current?.updateHeroStats(null);
+          }).catch(console.error);
+          return;
+        }
         const itemKey = JSON.stringify(snapshot.items);
         const itemsChanged = itemKey !== lastItems;
         const zenChanged = snapshot.zen !== lastZen;
@@ -427,7 +444,7 @@ export default function App() {
       error: error => console.error('No se pudo actualizar el inventario local', error),
     });
     return () => subscription.unsubscribe();
-  }, [inventoryCharacterId]);
+  }, [inventoryCharacterId, selectAndHydrateCharacter]);
 
   const checkAndGrantAchievements = useCallback(
     async (
@@ -494,7 +511,12 @@ export default function App() {
       if (activeAccId) {
         const chars = await listCharactersByAccount(activeAccId);
         setCharacters(chars);
-        const chosen = (preferCharId && chars.find((c) => c.id === preferCharId)) || chars[0] || null;
+        const preferred = preferCharId && chars.find(c => c.id === preferCharId);
+        if (preferCharId && !preferred && screenStageRef.current !== 'login') {
+          engineRef.current?.setMode('character_select');
+          setScreenStage('character_select');
+        }
+        const chosen = preferred || chars[0] || null;
         if (chosen) {
           await selectAndHydrateCharacter(chosen);
         } else {
@@ -1444,7 +1466,7 @@ export default function App() {
   };
 
   const handleCreateCharacter = async (name: string, classType: HeroClass, sex: 'male' | 'female', appearanceId?: string) => {
-    if (!currentAccount || worldLoadRef.current) return;
+    if (!currentAccount || worldLoadRef.current) throw new Error('Espera a que termine la carga.');
     worldLoadRef.current = true;
     setLoadingScene({art:'entrada', label:'Creando tu personaje'});
     setWorldLoading(true);
@@ -1457,12 +1479,36 @@ export default function App() {
     } finally { worldLoadRef.current = false; setWorldLoading(false); }
   };
 
+  const handleDeleteCharacter = async (id: string) => {
+    if (!currentAccount || worldLoadRef.current) throw new Error('Espera a que termine la carga.');
+    worldLoadRef.current = true;
+    try {
+      await deleteCharacterForAccount(currentAccount.id, id);
+      const remaining = await listCharactersByAccount(currentAccount.id);
+      setCharacters(remaining);
+      const next = remaining.find(c => c.id === charRef.current?.id) ?? remaining[0];
+      if (next) await selectAndHydrateCharacter(next);
+      else {
+        setCharacter(null);
+        setItems([]);
+        engineRef.current?.updateHeroStats(null);
+      }
+    } finally {
+      worldLoadRef.current = false;
+    }
+  };
+
   const handleEnterWorld = async () => {
     const engine = engineRef.current;
     if (!character || !engine || worldLoadRef.current) return;
     setLoadingScene({art:'entrada', label:'Entrando con ' + character.name});
     worldLoadRef.current = true; setWorldLoading(true);
     try {
+      const stored = await db.characters.get(character.id);
+      if (!stored || stored.deletedAt || stored.accountId !== currentAccount?.id) {
+        await loadAllFromDexie(currentAccount?.id, character.id);
+        throw new Error('El personaje ya no está disponible.');
+      }
       if (window.innerWidth < 1024) await requestLandscapeFullscreen();
       engine.updateHeroStats(character);
       await engine.syncHeroAppearance(character.classType, items.filter(i => i.isEquipped), character.sex, character.appearanceId);
@@ -1916,9 +1962,10 @@ export default function App() {
           onRecoverAccount={handleRecoverAccount}
           onSelectCharacter={(id) => {
             const found = characters.find((c) => c.id === id);
-            if (found) selectAndHydrateCharacter(found);
+            if (found) return selectAndHydrateCharacter(found).then(() => {});
           }}
           onCreateCharacter={handleCreateCharacter}
+          onDeleteCharacter={handleDeleteCharacter}
           onEnterWorld={handleEnterWorld}
           onLogoutAccount={() => {
             if (worldAdmin) closeWorldAdmin(worldAdmin.session.token);
