@@ -6,7 +6,7 @@ import type { EventDrop } from '../services/eventDrops';
 import { clipDuration, TAKEOFF_DURATION } from './content/WingClip';
 import { inviteNow } from '../services/inviteClock';
 import { itemAssets, itemModelFile, armorModelFile } from '../data/itemVisualAssets';
-import { flightAltitude, type FlightMode } from './flight';
+import { flightAltitude, flightTravelMultiplier, type FlightMode } from './flight';
 import { equippedGearBonuses, rollFlyffDrops } from '../data/flyffEconomy';
 import madrigalSites from '../data/madrigalSpawns.json';
 import { capitalPortals, CRATER_NPC_SAFE_RADIUS, inProtectedArea, nearestRegion } from './worldRegions';
@@ -576,7 +576,11 @@ export class MuWorldEngine {
   }
   public setMode(mode: 'title' | 'character_select' | 'playing'): void {
     const changed=mode!==this.mode;
-    if (changed) this.resetFrameTiming();
+    if (changed) {
+      this.resetFrameTiming();
+      this.comboCast = undefined;
+      this.cancelLootApproach();
+    }
     if(mode!=='character_select')delete this.mount.dataset.previewLoading;
     this.mode = mode;
     if (mode !== 'playing') {
@@ -662,6 +666,9 @@ export class MuWorldEngine {
     savedPose?: { x: number; z: number; rotY?: number },
   ): Promise<void> {
     this.resetFlight();
+    this.comboCast = undefined;
+    this.cancelLootApproach();
+    this.attackSwingTimer = 0;
     const version = ++this.mapVersion;
     await Promise.all([loadAdminConfig(), refreshLiveWorld()]);
     if (version !== this.mapVersion || this.disposed) return;
@@ -948,7 +955,7 @@ export class MuWorldEngine {
     soundSynth.playSkill(sound);
   }
 
-  private resolveImpact(skill: SkillDef, baseStatPower: number, combo?: Map<ActiveMonster, { damage: number; critical: boolean }>) {
+  private resolveImpact(skill: SkillDef, baseStatPower: number, chain?: { hit: boolean }) {
     const {style,effect,sound,ranged,slot,element}=skillPresentation(this.heroStats?.classType ?? 'DK',skill);
     const origin = new Vector3(this.heroX, this.heroY + this.hoverOffset + 0.9, this.heroZ);
     const forward = new Vector3(Math.sin(this.heroRotY), 0, Math.cos(this.heroRotY));
@@ -1015,12 +1022,10 @@ export class MuWorldEngine {
       const effectiveDefense = mob.defense * (1 - (gear.ignoreDefensePct ?? 0) / 100);
       const finalDmg = this.damageToMonster(mob, rawDmg, effectiveDefense);
 
-      if (combo) {
-        const previous = combo.get(mob);
-        combo.set(mob, { damage: (previous?.damage ?? 0) + finalDmg, critical: isCrit || !!previous?.critical });
-      } else this.applyHeroHit(mob, finalDmg, isCrit);
+      this.applyHeroHit(mob, finalDmg, isCrit);
+      if (chain) chain.hit = true;
     }
-    if (!combo) this.rollWeaponWear(affected.length > 0);
+    if (!chain) this.rollWeaponWear(affected.length > 0);
   }
 
   private applyHeroHit(mob: ActiveMonster, damage: number, critical: boolean) {
@@ -1044,65 +1049,83 @@ export class MuWorldEngine {
     }
   }
 
+  private comboCast?: object;
+  public isComboCasting(): boolean { return !!this.comboCast; }
+  public isPickingUpLoot(): boolean {
+    return !!this.lootGoal || (this.attackSwingTimer > 0 && this.attackClip.startsWith('pickup-'));
+  }
+
   public executeComboAttack(attacks: SkillDef[], supports: SkillDef[], baseStatPower = 40): void {
-    const lead = attacks[0] ?? supports[0];
-    if (!lead || this.mode !== 'playing') return;
-    const clip = this.attackClip = this.resolveHeroSkillClip(lead);
-    this.attackSwingTimer = this.flyff.actor?.playClip(clip, false) || .48;
+    if (this.comboCast || (!attacks.length && !supports.length) || this.mode !== 'playing') return;
+    const cast = this.comboCast = {};
     const version = this.mapVersion, actorId = this.heroStats?.id;
-    window.setTimeout(() => {
-      if (this.disposed || this.mode !== 'playing' || version !== this.mapVersion || actorId !== this.heroStats?.id) return;
-      for (const support of supports) this.resolveImpact(support, baseStatPower);
-      if (this.isInSafeCity()) return;
-      const hits = new Map<ActiveMonster, { damage: number; critical: boolean }>();
-      attacks.forEach((skill, i) => this.resolveImpact(skill, baseStatPower * (1 + i * .08), hits));
-      for (const [mob, hit] of hits) this.applyHeroHit(mob, hit.damage, hit.critical);
-      this.rollWeaponWear(hits.size > 0);
-    }, Math.min(155, this.attackSwingTimer * 300));
+    const chain = {hit: false};
+    const current = () => this.comboCast === cast && !this.disposed && this.mode === 'playing' &&
+      version === this.mapVersion && actorId === this.heroStats?.id && (this.heroStats?.hp ?? 1) > 0;
+    const currentWorld = () => !this.disposed && version === this.mapVersion && actorId === this.heroStats?.id;
+    const finish = () => {
+      if (this.comboCast !== cast) return;
+      this.comboCast = undefined;
+      if (currentWorld()) this.rollWeaponWear(chain.hit);
+    };
+    for (const support of supports) this.resolveImpact(support, baseStatPower);
+    const castStep = (i: number) => {
+      if (!current() || this.isInSafeCity() || i >= attacks.length) { finish(); return; }
+      const skill = attacks[i];
+      this.attackClip = this.resolveHeroSkillClip(skill);
+      this.attackSwingTimer = this.flyff.actor?.playClip(this.attackClip, false, .46) || .34;
+      const duration = this.attackSwingTimer * 1000;
+      window.setTimeout(() => {
+        if (!current() || this.isInSafeCity()) { finish(); return; }
+        this.resolveImpact(skill, baseStatPower * (1 + i * .08), chain);
+        window.setTimeout(() => castStep(i + 1), duration * .68);
+      }, duration * .32);
+    };
+    if (attacks.length) castStep(0);
+    else {
+      this.comboCast = undefined;
+      this.attackClip = this.resolveHeroSkillClip(supports[0]);
+      this.attackSwingTimer = this.flyff.actor?.playClip(this.attackClip, false) || .48;
+    }
   }
 
   private lootGoal: ActiveLoot | null = null;
   private activeLootFilters?:LootFilterSettings;
   private lootSaving=false;
   private lootApproachClip?: string;
-  private divingFor?: ActiveLoot;
-  public collectAutoLoot(filters: LootFilterSettings): void {
-    if (this.attackSwingTimer > 0 || this.lootSaving) return;
+  private lootDescent?: number;
+  public collectAutoLoot(filters: LootFilterSettings, manual = false): void {
+    if (this.attackSwingTimer > 0 || this.lootSaving || this.lootGoal || this.lootDescent !== undefined || this.isComboCasting()) return;
     this.activeLootFilters=filters;
-    const previous = this.lootGoal;
-    this.lootGoal = null;
     let best = Infinity;
     for (const loot of this.loots) {
       const d = Math.hypot(loot.info.x-this.heroX,loot.info.z-this.heroZ);
       const height = Math.abs(this.heroY+this.hoverOffset-(loot.info.y-.35));
-      if (filters[loot.info.kind] && d <= 6 && height <= 4.01 && d < best) {
+      if (filters[loot.info.kind] &&
+          (!loot.info.sharedEvent || (this.sharedEventRequests.get(loot.info.id)??-1000)+800<=performance.now()) && d <= (manual ? 4 : 6) && height <= 4.01 && d < best) {
         this.lootGoal = loot;
         best = d;
       }
     }
-    if (this.lootGoal !== previous) this.lootApproachClip = this.lootGoal && this.hoverOffset >= .9 ?
-      (this.altitude > 2 ? 'pickup-dive' : 'pickup-air') : undefined;
+    this.lootApproachClip = this.lootGoal && this.hoverOffset >= .9 ?
+      (this.hoverOffset > 2 ? 'pickup-dive' : 'pickup-air') : undefined;
   }
-  public cancelLootApproach() { this.lootGoal = null; this.lootApproachClip = undefined; this.divingFor = undefined; }
+  public cancelLootApproach() { this.lootGoal = null; this.lootApproachClip = undefined; this.lootDescent = undefined; }
 
   private pickupLootIndex(idx: number): void {
     const loot = this.loots[idx];
     if (!loot) return;
-    if (this.divingFor !== loot) {
-      this.attackClip = this.lootApproachClip ?? (loot.info.kind === 'equipment' ? 'pickup-low' : 'pickup-stand');
-      this.attackSwingTimer = this.flyff.actor?.playClip(this.attackClip,false) ?? .6;
-    }
-    this.divingFor = undefined;
-    this.lootApproachClip = undefined;
     const filter=this.activeLootFilters;
-    const nearby=this.loots.filter(entry=>
-      (entry===loot || !filter || filter[entry.info.kind]) &&
+    const batch=this.loots.filter(entry=>
+      (!filter || filter[entry.info.kind]) &&
       Math.hypot(entry.info.x-this.heroX,entry.info.z-this.heroZ)<=4 &&
       Math.abs(this.heroY+this.hoverOffset-entry.info.y+.35)<=4.01 &&
-      (!entry.info.sharedEvent || (this.sharedEventRequests.get(entry.info.id)??-1000)+800<=performance.now()))
-      .sort((a,b)=>Math.hypot(a.info.x-this.heroX,a.info.z-this.heroZ)-Math.hypot(b.info.x-this.heroX,b.info.z-this.heroZ));
-    const batch=nearby.slice(0,Math.ceil(nearby.length/2));
-    if(!batch.length)return;
+      (!entry.info.sharedEvent || (this.sharedEventRequests.get(entry.info.id)??-1000)+800<=performance.now()));
+    if (!batch.length) { this.cancelLootApproach(); return; }
+    this.attackClip = this.lootApproachClip ?? (loot.info.kind === 'equipment' ? 'pickup-low' : 'pickup-stand');
+    this.attackSwingTimer = this.flyff.actor?.playClip(this.attackClip,false) || .6;
+    this.lootGoal = null;
+    this.lootApproachClip = undefined;
     soundSynth.playJewelDrop();
     const local:ActiveLoot[]=[];
     for(const entry of batch) {
@@ -1947,29 +1970,36 @@ export class MuWorldEngine {
 
     const loot = this.lootGoal;
     let retrieving = false;
-    if (loot && this.loots.includes(loot)) {
+    if (loot && !this.loots.includes(loot)) this.cancelLootApproach();
+    if (loot && this.lootGoal === loot) {
       const dx = loot.info.x-this.heroX, dz = loot.info.z-this.heroZ, d = Math.hypot(dx,dz);
       const height = Math.abs(this.heroY+this.hoverOffset-loot.info.y+.35);
-      if (d > 6 || height > 4.01) this.cancelLootApproach();
-      else if (d <= 4 && height <= 1) {
-        this.pickupLootIndex(this.loots.indexOf(loot)); this.lootGoal = null;
-      } else if (!manualInput) {
+      if (d > 6 || height > 4.01 || manualInput) this.cancelLootApproach();
+      else if (d <= 4 && height <= 1 && (!this.lootApproachClip || this.hoverOffset <= .55)) {
+        moveX = moveZ = 0;
+        this.pickupLootIndex(this.loots.indexOf(loot));
+      } else {
         retrieving = true;
-        if (this.lootApproachClip && this.divingFor !== loot && this.attackSwingTimer <= 0) {
-          this.divingFor = loot;
-          this.attackClip = this.lootApproachClip;
-          this.attackSwingTimer = this.flyff.actor?.playClip(this.attackClip,false) ?? 2;
+        if (d <= 4 && this.lootApproachClip) {
+          moveX = moveZ = 0;
+          const proposed = Math.max(.45, this.hoverOffset - 5*dt);
+          this.lootDescent = this.flyff.world.collision.airHeight(this.heroX,this.heroZ,this.heroY+this.hoverOffset,this.heroY+proposed)-this.heroY;
+          if (this.lootDescent >= this.hoverOffset && this.lootDescent > .55) this.cancelLootApproach();
+        } else if (d > .4) {
+          const a = this.camera.alpha;
+          moveX = (-Math.sin(a)*dx+Math.cos(a)*dz)/d;
+          moveZ = (-Math.cos(a)*dx-Math.sin(a)*dz)/d;
+        } else {
+          this.cancelLootApproach();
         }
-        const a = this.camera.alpha, n = Math.max(1,d);
-        moveX = d < .4 ? 0 : (-Math.sin(a)*dx+Math.cos(a)*dz)/n;
-        moveZ = d < .4 ? 0 : (-Math.cos(a)*dx-Math.sin(a)*dz)/n;
       }
     }
     const len = Math.hypot(moveX, moveZ);
     const moving = len > 0.08;
 
     if (moving) {
-      const speed = groundMovementSpeed(baseSpeed,this.activeBonuses.speedBonusPct) * wingSpeedMult * Math.min(1, len);
+      const speed = groundMovementSpeed(baseSpeed,this.activeBonuses.speedBonusPct) * wingSpeedMult * Math.min(1, len) *
+        flightTravelMultiplier(this.flightMode, hasWings, this.hoverOffset, retrieving || this.lootDescent !== undefined);
       // ArcRotate alpha points from target to camera. Project screen right/up onto the ground.
       const a = this.camera.alpha;
       const nx = (-Math.sin(a) * moveX - Math.cos(a) * moveZ) / len;
@@ -2004,7 +2034,8 @@ export class MuWorldEngine {
     const inCity = this.isInSafeCity();
     if (!hasWings && this.flightMode === 'flight') this.flightMode = 'landing';
     const manualFlight = this.flightMode === 'flight' || this.flightMode === 'landing';
-    const proposed = retrieving ? Math.max(.45,this.altitude-2.4*dt) : flightAltitude(this.flightMode, this.altitude, this.camera.beta, moving ? Math.min(1,len) : 0, dt);
+    const proposed = retrieving || this.lootDescent !== undefined ? this.altitude :
+      flightAltitude(this.flightMode, this.altitude, this.camera.beta, moving ? Math.min(1,len) : 0, dt);
     if (manualFlight) {
       this.altitude = this.flyff.world.collision.airHeight(this.heroX,this.heroZ,this.heroY+this.altitude,this.heroY+proposed)-this.heroY;
       this.altitude = Math.max(0,Math.min(500,this.altitude));
@@ -2041,8 +2072,12 @@ export class MuWorldEngine {
     this.openSky += ((flying ? clearance : 0)-this.openSky)*(1-Math.exp(-dt*5));
     const previousHover=this.hoverOffset;
     this.hoverOffset = manualFlight ? this.altitude : this.flightMode === 'ground' ? 0 : (1.1+(flightHeight(this.wingPhase)-1.1)*this.openSky)*this.wingLift;
-    if (retrieving && this.flightMode === "auto") this.hoverOffset = Math.max(.45, Math.min(this.hoverOffset,previousHover-2.4*dt));
-    if (this.flightMode === 'auto' && !retrieving) this.hoverOffset = previousHover + (this.hoverOffset-previousHover)*(1-Math.exp(-dt*8));
+    if (this.lootDescent !== undefined && !this.lootGoal && this.attackSwingTimer <= 0) {
+      this.lootDescent += (this.hoverOffset - this.lootDescent)*(1-Math.exp(-dt*8));
+      if (Math.abs(this.lootDescent-this.hoverOffset)<.02) this.lootDescent = undefined;
+    }
+    if (this.lootDescent !== undefined && flying) this.hoverOffset = this.lootDescent;
+    else if (this.flightMode === 'auto') this.hoverOffset = previousHover + (this.hoverOffset-previousHover)*(1-Math.exp(-dt*8));
     if (this.flyff.actor) this.flyff.actor.wingPhase = flying ? this.wingPhase : (this.flyff.worldClock / 2) % 1;
 
     const groundY = this.flyff.world.collision.floor(
@@ -2110,7 +2145,7 @@ export class MuWorldEngine {
     this.stepMonsters(dt);
     this.stepLoots(dt);
 
-    if (helperCanAttack && !inCity) {
+    if (helperCanAttack && !inCity && !this.isPickingUpLoot()) {
       this.autoHuntAccum += dt;
       if (this.autoHuntAccum >= 1.1) {
         this.autoHuntAccum = 0;

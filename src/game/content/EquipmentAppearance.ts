@@ -607,8 +607,7 @@ export class EquipmentAppearance {
       wingSocket.rotationQuaternion = Quaternion.Identity();
       actor.wingSocket = wingSocket;
       const baseName = wingFile.split('/').pop() || wingFile;
-      const fittedBack=/^wing_flyff-vagrant_(?:feather02|angel01|prophet01|prophet02)\.glb$/.test(baseName);
-      actor.wingRig = new WingRig(actor.root, wingSocket, upperSpine, torso,fittedBack);
+      actor.wingRig = new WingRig(actor.root, wingSocket, upperSpine, torso);
       // Each imported family has a different pivot. Fit the geometry at its
       // inner feather roots; never interpret the item's floor origin as a socket.
       const wingBackAnchor = new TransformNode('wing_back_anchor', this.scene);
@@ -641,8 +640,12 @@ export class EquipmentAppearance {
       if (samples.length) {
         samples.sort((a,b)=>Math.abs(a.x)-Math.abs(b.x));
         const roots = samples.slice(0, Math.max(1,Math.ceil(samples.length*.05)));
-        const carrier=fittedBack && container.transformNodes.find(n=>/^Bone_?F$/i.test(n.name));
-        const pivot = carrier ? carrier.computeWorldMatrix(true).multiply(inverse).getTranslation() : roots.reduce((sum,v)=>sum.addInPlace(v),Vector3.Zero()).scaleInPlace(1/roots.length);
+        // In game coordinates +Z faces forward. Use the front-facing
+        // part of the inner roots: the carrier may sit behind or below them.
+        roots.sort((a,b)=>b.z-a.z);
+        const contact = roots.slice(0, Math.max(1, Math.ceil(roots.length * .2)));
+        const pivot = contact.reduce((sum,v)=>sum.addInPlace(v),Vector3.Zero()).scaleInPlace(1/contact.length);
+        pivot.x = 0;
         const halfSpan = Math.max(.1,Math.abs(samples[samples.length-1].x));
         const fit = 1.03/halfSpan;
         wingAlign.position.copyFrom(pivot).scaleInPlace(-1);

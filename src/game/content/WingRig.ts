@@ -18,7 +18,7 @@ export class WingRig {
   private lower = Vector3.Zero();
   private axis = Vector3.Zero();
   private offset = Vector3.Zero();
-  private readonly back = new Vector3(0, 0, -0.11);
+  private readonly back = new Vector3(0, 0, -0.09);
   private readonly skinned: {node: TransformNode; track: string; base: Matrix; basis: Matrix; inverse: Matrix; saved: Quaternion}[] = [];
   private readonly identity = Quaternion.Identity();
   private readonly rotation = Quaternion.Identity();
@@ -34,14 +34,12 @@ export class WingRig {
   private readonly mount: TransformNode;
   private readonly upper: TransformNode;
   private readonly torso: TransformNode;
-  private readonly fittedBack: boolean;
 
-  constructor(actor: TransformNode, mount: TransformNode, upper: TransformNode, torso: TransformNode, fittedBack = false) {
+  constructor(actor: TransformNode, mount: TransformNode, upper: TransformNode, torso: TransformNode) {
     this.actor = actor;
     this.mount = mount;
     this.upper = upper;
     this.torso = torso;
-    this.fittedBack = fittedBack;
   }
 
   addSkinned(nodes: TransformNode[], anchor: TransformNode) {
@@ -88,12 +86,9 @@ export class WingRig {
     Quaternion.RotationYawPitchRollToRef(0,limit(Math.atan2(this.axis.z, Math.max(.01,this.axis.y))),
       -limit(Math.atan2(this.axis.x, Math.max(.01,this.axis.y))),this.mount.rotationQuaternion!);
     this.back.applyRotationQuaternionToRef(this.mount.rotationQuaternion!, this.offset);
-    if(this.fittedBack) {
-      // Seat the carrier between the shoulder blades, below the upper spine.
-      this.mount.position.copyFrom(this.lower).addInPlace(this.axis.scaleInPlace(.38));
-      this.offset.y-=.12;
-      this.offset.z-=.10;
-    }
+    // Anchor the visible wing roots between the shoulder blades, rather than
+    // below the chest or at the model's animated carrier origin.
+    this.mount.position.copyFrom(this.lower).addInPlace(this.axis.scaleInPlace(.82));
     this.mount.position.addInPlace(this.offset);
     if (frame) {
       for (const {node, track, base, basis, inverse, saved} of this.skinned) {
