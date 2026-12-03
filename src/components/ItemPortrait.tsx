@@ -1,6 +1,6 @@
 import { companionPortrait } from '../data/companionGear';
-import { artisanArmor, artisanWeapon } from '../data/artisanEquipment';
-import { armorModelFile, collectionIcon, itemAssets, itemModelFile } from '../data/itemVisualAssets';
+import { artisanArmor } from '../data/artisanEquipment';
+import { armorModelFile, itemPortraitFile } from '../data/itemVisualAssets';
 import { getAdminConfigSync } from '../services/adminConfigService';
 import type { ItemSlot } from '../types/game';
 import { useState, type CSSProperties } from 'react';
@@ -10,13 +10,9 @@ const hex = (v:number) => '#'+v.toString(16).padStart(6,'0');
 export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:ItemSlot;setName?:string;enhanceLevel?:number}; sex:'male'|'female';large?:boolean}) {
   const slot=item.slot, finish=artisanArmor(item.setName);
   const config=getAdminConfigSync();
-  const file=itemModelFile(item);
-  const armor = armorModelFile(item,sex) ?? armorModelFile(item,sex === 'male' ? 'female' : 'male');
-  const key=(file || armor)?.split('/').pop()?.replace(/\.glb$/,'') || artisanWeapon(item.name)?.key;
-  const original = collectionIcon(file) ?? itemAssets(item.name)?.icon;
-  const src = (slot==='pet' && companionPortrait(item.name)) || (original ? './flyff-vagrant/' + original :
-    ['ring1','ring2','pendant'].includes(slot) ? `./flyff-vagrant/ui/items/${slot}.webp` :
-    key && `./flyff-vagrant/ui/items/${key}${armor && !file?'-'+slot:''}.webp`);
+  const armor = armorModelFile(item,sex);
+  const original = itemPortraitFile(item,sex);
+  const src = (slot==='pet' && companionPortrait(item.name)) || (original ? './flyff-vagrant/' + original : undefined);
   const [missing,setMissing] = useState<string>();
   const size = large ? 'w-20 h-20' : 'w-9 h-9';
   const level=item.enhanceLevel ?? 0;
@@ -27,7 +23,7 @@ export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:Ite
   return <span role="img" aria-label={item.name} style={{'--shine':tier?.color,'--finish':color,
       '--sparkle':`url("./flyff-vagrant/${level>=9?config['item-options'].itemParticleTexture:config['item-options'].itemSparkleTexture}")`,
       '--sparkle-period':`${Math.max(1,4-(tier?.sparkleRate ?? 0)/10)}s`} as CSSProperties}
-    className={size+' item-portrait '+(level>=6?'item-upgraded':'')}>
+    className={size+' shrink-0 item-portrait '+(level>=6?'item-upgraded':'')}>
     {src && missing!==src ? <><img loading="lazy" alt="" onError={()=>setMissing(src)} src={src}/>
       {armor && finish && <i className="absolute inset-0" style={{backgroundColor:color, mixBlendMode:'multiply', opacity:.65,
         mask:`url("${src}") center / contain no-repeat`}}/>}</>

@@ -217,7 +217,7 @@ canvas[data-madrigal-art] { mask-image: radial-gradient(ellipse farthest-corner,
 .realm-roster { flex:1; display:grid; grid-template-columns:minmax(13rem,18rem) 1fr minmax(12rem,17rem); grid-template-rows:1fr auto; gap:1rem; align-items:center; width:100%; max-width:90rem; margin-inline:auto; min-height:min-content; }
 .realm-roster-heading,.realm-entry-panel,.realm-roster-tray,.realm-roster .realm-class-preview {
   padding:clamp(.65rem,1.6vw,1.15rem); border:1px solid #b99c6977; border-radius:.35rem;
-  background:linear-gradient(155deg,#15232de8,#080e17e8 75%); box-shadow:0 12px 28px #0004;
+  background:linear-gradient(155deg,#15232d9c,#080e179c 75%); box-shadow:0 12px 28px #0004;
 }
 .realm-roster-heading { grid-area:1/1; }
 .realm-entry-panel,.realm-roster .realm-class-preview { grid-area:1/3; }
@@ -274,3 +274,5 @@ canvas[data-madrigal-art] { mask-image: radial-gradient(ellipse farthest-corner,
 .forged-vitals .flyff-gauge em { line-height:11px; }
 .forged-energy { display:flex; gap:.45rem; justify-content:space-between; padding:.15rem 0; color:#a9d8ff; }
 .forged-energy b { color:#f2e1c9; }
+
+.ota-status {position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:65;max-width:75%;padding:.4rem .75rem;color:#e5fbff;background:#102534dc;border:1px solid #76bbcca0;border-radius:99px;font-size:.78rem;pointer-events:none;}

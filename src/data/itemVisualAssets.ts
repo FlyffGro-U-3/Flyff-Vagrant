@@ -57,3 +57,12 @@ export function isFullSuit(item: Item | undefined): boolean {
 export function previewModelFile(item: Item, sex: Sex): string | undefined {
   return itemModelFile(item) ?? armorModelFile(item, sex) ?? armorModelFile(item, sex === 'male' ? 'female' : 'male');
 }
+
+export function itemPortraitFile(item:Item, sex:Sex) {
+  const model = itemModelFile(item);
+  const armor = armorModelFile(item,sex);
+  const stem = (model ?? armor)?.split('/').pop()?.replace(/\.glb$/,'');
+  return collectionIcon(model) ?? itemAssets(item.name)?.icon ??
+    (['ring1','ring2','pendant'].includes(item.slot) ? `ui/items/${item.slot}.webp` :
+      stem ? `ui/items/${stem}${armor && !model ? '-'+item.slot : ''}.webp` : undefined);
+}

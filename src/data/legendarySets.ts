@@ -3,6 +3,9 @@ import { companionSpecialty, wingSpecialty } from './companionGear.ts';
 import type { HeroClass, MuItem, ShopItemDef } from '../types/game.ts';
 
 export const SET_SLOTS = ['helm','armor','gloves','pants','boots','weapon','shield','pendant','ring1','ring2'] as const;
+export function setSlots(cls:HeroClass) {
+  return cls==='DL' ? SET_SLOTS.filter(slot=>slot!=='shield') : SET_SLOTS;
+}
 const elements = ['Luz','Viento','Tierra','Sombra','Agua','Fuego','Escarcha','Vacío','Tormenta','Nácar','Aurora','Crepúsculo'];
 const families = ['DK','DW','ELF','DL','MG'] as const;
 export const jewelPrices = {bless: 6823, soul: 7933, life: 6283} as const;
@@ -42,15 +45,16 @@ export function vendorEquipment(item: ShopItemDef): ShopItemDef {
       legendaryEffects(item.classFilter?.length===1 ? item.classFilter[0] : undefined, Math.floor((item.requiredLevel ?? 1)/20), false)};
 }
 
-function makeSet(cls:HeroClass, tier:number, event:boolean, legacy = false) {
+function makeSet(cls:HeroClass, tier:number, event:boolean, legacy = false, previous = false) {
   const rarity = event ? 'excellent' : 'ancient';
   const pieces = ARTISAN_CATALOG.filter(i => i.id.startsWith(`artisan-set-${cls.toLowerCase()}-${tier % 10}-`));
   const suffix = event ? EVENT_SET_SUFFIX + (tier >= 10 ? ' Estelar' : '') : '';
   const baseName = pieces[0].setName;
   const name = event && !legacy ? invasionSetName(cls,tier) : baseName + suffix;
   return {
-    name, cls, tier, pieces: SET_SLOTS.map((slot,index) => {
+    name, cls, tier, pieces: (legacy || previous ? SET_SLOTS : setSlots(cls)).map(slot => {
       const item = pieces.find(x => x.slot === slot)!;
+      const index = SET_SLOTS.indexOf(slot);
 
       return {
         ...item, id:(event ? (legacy ? (tier >= 10 ? 'ascension-stellar-' : 'ascension-') : 'invasion-') : '')+item.id,
@@ -69,7 +73,10 @@ export const SHOP_SETS = families.flatMap(cls=>elements.slice(0,10).map((_,tier)
 export const EVENT_SETS = families.flatMap(cls=>elements.slice(0,10).map((_,tier)=>makeSet(cls,tier,true)));
 export const EVENT_SET_ITEMS = EVENT_SETS.flatMap(s=>s.pieces);
 // Archived invasion IDs can still resolve older online drops and stored items.
-export const LEGACY_EVENT_ITEMS = families.flatMap(cls=>elements.flatMap((_,tier)=>makeSet(cls,tier,true,true).pieces));
+export const LEGACY_EVENT_ITEMS = [
+  ...families.flatMap(cls=>elements.flatMap((_,tier)=>makeSet(cls,tier,true,true).pieces)),
+  ...elements.slice(0,10).map((_,tier)=>makeSet('DL',tier,true,false,true).pieces.find(piece=>piece.slot==='shield')!),
+];
 export const LEGENDARY_ITEMS_BY_ID = new Map([...SHOP_SETS.flatMap(s=>s.pieces),...EVENT_SET_ITEMS,...LEGACY_EVENT_ITEMS].map(item=>[item.id,item]));
 
 const legendByName = new Map([...LEGENDARY_ITEMS_BY_ID.values()].map(i=>[i.legend+':'+i.slot+':'+i.name,i]));

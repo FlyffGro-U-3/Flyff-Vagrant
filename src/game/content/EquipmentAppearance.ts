@@ -324,7 +324,7 @@ export class EquipmentAppearance {
 
     const setContainers = new Map<string, AssetContainer>();
     const weaponItem = slotItems.get('weapon');
-    const offhandItem = slotItems.get('offhand');
+    const offhandItem = actor.config.classId==='DL' ? undefined : slotItems.get('offhand');
     const wingItem = slotItems.get('wings');
 
     const weaponFile = weaponItem && itemModelFile(weaponItem);
@@ -517,15 +517,30 @@ export class EquipmentAppearance {
       root.rotationQuaternion = null;
       root.rotation.set(0,0,0);
       root.scaling.setAll(1);
+      const leftHand = findNode('Bip02 L Hand');
+      const leftGlove = leftHand ? root.clone('gauntlet-left',leftHand,false) : null;
+      if (leftGlove) {
+        leftGlove.scaling.z = -1;
+        leftGlove.metadata = {dynamicGear:true,gearSlot:'weapon'};
+        actor.outfit.meshes.push(leftGlove);
+      }
       const tag = `weapon:${weaponFile}`;
       for (const mesh of weaponContainer.meshes) {
+        mesh.isPickable = false;
+        if (mesh.getTotalVertices()) applyEnhanceGlow(mesh,weaponItem?.enhanceLevel ?? 0);
+      }
+      for (const mesh of leftGlove?.getChildMeshes() ?? []) {
         mesh.isPickable = false;
         if (mesh.getTotalVertices()) applyEnhanceGlow(mesh,weaponItem?.enhanceLevel ?? 0);
       }
       if (hand instanceof TransformNode && (weaponItem?.enhanceLevel ?? 0) >= 6) {
         this.attachItemSparkles(actor,hand,weaponItem!.enhanceLevel);
       }
-      Object.assign(actor.gear.weapon,{ file:tag, equipped:true, meshes:weaponContainer.meshes, containers:[weaponContainer], itemName:weaponItem?.name });
+      if (leftHand instanceof TransformNode && (weaponItem?.enhanceLevel ?? 0) >= 6) {
+        this.attachItemSparkles(actor,leftHand,weaponItem!.enhanceLevel);
+      }
+      const meshes = leftGlove ? [...weaponContainer.meshes,leftGlove,...leftGlove.getChildMeshes()] : weaponContainer.meshes;
+      Object.assign(actor.gear.weapon,{ file:tag, equipped:true, meshes, containers:[weaponContainer], itemName:weaponItem?.name });
     } else if (weaponContainer && weaponFile) {
       const container: AssetContainer = weaponContainer;
       container.addAllToScene();

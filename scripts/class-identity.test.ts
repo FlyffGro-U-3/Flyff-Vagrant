@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { armamentClasses, classIdentity } from '../src/data/classIdentity';
-import { armorModelFile, collectionIcon, itemModelFile } from '../src/data/itemVisualAssets';
+import { armorModelFile, collectionIcon, itemModelFile, itemPortraitFile } from '../src/data/itemVisualAssets';
+import { itemFits, stowForceMasterShield } from '../src/data/equipmentRules';
 import { alignClassEquipment } from '../src/data/madrigalEquipment';
 import { getStarterItemsForMuClass, MU_SKILLS } from '../src/data/muSkillsAndClasses';
 import { EVENT_SETS, SHOP_SETS } from '../src/data/legendarySets';
@@ -98,6 +99,25 @@ test('shop, invasions and field rewards use separate collections and valid item 
   for (const slot of ['weapon','armor','pendant','ring1','ring2']) {
     assert.ok([...dropped].some(id=>ITEM_BY_ID.get(id)?.slot===slot),slot);
   }
+});
+
+test('every collection piece has an image and Force Master retires shields without losing them', () => {
+  for (const set of [...SHOP_SETS,...EVENT_SETS]) {
+    const shield = set.pieces.find(item=>item.slot==='shield');
+    assert.equal(Boolean(shield),set.cls!=='DL');
+    for (const sex of ['male','female'] as const) {
+      for (const item of set.pieces) assert.ok(exists(itemPortraitFile(item,sex)),item.name+' '+sex);
+      const suit = armorModelFile(set.pieces.find(item=>item.slot==='armor')!,sex)!;
+      assert.ok(exists('ui/conjuntos/'+suit.split('/').pop()!.replace('.glb','.webp')),suit);
+    }
+  }
+  const legacy = {...getStarterItemsForMuClass('h','Prueba','DK').find(i=>i.slot==='shield')!,
+    improve:undefined,enhanceLevel:7,durability:31,isEquipped:true};
+  assert.equal(itemFits({classType:'DL',sex:'male'},legacy),false);
+  assert.deepEqual(stowForceMasterShield(legacy,'DL'),{...legacy,isEquipped:false});
+  assert.equal(stowForceMasterShield(legacy,'DK'),legacy);
+  assert.ok(!getStarterItemsForMuClass('h','Prueba','DL').some(i=>i.slot==='shield'));
+  assert.ok(ITEM_BY_ID.get('invasion-artisan-set-dl-0-shield')?.dropExclusive);
 });
 
 test('all ten mana techniques behave differently and original power clips stay inside their class', () => {

@@ -4,12 +4,16 @@ import { FlyffActor, actorConfig } from '../game/WorldContent';
 import { EquipmentAppearance } from '../game/content/EquipmentAppearance';
 import type { MuItem } from '../types/game';
 import type { SHOP_SETS } from '../data/legendarySets';
+import { armorModelFile } from '../data/itemVisualAssets';
 
 export function SetPreview({set,sex}:{set:(typeof SHOP_SETS)[number];sex:'male'|'female'}) {
   const canvas=useRef<HTMLCanvasElement>(null);
   const [error,setError]=useState(false);
+  const [showModel,setShowModel]=useState(false);
+  const armor=set.pieces.find(item=>item.slot==='armor');
+  const photo=armor && armorModelFile(armor,sex)?.split('/').pop()?.replace(/\.glb$/,'.webp');
   useEffect(()=>{
-    if (!canvas.current) return;
+    if (!showModel || !canvas.current) return;
     const surface=canvas.current;
     let engine: Engine;
     try { engine=new Engine(surface,true,{alpha:true}); }
@@ -35,7 +39,15 @@ export function SetPreview({set,sex}:{set:(typeof SHOP_SETS)[number];sex:'male'|
       engine.runRenderLoop(()=>{if(!document.hidden) scene.render();});
     })().catch(()=>{if(!stopped)setError(true);});
     return ()=>{stopped=true;actor?.dispose(appearance);scene.dispose();engine.dispose();};
-  },[set,sex]);
-  return error ? <p className="text-sm text-slate-300">Este dispositivo requiere WebGL para mostrar el set completo en 3D.</p> :
-    <canvas data-madrigal-art="" ref={canvas} aria-label={'Set completo: '+set.name} className="aspect-square w-full max-w-80 touch-none"/>;
+  },[set,sex,showModel]);
+  return <div className="space-y-2">
+    {(!showModel || error) && photo && <img src={`./flyff-vagrant/ui/conjuntos/${photo}`} alt={'Vista del conjunto '+set.name}
+      className="aspect-square max-h-64 w-full rounded object-contain"/>}
+    {showModel && !error && <canvas data-madrigal-art="" ref={canvas}
+      aria-label={'Set completo: '+set.name} className="aspect-square w-full max-w-80 touch-none"/>}
+    {error ? <p className="text-xs text-slate-300">La vista interactiva requiere WebGL.</p> :
+      <button type="button" className="realm-button w-full py-2 text-xs" onClick={()=>setShowModel(v=>!v)}>
+        {showModel ? 'Ver imagen del conjunto' : 'Girar conjunto en 3D'}
+      </button>}
+  </div>;
 }

@@ -1,6 +1,7 @@
 import { refreshLegend } from './legendarySets.ts';
 import { classIdentity } from './classIdentity.ts';
 import { canonicalArtisanName } from './artisanEquipment.ts';
+import { stowForceMasterShield } from './equipmentRules.ts';
 import type {HeroClass, MuItem, ItemSlot} from '../types/game.ts';
 import library from '../../public/flyff-vagrant/equipo.json' with {type:'json'};
 import market from '../../public/flyff-vagrant/market-assets.json' with {type:'json'};
@@ -31,7 +32,7 @@ export function alignClassEquipment(item:MuItem, cls:HeroClass):MuItem {
 }
 
 export function restoreEquipment(item:MuItem,cls:HeroClass,sex:'male'|'female'):MuItem {
-  item = alignClassEquipment(item,cls);
+  item = stowForceMasterShield(alignClassEquipment(item,cls),cls);
   if (item.legend || item.slot==='pet' || item.slot==='wings') {
     const upgraded = refreshLegend(item);
     if (upgraded !== item || item.legend) return upgraded;

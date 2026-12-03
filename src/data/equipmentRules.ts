@@ -16,5 +16,10 @@ export function canEquip(c: MuCharacter, item: Gear) {
 }
 
 export function itemFits(c: Pick<MuCharacter,'classType'|'sex'>, item: Pick<Gear,'slot'|'classFilter'|'sexFilter'>) {
+  if (c.classType==='DL' && item.slot==='shield') return false;
   return !['weapon','shield'].includes(item.slot) || ((!item.classFilter || item.classFilter.includes(c.classType)) && (!item.sexFilter || item.sexFilter === c.sex));
+}
+
+export function stowForceMasterShield(item:MuItem, cls:MuCharacter['classType']) {
+  return cls==='DL' && item.slot==='shield' && item.isEquipped ? {...item,isEquipped:false} : item;
 }
