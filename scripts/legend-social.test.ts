@@ -10,10 +10,10 @@ import { canEquip } from '../src/data/equipmentRules.ts';
 import { MU_SKILLS } from '../src/data/muSkillsAndClasses.ts';
 import type { RoomPeer, MuCharacter } from '../src/types/game.ts';
 
-test('30 distinct sale sets and 60 exclusive event sets with all 10 matching slots', () => {
-  assert.equal(SHOP_SETS.length,30);
-  assert.equal(EVENT_SETS.length,60);
-  assert.equal(new Set([...SHOP_SETS,...EVENT_SETS].map(s=>s.name)).size,90);
+test('50 distinct sale sets and 50 exclusive event sets with all 10 matching slots', () => {
+  assert.equal(SHOP_SETS.length,50);
+  assert.equal(EVENT_SETS.length,50);
+  assert.equal(new Set([...SHOP_SETS,...EVENT_SETS].map(s=>s.name)).size,100);
   for(const [sets,origin,options] of [[SHOP_SETS,'npc',6],[EVENT_SETS,'event',8]] as const){
     for(const set of sets){
       assert.deepEqual(set.pieces.map(i=>i.slot),[...SET_SLOTS]);
@@ -23,12 +23,12 @@ test('30 distinct sale sets and 60 exclusive event sets with all 10 matching slo
       else assert(set.pieces.every(p=>p.dropExclusive && p.vendorRoles.length===0));
     }
   }
-  assert.equal(EVENT_SET_ITEMS.length,600);
+  assert.equal(EVENT_SET_ITEMS.length,500);
   const low=drawEventPieces(()=>0), high=drawEventPieces(()=>.99);
   assert.equal(new Set(low).size,3);
   assert.equal(new Set(high).size,5);
   assert([...low,...high].every(id=>EVENT_SET_ITEMS.some(i=>i.id===id)));
-  assert.equal(new Set(EVENT_SET_ITEMS.map(i=>i.id)).size,600);
+  assert.equal(new Set(EVENT_SET_ITEMS.map(i=>i.id)).size,500);
   const byId = new Map(EVENT_SET_ITEMS.map(i=>[i.id,i]));
   let state = 121183;
   const rng = () => ((state = (Math.imul(state,1664525) + 1013904223) >>> 0) / 2**32);
@@ -38,7 +38,7 @@ test('30 distinct sale sets and 60 exclusive event sets with all 10 matching slo
     drop.forEach(id=>seen.add(id));
     assert.equal(new Set(drop.map(id=>byId.get(id)?.setName)).size,drop.length);
   }
-  assert.equal(seen.size,600);
+  assert.equal(seen.size,500);
   assert.deepEqual(Object.values(jewelPrices),[6823,7933,6283]);
   const hero={classType:'MG',sex:'female',level:99,str:2500,agi:2500,vit:2500,ene:2500,cmd:2500} as MuCharacter;
   const dk=SHOP_SETS[0].pieces;

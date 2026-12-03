@@ -1,6 +1,7 @@
 import wingItems from '../../ADMIN/items.json' with {type:'json'};
 import families from './setFamilies.json' with {type:'json'};
 import armaments from './setArmaments.json' with {type:'json'};
+import invasions from './invasionEquipment.json' with {type:'json'};
 import type { HeroClass, ShopItemDef, ItemSlot, NpcDef } from '../types/game.ts';
 import type { MonsterElement } from './bestiary.ts';
 import { classIdentity } from './classIdentity.ts';
@@ -35,6 +36,22 @@ export function canonicalArtisanName(name: string) {
 }
 export const setArmament = (name: string) => armamentPaths.get(canonicalArtisanName(name).replace(eventSuffix, ''));
 const armor = new Map<string, { base: string; color: number }>();
+const collectionArt = new Map<string, { code:string; weapon:string }>();
+const invasionTitles = ['del Eclipse Rojo','de la Marea Negra','del Relámpago','del Velo Astral','del Bosque Sombrío',
+  'de la Corona Ígnea','del Trono Helado','de la Noche Eterna','del Guardián Celeste','del Sol Muerto'];
+export const invasionSetName = (cls:HeroClass,tier:number) => `${classIdentity[cls].title} ${invasionTitles[tier]} · Invasión`;
+export const equipmentCollection = (name?:string) => name ? collectionArt.get(name) : undefined;
+export function collectionVisual(item:{slot:ItemSlot;setName?:string}) {
+  const art = equipmentCollection(item.setName);
+  if (!art) return;
+  if (item.slot==='weapon') return art.weapon;
+  if (['ring1','ring2','pendant'].includes(item.slot)) return `equipo/colecciones/${art.code}-${item.slot}.glb`;
+}
+
+export function fittedKnuckleModel(file: string) {
+  const index = (armaments.DL as string[]).indexOf(file);
+  return index === -1 ? file : `equipo/colecciones/tienda-dl-${index+1}-weapon.glb`;
+}
 export const ARTISAN_CATALOG: ShopItemDef[] = [];
 const armorSlots: [ItemSlot,string][] = [
   ['helm','Yelmo'], ['armor','Pechera'], ['pants','Pantalón'], ['gloves','Guantes'], ['boots','Botas'],
@@ -73,6 +90,13 @@ for (const [c, classType] of classes.entries()) {
     const guild = i < 4 ? 'Madrigal' : 'Darkon';
     const setName = `${title} ${moods[i]} · ${guild}`;
     armor.set(setName, { base: families[classType][i], color: finishes[(c*3+i*2)%finishes.length][1] });
+    const eventName = invasionSetName(classType,i);
+    armor.set(eventName, { base: invasions[classType].armor[i], color: finishes[(c+i+3)%finishes.length][1] });
+    collectionArt.set(setName,{code:`tienda-${classType.toLowerCase()}-${i+1}`,
+      weapon:classType==='DL' ? fittedKnuckleModel(armaments.DL[i]) : armaments[classType][i]});
+    collectionArt.set(eventName,{code:`invasion-${classType.toLowerCase()}-${i+1}`,
+      weapon:classType==='DL' ? `equipo/colecciones/invasion-dl-${i+1}-weapon.glb` : `equipo/${invasions[classType].weapons[i]}.glb`});
+    armamentPaths.set('Escudo '+eventName,armaments.shield[(i+5)%armaments.shield.length]);
     for (const [slot, piece] of armorSlots) {
       const heavy = slot === 'armor' || slot === 'pants';
       ARTISAN_CATALOG.push({

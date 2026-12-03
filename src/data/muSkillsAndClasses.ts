@@ -1,7 +1,7 @@
 import { POWER_COOLDOWN_MS } from '../game/powerTempo.ts';
 import { classIdentity } from './classIdentity.ts';
 import { comboSkills } from '../game/comboLoadout.ts';
-import { supportDescriptions, supportSlots } from './skillSupport.ts';
+import { supportDescriptions, supportSlots, supportTechniques } from './skillSupport.ts';
 import { combatReach } from '../game/huntingRules.ts';
 import finalSkills from './finalJobSkills.json' with {type:'json'};
 import { madrigalPiece } from './madrigalEquipment.ts';
@@ -570,7 +570,7 @@ export const MU_SKILLS: Record<HeroClass, SkillDef[]> = Object.fromEntries(
       const media=finalSkills[cls][i];
       const support = supportSlots[cls][i];
       return { ...sk, ...rules[sk.id], cooldownSec: POWER_COOLDOWN_MS / 1000, support, isBuff:!!support, range:support ? 1 : combatReach[cls],
-        description: support ? supportDescriptions[support] : sk.description,
+        description: support ? supportTechniques[media.name]?.description ?? supportDescriptions[support] : sk.description,
         name:media.name,shortName:media.name,flyffEffect:media.effect,flyffSound:media.sound, badgeColor: sk.badgeColor || sk.colorHex };
     }),
   ]),

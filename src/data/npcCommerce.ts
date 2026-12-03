@@ -14,6 +14,7 @@ export function npcStock(npc: NpcDef, character: Pick<MuCharacter,'sex'|'classTy
   const stock = ITEM_CATALOG.filter(item => {
     const classes = npc.role === 'blacksmith' && item.slot === 'weapon' ? armamentClasses(itemModelFile(item)) : undefined;
     if (classes && !classes.includes(character.classType)) return false;
+    if (npc.role === 'blacksmith' && !npc.stock && specialty.get(item.setName) !== character.classType) return false;
     if (item.dropExclusive || !itemFits(character,item)) return false;
     if (!item.vendorIds?.length && !item.vendorRoles.length && !item.legend && !npc.stock) return false;
     if (npc.role === 'blacksmith') return ['weapon','shield','helm','armor','pants','gloves','boots','pendant','ring1','ring2'].includes(item.slot);

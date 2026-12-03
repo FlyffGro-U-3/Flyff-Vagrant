@@ -1,4 +1,5 @@
 import { armorModelFile, isFullSuit, itemModelFile } from '../../data/itemVisualAssets';
+import { isFittedGauntlet } from '../../data/classIdentity';
 import { WingRig } from './WingRig';
 import { artisanArmor, artisanWeapon } from '../../data/artisanEquipment';
 import { buildArtisanWeapon } from './ArtisanWeapon';
@@ -347,7 +348,10 @@ export class EquipmentAppearance {
 
     const pet = equippedItems.find(i=>i.isEquipped && i.slot==='pet');
     const jewels = equippedItems.filter(i=>i.isEquipped && ['pendant','ring1','ring2'].includes(i.slot));
-    const jewelryLoad = Promise.all(jewels.map(i=>loadContainer('equipo/jewelry_'+(i.slot==='pendant'?'pendant':'ring')+'.glb')));
+    const jewelryLoad = Promise.all(jewels.map(i=>{
+      const file = itemModelFile(i);
+      return file ? loadContainer(file) : null;
+    }));
     const [weaponContainer, offhandContainer, wingContainer, petContainer, jewelry] = await Promise.all([
       weaponFile ? loadContainer(weaponFile) : Promise.resolve(null),
       offhandFile ? loadContainer(offhandFile) : Promise.resolve(null),
@@ -505,7 +509,24 @@ export class EquipmentAppearance {
     }
 
     // Attach weapon cleanly with calibrated grip offset/angle so staves/swords/bows point forward-up and never pierce legs
-    if (weaponContainer && weaponFile) {
+    if (weaponContainer && weaponFile && isFittedGauntlet(weaponFile)) {
+      const hand = findNode('Bip02 R Hand') ?? rightSocket;
+      weaponContainer.addAllToScene();
+      const root = weaponContainer.meshes[0];
+      root.parent = hand;
+      root.rotationQuaternion = null;
+      root.rotation.set(0,0,0);
+      root.scaling.setAll(1);
+      const tag = `weapon:${weaponFile}`;
+      for (const mesh of weaponContainer.meshes) {
+        mesh.isPickable = false;
+        if (mesh.getTotalVertices()) applyEnhanceGlow(mesh,weaponItem?.enhanceLevel ?? 0);
+      }
+      if (hand instanceof TransformNode && (weaponItem?.enhanceLevel ?? 0) >= 6) {
+        this.attachItemSparkles(actor,hand,weaponItem!.enhanceLevel);
+      }
+      Object.assign(actor.gear.weapon,{ file:tag, equipped:true, meshes:weaponContainer.meshes, containers:[weaponContainer], itemName:weaponItem?.name });
+    } else if (weaponContainer && weaponFile) {
       const container: AssetContainer = weaponContainer;
       container.addAllToScene();
       const tag = `weapon:${weaponFile}`;
