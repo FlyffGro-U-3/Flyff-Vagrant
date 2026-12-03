@@ -74,6 +74,27 @@ test('equipped previews, the blacksmith, and all event sets agree on class weapo
   }
 });
 
+test('each blacksmith class has its own sets, weapons, shields and jewelry portraits', () => {
+  const blacksmith = {role:'blacksmith'} as NpcDef;
+  const names = new Set<string>();
+  for (const cls of classes) {
+    const sets=SHOP_SETS.filter(set=>set.cls===cls);
+    assert.equal(sets.length,10);
+    const shop=npcStock(blacksmith,{classType:cls,sex:'female'},1);
+    const jewelry=shop.filter(item=>['pendant','ring1','ring2'].includes(item.slot));
+    assert.equal(shop.filter(item=>item.slot==='weapon').length,10);
+    assert.equal(shop.filter(item=>item.slot==='shield').length,cls==='DL'?0:10);
+    assert.equal(jewelry.length,30);
+    for (const item of jewelry) {
+      const portrait=itemPortraitFile(item,'female');
+      assert.ok(portrait?.endsWith('.webp') && exists(portrait),item.name);
+      names.add(portrait);
+    }
+    assert.ok(shop.every(item=>sets.some(set=>set.name===item.setName)));
+  }
+  assert.equal(names.size,150);
+});
+
 test('shop, invasions and field rewards use separate collections and valid item artwork', () => {
   const shopWeapons = new Set(SHOP_SETS.map(set=>itemModelFile(set.pieces.find(i=>i.slot==='weapon')!)));
   const eventWeapons = new Set(EVENT_SETS.map(set=>itemModelFile(set.pieces.find(i=>i.slot==='weapon')!)));

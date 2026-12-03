@@ -5,7 +5,7 @@ import {isBeltSupply, SUPPLY_PACK_OPTIONS, supplyPackage} from '../data/supplyBe
 import { equipmentRequirements } from '../data/equipmentRules';
 import { ShopModel } from './ShopModel';
 import { ItemPortrait } from './ItemPortrait';
-import { itemAssets, previewModelFile } from '../data/itemVisualAssets';
+import { armorModelFile, itemAssets, previewModelFile } from '../data/itemVisualAssets';
 import { inventorySellValue } from '../data/itemPricing';
 import { getAdminConfigSync } from '../services/adminConfigService';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -14,13 +14,17 @@ import { npcStock } from '../data/npcCommerce';
 import { classIdentity } from '../data/classIdentity';
 import { walletArt } from '../data/walletArt';
 import { canCraftWing, canSacrificeForWing, isWingForgeCatalyst, wingCraftCost, wingCraftNames, wingCraftOffer } from '../data/wingCraft';
-import type { MuCharacter, MuItem, NpcDef, ShopItemDef } from '../types/game';
+import type { HeroClass, MuCharacter, MuItem, NpcDef, ShopItemDef } from '../types/game';
 
 const SECTIONS = [
   ['all', 'Todo'], ['sets','50 sets legendarios'], ['weapon', 'Armas'], ['armor', 'Sets y armaduras'], ['shield', 'Escudos'],
   ['wings', 'Alas'], ['pet', 'Mascotas'], ['jewelry', 'Joyería'], ['consumable', 'Consumibles'],
 ] as const;
 type Section = typeof SECTIONS[number][0];
+const BLACKSMITH_SECTIONS: ReadonlyArray<readonly [Section,string]> = [
+  ['sets','SET'], ['weapon','Armas'], ['shield','Escudos'], ['jewelry','Joyería'],
+];
+const CLASS_ORDER: HeroClass[] = ['DK','DW','ELF','DL','MG'];
 const sectionOf = (item: ShopItemDef) => item.slot === 'shield' ? 'shield' :
   ['pendant','ring1','ring2'].includes(item.slot) ? 'jewelry' : item.category;
 
@@ -57,6 +61,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
   const [setName,setSetName] = useState('');
   const [previewSex,setPreviewSex] = useState(character.sex);
   const [section, setSection] = useState<Section>('all');
+  const [browsedClass,setBrowsedClass] = useState<HeroClass>(character.classType);
   const [preview,setPreview]=useState<string|null>(null);
   const tabs = npc?.role === 'chaos_goblin' ? ['chaos'] as const : npc?.role === 'jewels' ? ['jewels'] as const :
     npc?.role === 'blacksmith' ? ['buy','sell'] as const : ['buy'] as const;
@@ -66,14 +71,19 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
   const [supplyPacks,setSupplyPacks] = useState(1);
   const [sacrifice,setSacrifice] = useState('');
   const [catalyst,setCatalyst] = useState('');
-  useEffect(()=>{setTab('buy');setSection('all');setSetName('');setPreview(null);setSacrifice('');setCatalyst('');setSupplyPacks(1)},[open,npc?.id,character.id]);
+  useEffect(()=>{
+    setTab('buy');setSection(npc?.role==='blacksmith'?'sets':'all');setBrowsedClass(character.classType);
+    setPreviewSex(character.sex);setSetName('');setPreview(null);setSacrifice('');setCatalyst('');setSupplyPacks(1);
+  },[open,npc?.id,character.id,character.classType,character.sex,npc?.role]);
   const catalogForNpc = useMemo(()=>open && npc ?
-    npcStock(npc,character,Number(getAdminConfigSync().items.priceMultiplier)) : [],[open,npc,character.sex,character.classType]);
+    npcStock(npc,{classType:npc.role==='blacksmith'?browsedClass:character.classType,sex:character.sex},
+      Number(getAdminConfigSync().items.priceMultiplier)) : [],[open,npc,character.sex,character.classType,browsedClass]);
   if (!open || !npc) return null;
-  const availableSections = SECTIONS.filter(([id]) => id === 'all' || (id === 'sets' && npc.role === 'blacksmith' && !npc.stock) || catalogForNpc.some(item => sectionOf(item) === id));
-  const selectedSection = availableSections.some(([id]) => id === section) ? section : 'all';
-  const ownSets = SHOP_SETS.filter(set => set.cls === character.classType);
-  const featured = SHOP_SETS.find(set => set.name === setName) ?? ownSets[0] ?? SHOP_SETS[0];
+  const blacksmith = npc.role==='blacksmith';
+  const availableSections = blacksmith ? BLACKSMITH_SECTIONS : SECTIONS.filter(([id])=>id==='all'||catalogForNpc.some(item=>sectionOf(item)===id));
+  const selectedSection = availableSections.some(([id]) => id === section) ? section : blacksmith ? 'sets' : 'all';
+  const classSets = SHOP_SETS.filter(set => set.cls === browsedClass);
+  const featured = classSets.find(set => set.name === setName) ?? classSets[0];
   const setCost = featured.pieces.reduce((sum,item)=>sum+item.zenCost,0);
   const visibleStock = selectedSection==='sets' ? [] : catalogForNpc.filter(item => selectedSection === 'all' || sectionOf(item) === selectedSection);
   const petShop = npc.role === 'pets';
@@ -139,24 +149,39 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                 className={`rounded border border-amber-700/60 px-2 py-1.5 text-xs ${selectedSection === id ? 'bg-amber-700 text-white' : 'text-slate-300'}`}
               >{label}</button>)}
             </nav>}
-            {npc.role==='blacksmith' && <p className="text-xs text-amber-200">
-              {classIdentity[character.classType].title} · {classIdentity[character.classType].specialty}
-              {character.classType==='DL' && ' · Equipo para ambos puños'}
-            </p>}
+            {blacksmith && <>
+              <nav aria-label="Clases de personaje" className="flex flex-wrap gap-1.5">
+                {CLASS_ORDER.map(cls=><button key={cls} type="button" aria-pressed={browsedClass===cls}
+                  onClick={()=>{setBrowsedClass(cls);setSetName('');setPreview(null);setPicked(undefined);}}
+                  className={`rounded border px-2 py-2 text-xs ${browsedClass===cls ? 'border-teal-300 bg-teal-900 text-white' : 'border-slate-600 text-slate-200'}`}>
+                  {classIdentity[cls].title}
+                </button>)}
+              </nav>
+              <p className="text-xs text-amber-200">{classIdentity[browsedClass].specialty}
+                {browsedClass==='DL' && ' · Equipo para ambos puños'}
+              </p>
+            </>}
             {npc.role==='potion' && <label className="block text-sm">Paquetes de comida o curas
               <select className="ml-2 rounded bg-slate-900 p-2" value={supplyPacks} onChange={e=>setSupplyPacks(Number(e.target.value))}>
                 {SUPPLY_PACK_OPTIONS.map(n=><option key={n} value={n}>{n}</option>)}
               </select>
             </label>}
-            {selectedSection==='sets' && <section aria-label="Sets completos" className="grid gap-3 sm:grid-cols-2">
+            {selectedSection==='sets' && npc.stock && <p>Los sets completos no están disponibles en esta tienda.</p>}
+            {selectedSection==='sets' && !npc.stock && <>
+              <section aria-label={'Sets de '+classIdentity[browsedClass].title} className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {classSets.map(set=>{
+                  const armor=set.pieces.find(piece=>piece.slot==='armor')!;
+                  const photo=armorModelFile(armor,previewSex)?.split('/').pop()?.replace(/\.glb$/,'.webp');
+                  return <button type="button" key={set.name} aria-pressed={featured.name===set.name}
+                    onClick={()=>{setSetName(set.name);setPreview(null);}}
+                    className={`rounded border p-2 text-left text-xs ${featured.name===set.name?'border-amber-300 bg-amber-950/50':'border-slate-700 bg-slate-950/50'}`}>
+                    {photo && <img src={`./flyff-vagrant/ui/conjuntos/${photo}`} alt="" loading="lazy" className="w-full h-24 object-contain"/>}
+                    <span>{set.name}</span>
+                  </button>;
+                })}
+              </section>
+              <section aria-label="Sets completos" className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-2 rounded border border-violet-500/60 p-3">
-                <label className="block text-xs">Elige un set completo
-                  <select className="mt-1 block w-full bg-slate-900 p-2" value={featured.name} onChange={e=>setSetName(e.target.value)}>
-                    <optgroup label="Para tu clase">{ownSets.map(set=><option key={set.name}>{set.name}</option>)}</optgroup>
-                    <optgroup label="Otras clases">{SHOP_SETS.filter(set=>set.cls!==character.classType)
-                      .map(set=><option key={set.name}>{set.name}</option>)}</optgroup>
-                  </select>
-                </label>
                 <div className="flex gap-2 text-xs">
                   <button className="realm-button p-2" aria-pressed={previewSex==='male'} onClick={()=>setPreviewSex('male')}>Modelo masculino</button>
                   <button className="realm-button p-2" aria-pressed={previewSex==='female'} onClick={()=>setPreviewSex('female')}>Modelo femenino</button>
@@ -173,7 +198,10 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                 </li>)}</ul>
                 <button className="realm-button w-full p-2" disabled={economyBusy||character.zen<setCost} onClick={()=>onBuySet(featured.name)}>Comprar set completo · {setCost.toLocaleString()} Penya</button>
               </div>
-            </section>}
+            </section></>}
+            {blacksmith && selectedSection==='shield' && !visibleStock.length && <p>
+              {browsedClass==='DL' ? 'Force Master usa dos guanteletes y no utiliza escudos.' : 'No hay escudos disponibles para esta clase.'}
+            </p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {visibleStock.map((s) => (
                 <div
@@ -209,7 +237,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                     {itemAssets(s.name)?.appearance && <div className="text-[11px] text-slate-300">Apariencia: {itemAssets(s.name)?.appearance}</div>}
                     {s.slot !== 'consumable' && <div className="text-[11px] text-amber-200">Requiere: {s.attributeTotal ? s.attributeTotal.toLocaleString()+' puntos totales · ' : ''}{Object.entries(equipmentRequirements(s)).map(([key,n])=>({level:'Nv.',str:'FUE',agi:'AGI',vit:'VIT',ene:'ENE',cmd:'CMD'}[key]+' '+n)).join(' · ')}</div>}
                     {s.setName && <div className="mt-1 text-[11px] text-slate-300">Conjunto: {s.setName}</div>}
-                    {['weapon','shield'].includes(s.slot) && s.classFilter?.length ? <div className="mt-1 text-[11px] text-slate-300">Clases: {s.classFilter.join(', ')}</div> : null}
+                    {['weapon','shield'].includes(s.slot) && s.classFilter?.length ? <div className="mt-1 text-[11px] text-slate-300">Clases: {s.classFilter.map(cls=>classIdentity[cls].title).join(', ')}</div> : null}
                     {s.luck && <div className="text-[11px] text-amber-300">Suerte</div>}
                     <div className="text-[11px] text-emerald-300 mt-0.5">{s.excellentOpt}</div>
                     </div>
