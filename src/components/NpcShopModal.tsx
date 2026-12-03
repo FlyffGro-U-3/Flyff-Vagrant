@@ -17,7 +17,7 @@ import { canCraftWing, canSacrificeForWing, isWingForgeCatalyst, wingCraftCost, 
 import type { MuCharacter, MuItem, NpcDef, ShopItemDef } from '../types/game';
 
 const SECTIONS = [
-  ['all', 'Todo'], ['sets','30 sets legendarios'], ['weapon', 'Armas'], ['armor', 'Sets y armaduras'], ['shield', 'Escudos'],
+  ['all', 'Todo'], ['sets','50 sets legendarios'], ['weapon', 'Armas'], ['armor', 'Sets y armaduras'], ['shield', 'Escudos'],
   ['wings', 'Alas'], ['pet', 'Mascotas'], ['jewelry', 'Joyería'], ['consumable', 'Consumibles'],
 ] as const;
 type Section = typeof SECTIONS[number][0];

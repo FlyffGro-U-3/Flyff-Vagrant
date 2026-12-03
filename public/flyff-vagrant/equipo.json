@@ -320,6 +320,174 @@
     "Rag03": {
       "male": "equipo/Rag03_male.glb",
       "female": "equipo/Rag03_female.glb"
+    },
+    "Acr06": {
+      "male": "equipo/Acr06_male.glb",
+      "female": "equipo/Acr06_female.glb"
+    },
+    "Acr07": {
+      "male": "equipo/Acr07_male.glb",
+      "female": "equipo/Acr07_female.glb"
+    },
+    "AcrSet01": {
+      "male": "equipo/AcrSet01_male.glb",
+      "female": "equipo/AcrSet01_female.glb"
+    },
+    "Ass02": {
+      "male": "equipo/Ass02_male.glb",
+      "female": "equipo/Ass02_female.glb"
+    },
+    "Ass04": {
+      "male": "equipo/Ass04_male.glb",
+      "female": "equipo/Ass04_female.glb"
+    },
+    "Ass05": {
+      "male": "equipo/Ass05_male.glb",
+      "female": "equipo/Ass05_female.glb"
+    },
+    "Ass06": {
+      "male": "equipo/Ass06_male.glb",
+      "female": "equipo/Ass06_female.glb"
+    },
+    "Ass07": {
+      "male": "equipo/Ass07_male.glb",
+      "female": "equipo/Ass07_female.glb"
+    },
+    "AssSet01": {
+      "male": "equipo/AssSet01_male.glb",
+      "female": "equipo/AssSet01_female.glb"
+    },
+    "Bil04": {
+      "male": "equipo/Bil04_male.glb",
+      "female": "equipo/Bil04_female.glb"
+    },
+    "Bil05": {
+      "male": "equipo/Bil05_male.glb",
+      "female": "equipo/Bil05_female.glb"
+    },
+    "BilSet03": {
+      "male": "equipo/BilSet03_male.glb",
+      "female": "equipo/BilSet03_female.glb"
+    },
+    "BilSet04": {
+      "male": "equipo/BilSet04_male.glb",
+      "female": "equipo/BilSet04_female.glb"
+    },
+    "BlaSet03": {
+      "male": "equipo/BlaSet03_male.glb",
+      "female": "equipo/BlaSet03_female.glb"
+    },
+    "BlaSet04": {
+      "male": "equipo/BlaSet04_male.glb",
+      "female": "equipo/BlaSet04_female.glb"
+    },
+    "BlaSet05": {
+      "male": "equipo/BlaSet05_male.glb",
+      "female": "equipo/BlaSet05_female.glb"
+    },
+    "BlaSet06": {
+      "male": "equipo/BlaSet06_male.glb",
+      "female": "equipo/BlaSet06_female.glb"
+    },
+    "EleSet03": {
+      "male": "equipo/EleSet03_male.glb",
+      "female": "equipo/EleSet03_female.glb"
+    },
+    "EleSet04": {
+      "male": "equipo/EleSet04_male.glb",
+      "female": "equipo/EleSet04_female.glb"
+    },
+    "EleSet05": {
+      "male": "equipo/EleSet05_male.glb",
+      "female": "equipo/EleSet05_female.glb"
+    },
+    "EleSet06": {
+      "male": "equipo/EleSet06_male.glb",
+      "female": "equipo/EleSet06_female.glb"
+    },
+    "JstSet04": {
+      "male": "equipo/JstSet04_male.glb",
+      "female": "equipo/JstSet04_female.glb"
+    },
+    "Mag06": {
+      "male": "equipo/Mag06_male.glb",
+      "female": "equipo/Mag06_female.glb"
+    },
+    "Mag07": {
+      "male": "equipo/Mag07_male.glb",
+      "female": "equipo/Mag07_female.glb"
+    },
+    "MagSet01": {
+      "male": "equipo/MagSet01_male.glb",
+      "female": "equipo/MagSet01_female.glb"
+    },
+    "Mer06": {
+      "male": "equipo/Mer06_male.glb",
+      "female": "equipo/Mer06_female.glb"
+    },
+    "Mer07": {
+      "male": "equipo/Mer07_male.glb",
+      "female": "equipo/Mer07_female.glb"
+    },
+    "MerSet01": {
+      "male": "equipo/MerSet01_male.glb",
+      "female": "equipo/MerSet01_female.glb"
+    },
+    "PsySet03": {
+      "male": "equipo/PsySet03_male.glb",
+      "female": "equipo/PsySet03_female.glb"
+    },
+    "PsySet04": {
+      "male": "equipo/PsySet04_male.glb",
+      "female": "equipo/PsySet04_female.glb"
+    },
+    "PsySet05": {
+      "male": "equipo/PsySet05_male.glb",
+      "female": "equipo/PsySet05_female.glb"
+    },
+    "PsySet06": {
+      "male": "equipo/PsySet06_male.glb",
+      "female": "equipo/PsySet06_female.glb"
+    },
+    "Rag04": {
+      "male": "equipo/Rag04_male.glb",
+      "female": "equipo/Rag04_female.glb"
+    },
+    "Rag05": {
+      "male": "equipo/Rag05_male.glb",
+      "female": "equipo/Rag05_female.glb"
+    },
+    "RagSet03": {
+      "male": "equipo/RagSet03_male.glb",
+      "female": "equipo/RagSet03_female.glb"
+    },
+    "RagSet04": {
+      "male": "equipo/RagSet04_male.glb",
+      "female": "equipo/RagSet04_female.glb"
+    },
+    "RagSet05": {
+      "male": "equipo/RagSet05_male.glb",
+      "female": "equipo/RagSet05_female.glb"
+    },
+    "RagSet06": {
+      "male": "equipo/RagSet06_male.glb",
+      "female": "equipo/RagSet06_female.glb"
+    },
+    "RinSet03": {
+      "male": "equipo/RinSet03_male.glb",
+      "female": "equipo/RinSet03_female.glb"
+    },
+    "RinSet04": {
+      "male": "equipo/RinSet04_male.glb",
+      "female": "equipo/RinSet04_female.glb"
+    },
+    "RinSet05": {
+      "male": "equipo/RinSet05_male.glb",
+      "female": "equipo/RinSet05_female.glb"
+    },
+    "RinSet06": {
+      "male": "equipo/RinSet06_male.glb",
+      "female": "equipo/RinSet06_female.glb"
     }
   },
   "rights": "Original resource notices in licencias/"

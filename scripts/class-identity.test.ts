@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { armamentClasses, classIdentity } from '../src/data/classIdentity';
-import { armorModelFile, itemModelFile } from '../src/data/itemVisualAssets';
+import { armorModelFile, collectionIcon, itemModelFile } from '../src/data/itemVisualAssets';
 import { alignClassEquipment } from '../src/data/madrigalEquipment';
-import { getStarterItemsForMuClass } from '../src/data/muSkillsAndClasses';
+import { getStarterItemsForMuClass, MU_SKILLS } from '../src/data/muSkillsAndClasses';
 import { EVENT_SETS, SHOP_SETS } from '../src/data/legendarySets';
 import { npcStock } from '../src/data/npcCommerce';
 import { walletArt } from '../src/data/walletArt';
-import { decodeDuelToken, encodeDuelToken } from '../src/game/combatAndProgression';
+import { createSkillBuffEffect, decodeDuelToken, encodeDuelToken } from '../src/game/combatAndProgression';
+import { restoreManaTechnique } from '../src/data/skillSupport';
+import { rollFlyffDrops } from '../src/data/flyffEconomy';
+import { ITEM_BY_ID } from '../src/data/itemCatalog';
+import authoredSkills from '../src/data/finalJobSkills.json' with {type:'json'};
+import type { MuCharacter } from '../src/types/game';
 import type { HeroClass, MuItem, NpcDef } from '../src/types/game';
 
 const classes = Object.keys(classIdentity) as HeroClass[];
@@ -52,13 +57,13 @@ test('equipped previews, the blacksmith, and all event sets agree on class weapo
   for (const cls of classes) {
     const shop = npcStock(blacksmith,{classType:cls,sex:'male'},1);
     const weapons = shop.filter(item=>item.slot==='weapon');
-    assert.ok(weapons.length>=6);
+    assert.ok(weapons.length===10);
     for (const item of weapons) {
       const allowed = armamentClasses(itemModelFile(item));
       assert.ok(allowed?.includes(cls),item.name);
     }
     const sets = [...SHOP_SETS,...EVENT_SETS].filter(set=>set.cls===cls);
-    assert.equal(sets.length,18);
+    assert.equal(sets.length,20);
     for (const set of sets) {
       const weapon = set.pieces.find(item=>item.slot==='weapon')!;
       assert.deepEqual(armamentClasses(itemModelFile(weapon)),[cls],weapon.name);
@@ -66,6 +71,56 @@ test('equipped previews, the blacksmith, and all event sets agree on class weapo
       for (const sex of ['male','female'] as const) assert.ok(exists(armorModelFile(armor,sex)),armor.name);
     }
   }
+});
+
+test('shop, invasions and field rewards use separate collections and valid item artwork', () => {
+  const shopWeapons = new Set(SHOP_SETS.map(set=>itemModelFile(set.pieces.find(i=>i.slot==='weapon')!)));
+  const eventWeapons = new Set(EVENT_SETS.map(set=>itemModelFile(set.pieces.find(i=>i.slot==='weapon')!)));
+  assert.equal(shopWeapons.size,50);
+  assert.equal(eventWeapons.size,50);
+  assert.equal(shopWeapons.intersection(eventWeapons).size,0);
+  for (const file of [...shopWeapons,...eventWeapons]) assert.ok(exists(file),file);
+  const jewelry = [...SHOP_SETS,...EVENT_SETS].flatMap(set=>set.pieces.filter(i=>i.category==='jewelry'));
+  const models = jewelry.map(item=>itemModelFile(item));
+  assert.equal(new Set(models).size,300);
+  for (const model of models) {
+    assert.ok(exists(model),model);
+    assert.ok(exists(collectionIcon(model)),model);
+  }
+  assert.ok(ITEM_BY_ID.get('ascension-stellar-artisan-set-dl-0-weapon')?.dropExclusive);
+  const dropped = new Set<string>();
+  let state=1097;
+  const random=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/2**32);
+  for (const level of [3,27,48,78,99]) for(let i=0;i<2000;i++) {
+    for(const id of rollFlyffDrops({id:'fixture',name:'Fixture',level},random)) dropped.add(id);
+  }
+  for (const id of dropped) assert.ok(!ITEM_BY_ID.get(id)?.legend,`Common drop leaked: ${id}`);
+  for (const slot of ['weapon','armor','pendant','ring1','ring2']) {
+    assert.ok([...dropped].some(id=>ITEM_BY_ID.get(id)?.slot===slot),slot);
+  }
+});
+
+test('all ten mana techniques behave differently and original power clips stay inside their class', () => {
+  const signature = new Set<string>();
+  const owners = new Map<string,HeroClass>();
+  const hero = { hp:50,maxHp:200,sd:60,maxSd:200,mp:40,maxMp:200,ag:35,maxAg:200 } as MuCharacter;
+  for (const cls of classes) {
+    for (const f of ['male','female']) {
+      const raw = readFileSync(new URL(`../public/flyff-vagrant/personajes/${cls}/${cls}_${f}.glb`,import.meta.url));
+      const doc = JSON.parse(raw.subarray(20,20+raw.readUInt32LE(12)).toString());
+      for (const [idx,spec] of authoredSkills[cls].entries()) {
+        assert.equal(doc.animations.find((a:{name:string})=>a.name==='power_'+idx)?.extras.motion,spec.motion);
+        assert.ok(!owners.has(spec.motion) || owners.get(spec.motion)===cls,spec.motion);
+        owners.set(spec.motion,cls);
+      }
+    }
+    for (const skill of MU_SKILLS[cls].filter(s=>s.isBuff)) {
+      const effect = createSkillBuffEffect(skill,1);
+      assert.equal(effect.remainingSec,60);
+      signature.add(JSON.stringify([effect.bonus,restoreManaTechnique(hero,skill,1)]));
+    }
+  }
+  assert.equal(signature.size,10);
 });
 
 test('the wallet uses Madrigal artwork and previous offline duel codes still open', () => {

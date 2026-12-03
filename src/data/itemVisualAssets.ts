@@ -2,7 +2,7 @@ import { companionModel } from './companionGear';
 import supplies from '../../public/flyff-vagrant/supply-models.json' with { type: 'json' };
 import market from '../../public/flyff-vagrant/market-assets.json' with { type: 'json' };
 import library from '../../public/flyff-vagrant/equipo.json' with { type: 'json' };
-import { setArmament, artisanArmor, AURORA_WING_NAME } from './artisanEquipment';
+import { setArmament, artisanArmor, AURORA_WING_NAME, collectionVisual, fittedKnuckleModel } from './artisanEquipment';
 import { getAdminConfigSync } from '../services/adminConfigService';
 import { starterArmorModel } from './classIdentity';
 import type { ItemSlot } from '../types/game';
@@ -20,18 +20,25 @@ export function itemAssets(name: string): ItemAssets | undefined {
 }
 
 export function itemModelFile(item: Item): string | undefined {
+  const collection = collectionVisual(item);
+  if (collection) return collection;
   const direct = itemAssets(item.name)?.model;
-  if (direct) return direct;
+  if (direct) return fittedKnuckleModel(direct);
   const supply = Object.hasOwn(supplies,item.name) && supplies[item.name as keyof typeof supplies];
   if (supply) return supply;
   if (item.slot === 'pet') return companionModel(item.name) ?? 'monstruos/aibatt.glb';
   if (item.slot === 'pendant' || item.slot === 'ring1' || item.slot === 'ring2') {
     return item.slot === 'pendant' ? 'equipo/jewelry_pendant.glb' : 'equipo/jewelry_ring.glb';
   }
-  return setArmament(item.name) ?? (library.weapons as Record<string, string>)[item.name] ??
+  const armament = setArmament(item.name) ?? (library.weapons as Record<string, string>)[item.name];
+  return (armament && fittedKnuckleModel(armament)) ??
     (library.wings as Record<string, string>)[item.name] ??
     (item.slot === 'wings' ? getAdminConfigSync().items.wingCatalog.find((w: { name: string }) => w.name === item.name)?.glb ??
       (item.name === AURORA_WING_NAME ? 'equipo/wing_flyff-vagrant_feather.glb' : undefined) : undefined);
+}
+
+export function collectionIcon(file: string | undefined) {
+  return file?.startsWith('equipo/colecciones/') ? file.replace('equipo/','ui/').replace(/\.glb$/,'.svg') : undefined;
 }
 
 export function armorModelFile(item: Pick<Item, 'slot' | 'setName'>, sex: Sex): string | undefined {

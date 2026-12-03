@@ -1,0 +1,22 @@
+{
+  "DK": {
+    "armor": ["Mer06","Mer07","MerSet01","BlaSet03","BlaSet04","BlaSet05","BlaSet06","Kin01","Kin02","Kin03"],
+    "weapons": ["item_weaswoknocke","item_weaswolusika","item_weaswooval","item_weaswopricke","item_weaswosavage","item_weaswoseed","item_weaswosibak","item_weaswostrad","item_weaswosubbla","item_weaswozirkan"]
+  },
+  "DW": {
+    "armor": ["Mag06","Mag07","MagSet01","PsySet03","PsySet04","PsySet05","PsySet06","RinSet03","RinSet04","RinSet05"],
+    "weapons": ["item_weawaneruld","item_weawanfacus","item_weawanhollat","item_weawanlegendg","item_weawanlusika","item_weawanmerr","item_weawannefume","item_weawanopel","item_weawanpearl","item_weawansaint"]
+  },
+  "ELF": {
+    "armor": ["Acr06","Acr07","AcrSet01","Rag04","Rag05","RagSet03","RagSet04","RagSet05","RagSet06","JstSet04"],
+    "weapons": ["item_weabowdwarf","item_weabowiron","item_weabowlayere","item_weabowlegendg","item_weabowlusika","item_weabowmetal","item_weabowpericuum","item_weabowphioni","item_weabowragonat","item_weabowredwin"]
+  },
+  "DL": {
+    "armor": ["Ass02","Ass04","Ass05","Ass06","Ass07","AssSet01","Bil04","Bil05","BilSet03","BilSet04"],
+    "weapons": []
+  },
+  "MG": {
+    "armor": ["EleSet03","EleSet04","EleSet05","EleSet06","RinSet06","Mag06","Mag07","MagSet01","PsySet05","PsySet06"],
+    "weapons": ["item_weastadarkhi","item_weastadwarf","item_weastaego","item_weastafairel","item_weastahexago","item_weastajessy","item_weastaleafga","item_weastalegendg","item_weastalusika","item_weastamazeri"]
+  }
+}

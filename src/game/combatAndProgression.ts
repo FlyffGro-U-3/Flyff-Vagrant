@@ -1,4 +1,5 @@
 import { classDisplayName } from '../data/classIdentity';
+import { supportTechniques } from '../data/skillSupport.ts';
 import { MANA_DURATION_SECONDS } from './comboLoadout.ts';
 import { equippedGearBonuses } from '../data/flyffEconomy';
 import { MU_CLASSES, MU_SKILLS } from '../data/muSkillsAndClasses';
@@ -427,12 +428,15 @@ export function computeHeroDefenseMitigation(
 export function createSkillBuffEffect(skill: SkillDef, rank: number): ActiveEffect {
   const duration = MANA_DURATION_SECONDS;
   const strength = 10 + Math.ceil(rank / 2);
-  const bonus = skill.support === 'guard' ? {guard:strength} : skill.support === 'magic' ? {magic:strength} :
+  const technique = supportTechniques[skill.name];
+  const bonus = technique ? Object.fromEntries(Object.entries(technique.scales ?? {}).map(([key,value])=>
+    [key,Math.round(key==='speed'?Math.min(10, strength*value):strength*value)])) as ActiveEffect['bonus'] :
+    skill.support === 'guard' ? {guard:strength} : skill.support === 'magic' ? {magic:strength} :
     skill.support === 'haste' ? {speed:Math.min(10,strength)} : skill.support === 'heal' ? {} : {attack:strength};
   return {
     id: `buff-${skill.id}`, name: `${skill.shortName} Nv.${rank}`,kind:'buff', bonus,
-    statHint:bonus.guard ? `+${strength}% protección` : bonus.magic ? `+${strength}% magia y PM` :
-      bonus.attack ? `+${strength}% ataque` : bonus.speed ? `+${bonus.speed}% velocidad` : 'Recupera vida y escudo',
+    statHint:technique?.description ?? (bonus?.guard ? `+${strength}% protección` : bonus?.magic ? `+${strength}% magia y PM` :
+      bonus?.attack ? `+${strength}% ataque` : bonus?.speed ? `+${bonus.speed}% velocidad` : 'Recupera vida y escudo'),
     color: skill.colorHex,
     remainingSec: duration,
     totalSec: duration,

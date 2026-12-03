@@ -106,6 +106,13 @@ const jewelry = [
   base('mighteer', 'Mighteer+1', 60, 'ring1', 'jewelry', { minDmg: 100, maxDmg: 100 }),
   base('penzeru', 'Penzeru+1', 60, 'ring2', 'jewelry', { defense: 100 }),
 ];
+const fieldJewels = [
+  base('field_pendant_dawn','Colgante de las Praderas',2,'pendant','jewelry',{defense:4}),
+  base('field_ring_copper','Anillo de Cobre Labrado',5,'ring1','jewelry',{minDmg:3,maxDmg:5}),
+  base('field_pendant_coast','Colgante de Conchas de Bruma',42,'pendant','jewelry',{defense:22}),
+  base('field_ring_slate','Sello de Pizarra',65,'ring2','jewelry',{defense:34}),
+  base('field_pendant_ash','Colgante de Obsidiana en Bruto',80,'pendant','jewelry',{defense:48}),
+];
 const supplies = (id: string, name: string, recovery?: ShopItemDef['recovery']) =>
   base(id, name, 1, 'consumable', 'consumable', { recovery });
 const low = [
@@ -124,7 +131,7 @@ const high = [
 const card = supplies('element_card', 'Tarjeta de elemento');
 
 export const FLYFF_ECONOMY_CATALOG = [...commonLow, ...commonHigh, ...shop, spike, crystal, vampire, ...rimyth,
-  ...jewelry, ...low, ...high, card, base('heal_pack', 'Pociones duales HP/MP', 1, 'consumable', 'consumable',
+  ...jewelry, ...fieldJewels, ...low, ...high, card, base('heal_pack', 'Pociones duales HP/MP', 1, 'consumable', 'consumable',
     { recovery:{ hp:.28, mp:.25 }, quantity:100, vendorRoles:['potion','guard','blacksmith','magic','chaos_goblin'], fixedPrice:true, zenCost:1400 })];
 
 const legacyJewels = new Set(['bless', 'soul', 'life']);
@@ -144,12 +151,14 @@ export function rollFlyffDrops(monster: Pick<MonsterSpawnDef, 'id' | 'name' | 'l
     return drops;
   };
   if (!monster.isBoss) {
+    const fieldGear = [...common,...fieldJewels.filter(item=>(item.requiredLevel ?? 1)<=monster.level+5 &&
+      (monster.level<=60 || (item.requiredLevel ?? 1)>=60))];
     const resources = (monster.level <= 60 ? low : high).map(item => item.id);
     const configured = monster.drops?.filter(id => resources.includes(id) || legacyJewels.has(id) ||
       common.some(item => item.id === id));
     const eligible = (configured?.length ? configured : resources).filter(id => !jewels.includes(id));
     if (eligible.length && random() < .72) drops.push(pick(eligible));
-    if (common.length && random() < .04) drops.push(pick(common).id);
+    if (fieldGear.length && random() < .04) drops.push(pick(fieldGear).id);
     if (monster.level > 60 && random() < .006) drops.push(card.id);
     return withJewels();
   }

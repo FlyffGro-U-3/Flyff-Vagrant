@@ -94,13 +94,13 @@
     },
     {
       "name": "Stone Spike",
-      "motion": "SklMagWinCasting01",
+      "motion": "SklPsyPsychi02",
       "effect": "sfx_sklmagearspikes02",
       "sound": "pcskilll-spikestone1"
     },
     {
       "name": "Mental Sign",
-      "motion": "SklAssHeaCasting01",
+      "motion": "SklPsyPsychi03",
       "effect": "sfx_sklasschementalsign01",
       "sound": "pcskilll-mentalsign"
     },
@@ -112,7 +112,7 @@
     },
     {
       "name": "Ice Missile",
-      "motion": "SklMagWinCasting01",
+      "motion": "SklPsyPsychi02",
       "effect": "sfx_sklmagwaticemis02",
       "sound": "pcskilll-icemissile1"
     },
@@ -130,19 +130,19 @@
     },
     {
       "name": "Static Ball",
-      "motion": "SklMagWinCasting01",
+      "motion": "SklPsySquare02",
       "effect": "sfx_sklmagelelgtbal02",
       "sound": "pcskilll-lgtball1"
     },
     {
       "name": "Rock Crash",
-      "motion": "SklMagWinCasting01",
+      "motion": "SklPsySquare02",
       "effect": "sfx_sklmagrockcrash01",
       "sound": "pcskillm-rockcrash"
     },
     {
       "name": "Strongwind",
-      "motion": "SklMagWinCasting01",
+      "motion": "SklPsyPsychi03",
       "effect": "sfx_sklmagstrongwind02",
       "sound": "pcskillm-strongwind1"
     }
@@ -224,7 +224,7 @@
   "DL": [
     {
       "name": "Straight Punch",
-      "motion": "SklVagCleanHit",
+      "motion": "AtkAtk1-07",
       "effect": "sfx_sklassknutampinghole01",
       "sound": "pcskilld-tampinghole"
     },
@@ -236,7 +236,7 @@
     },
     {
       "name": "Burst Crack",
-      "motion": "SklVagCleanHit",
+      "motion": "SklAssBurstCrack",
       "effect": "sfx_sklassknuburstcrack01",
       "sound": "pcskilld-burstcrack"
     },

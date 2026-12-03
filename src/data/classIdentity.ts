@@ -27,6 +27,7 @@ export function starterArmorModel(setName: string | undefined, sex: 'male' | 'fe
 // Group current stock by the actual model; existing equipment stays usable.
 export function armamentClasses(file: string | undefined): readonly HeroClass[] | undefined {
   if (!file) return;
+  if (isFittedGauntlet(file)) return ['DL'];
   const kind = /\/item_wea([a-z]{3})/i.exec(file)?.[1]?.toLowerCase();
   switch (kind) {
     case 'swo': case 'swt': case 'axe': case 'axt': return ['DK'];
@@ -37,4 +38,8 @@ export function armamentClasses(file: string | undefined): readonly HeroClass[] 
     case 'che': return ['DL'];
     case 'yoy': return [];
   }
+}
+
+export function isFittedGauntlet(file: string) {
+  return /^equipo\/colecciones\/(?:tienda|invasion)-dl-\d+-weapon\.glb$/.test(file);
 }

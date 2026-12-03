@@ -1,6 +1,6 @@
 import { companionPortrait } from '../data/companionGear';
 import { artisanArmor, artisanWeapon } from '../data/artisanEquipment';
-import { armorModelFile, itemAssets, itemModelFile } from '../data/itemVisualAssets';
+import { armorModelFile, collectionIcon, itemAssets, itemModelFile } from '../data/itemVisualAssets';
 import { getAdminConfigSync } from '../services/adminConfigService';
 import type { ItemSlot } from '../types/game';
 import { useState, type CSSProperties } from 'react';
@@ -13,7 +13,7 @@ export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:Ite
   const file=itemModelFile(item);
   const armor = armorModelFile(item,sex) ?? armorModelFile(item,sex === 'male' ? 'female' : 'male');
   const key=(file || armor)?.split('/').pop()?.replace(/\.glb$/,'') || artisanWeapon(item.name)?.key;
-  const original = itemAssets(item.name)?.icon;
+  const original = collectionIcon(file) ?? itemAssets(item.name)?.icon;
   const src = (slot==='pet' && companionPortrait(item.name)) || (original ? './flyff-vagrant/' + original :
     ['ring1','ring2','pendant'].includes(slot) ? `./flyff-vagrant/ui/items/${slot}.webp` :
     key && `./flyff-vagrant/ui/items/${key}${armor && !file?'-'+slot:''}.webp`);

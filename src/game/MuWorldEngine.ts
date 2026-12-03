@@ -6,7 +6,7 @@ import { drawEventPieces, formatEquipmentName } from '../data/legendarySets';
 import type { EventDrop } from '../services/eventDrops';
 import { clipDuration, TAKEOFF_DURATION } from './content/WingClip';
 import { inviteNow } from '../services/inviteClock';
-import { itemAssets, itemModelFile, armorModelFile } from '../data/itemVisualAssets';
+import { itemAssets, itemModelFile, armorModelFile, collectionIcon } from '../data/itemVisualAssets';
 import { flightAltitude, flightTravelMultiplier, type FlightMode } from './flight';
 import { equippedGearBonuses, rollFlyffDrops } from '../data/flyffEconomy';
 import madrigalSites from '../data/madrigalSpawns.json';
@@ -1287,7 +1287,7 @@ export class MuWorldEngine {
     const sex = item?.sexFilter ?? this.heroStats?.sex ?? 'male';
     const walletVisual = kind in walletArt ? walletArt[kind as keyof typeof walletArt] : undefined;
     const model = item ? itemModelFile(item) ?? armorModelFile(item,sex) : kind !== 'zen' ? walletVisual?.model : undefined;
-    const icon = item ? itemAssets(item.name)?.icon ?? (item.recovery ? 'ui/hp_potion.png' : undefined) :
+    const icon = item ? collectionIcon(model) ?? itemAssets(item.name)?.icon ?? (item.recovery ? 'ui/hp_potion.png' : undefined) :
       walletVisual?.icon;
     const palette: Record<string,string> = {zen:'#e6bb53',bless:'#9973ef',soul:'#ed176d',life:'#f5bb38'};
     color = item?.recovery ? item.recovery.mp && !item.recovery.hp ? '#519bed' : '#d85560' : palette[kind] ?? color;

@@ -1,3 +1,4 @@
+import { restoreManaTechnique } from './data/skillSupport';
 import { movePersonalItem } from './db/dexieStore';
 import { canonicalPartyMana, PARTY_MANA_MS } from './services/partyMana';
 import { commitPowerTempo, powerCost, powerPoolCost, powerReserve, refreshPowerTempo, type PowerTempo } from './game/powerTempo';
@@ -791,7 +792,7 @@ export default function App() {
         if (winner!==syncRef.current?.peerId || character?.id!==roomCharacter.current || !character || !item)return;
         void claimEventPiece(character,drop.id,item).then(async saved=>{
           if (saved && charRef.current?.id===character.id) {
-            setItems(await getItemsForCharacter(character.id)); pushBanner(item.name+' · Invasión','#caff57');
+            setItems(await getItemsForCharacter(character.id)); pushBanner(item.name.endsWith(' · Invasión') ? item.name : item.name+' · Invasión','#caff57');
           }
         }).catch(()=>pushBanner('No se pudo guardar la pieza.','#f87171'));
       },
@@ -862,10 +863,7 @@ export default function App() {
           const effect={...createSkillBuffEffect(skill,1),expiresAt:Date.now()+PARTY_MANA_MS};
           buffRef.current=[...buffRef.current.filter(e=>e.id!==effect.id),effect];
           setActiveEffects(prev=>[...prev.filter(e=>e.id!==effect.id),effect]);
-          const replenish=(current:MuCharacter):MuCharacter=>({...current,
-            hp:skill.support==='heal'?Math.min(current.maxHp,current.hp+57):current.hp,
-            sd:skill.support==='heal'?Math.min(current.maxSd,current.sd+45):current.sd,
-            mp:skill.support==='magic'?Math.min(current.maxMp,current.mp+Math.round(current.maxMp*.101)):current.mp});
+          const replenish=(current:MuCharacter)=>restoreManaTechnique(current,skill,1);
           charRef.current=replenish(character);
           setCharacter(prev=>prev?.id===character.id ? replenish(prev) : prev);
           engineRef.current?.playPartyMana(sender.classType,skill);
@@ -1270,13 +1268,11 @@ export default function App() {
       let next = { ...prev, mp: Math.max(0,prev.mp-mpCost), ag: Math.max(0,prev.ag-agCost) };
       for (const skill of supports) {
         const rank = getSkillRank(prev, skill.id);
-        next = {
+        next = restoreManaTechnique({
           ...next,
-          mp: Math.min(prev.maxMp, Math.max(0,next.mp-powerPoolCost(skill,'mpCost')) + (skill.support === 'magic' ? Math.round(prev.maxMp*(.1+rank/1000)) : 0)),
+          mp: Math.max(0,next.mp-powerPoolCost(skill,'mpCost')),
           ag: Math.max(0,next.ag-powerPoolCost(skill,'agCost')),
-          hp: skill.support === 'heal' ? Math.min(prev.maxHp,next.hp+55+rank*2) : next.hp,
-          sd: skill.support === 'heal' ? Math.min(prev.maxSd,next.sd+45) : next.sd,
-        };
+        },skill,rank);
       }
       return next;
     };

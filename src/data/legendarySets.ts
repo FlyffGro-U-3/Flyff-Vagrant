@@ -1,4 +1,4 @@
-import { ARTISAN_CATALOG, EVENT_SET_SUFFIX, artisanWeapon } from './artisanEquipment.ts';
+import { ARTISAN_CATALOG, EVENT_SET_SUFFIX, artisanWeapon, invasionSetName } from './artisanEquipment.ts';
 import { companionSpecialty, wingSpecialty } from './companionGear.ts';
 import type { HeroClass, MuItem, ShopItemDef } from '../types/game.ts';
 
@@ -42,31 +42,35 @@ export function vendorEquipment(item: ShopItemDef): ShopItemDef {
       legendaryEffects(item.classFilter?.length===1 ? item.classFilter[0] : undefined, Math.floor((item.requiredLevel ?? 1)/20), false)};
 }
 
-function makeSet(cls:HeroClass, tier:number, event:boolean) {
+function makeSet(cls:HeroClass, tier:number, event:boolean, legacy = false) {
   const rarity = event ? 'excellent' : 'ancient';
   const pieces = ARTISAN_CATALOG.filter(i => i.id.startsWith(`artisan-set-${cls.toLowerCase()}-${tier % 10}-`));
   const suffix = event ? EVENT_SET_SUFFIX + (tier >= 10 ? ' Estelar' : '') : '';
-  const name = pieces[0].setName + suffix;
+  const baseName = pieces[0].setName;
+  const name = event && !legacy ? invasionSetName(cls,tier) : baseName + suffix;
   return {
     name, cls, tier, pieces: SET_SLOTS.map((slot,index) => {
       const item = pieces.find(x => x.slot === slot)!;
 
       return {
-        ...item, id:(event ? (tier >= 10 ? 'ascension-stellar-' : 'ascension-') : '')+item.id, name:item.name+suffix,
+        ...item, id:(event ? (legacy ? (tier >= 10 ? 'ascension-stellar-' : 'ascension-') : 'invasion-') : '')+item.id,
+        name: event && !legacy ? item.name.slice(0,-baseName.length)+name : item.name+suffix,
         setName:name, legend:event?'event':'npc', rarity, element:elements[tier], enhanceLevel:0,
         requiredLevel:Math.min(99,35 + tier * 10), attributeTotal: 1000+440*Math.min(tier,8),
         classFilter: slot==='weapon'||slot==='shield'?[cls]:undefined, sexFilter:undefined,
         ...legendaryEffects(cls,tier,event),
-        zenCost: event ? 0 : 3*(120_000 + 30_000 * tier + (index < 4 ? 18_000 : -12_000)),
+        zenCost: event ? 0 : 3*(120_000 + 30_000 * Math.min(5,tier) + (index < 4 ? 18_000 : -12_000)),
         fixedPrice:true, dropExclusive:event, vendorRoles:event?[]:['blacksmith','guard','magic'],
       } satisfies ShopItemDef;
     }),
   };
 }
-export const SHOP_SETS = families.flatMap(cls=>elements.slice(0,6).map((_,tier)=>makeSet(cls,tier,false)));
-export const EVENT_SETS = families.flatMap(cls=>elements.map((_,tier)=>makeSet(cls,tier,true)));
+export const SHOP_SETS = families.flatMap(cls=>elements.slice(0,10).map((_,tier)=>makeSet(cls,tier,false)));
+export const EVENT_SETS = families.flatMap(cls=>elements.slice(0,10).map((_,tier)=>makeSet(cls,tier,true)));
 export const EVENT_SET_ITEMS = EVENT_SETS.flatMap(s=>s.pieces);
-export const LEGENDARY_ITEMS_BY_ID = new Map([...SHOP_SETS.flatMap(s=>s.pieces),...EVENT_SET_ITEMS].map(item=>[item.id,item]));
+// Archived invasion IDs can still resolve older online drops and stored items.
+export const LEGACY_EVENT_ITEMS = families.flatMap(cls=>elements.flatMap((_,tier)=>makeSet(cls,tier,true,true).pieces));
+export const LEGENDARY_ITEMS_BY_ID = new Map([...SHOP_SETS.flatMap(s=>s.pieces),...EVENT_SET_ITEMS,...LEGACY_EVENT_ITEMS].map(item=>[item.id,item]));
 
 const legendByName = new Map([...LEGENDARY_ITEMS_BY_ID.values()].map(i=>[i.legend+':'+i.slot+':'+i.name,i]));
 export function refreshLegend(item:MuItem):MuItem {
@@ -91,7 +95,7 @@ export function drawEventPieces(random = Math.random) {
 }
 
 export function formatEquipmentName(item: Pick<MuItem,'legend'|'name'|'rarity'>) {
-  return item.legend==='event' ? item.name+' · Invasión' : item.name;
+  return item.legend==='event' && !item.name.endsWith(' · Invasión') ? item.name+' · Invasión' : item.name;
 }
 export function equipmentNameClass(item: Pick<MuItem,'legend'>) {
   return item.legend === 'event' ? 'legend-event' : item.legend === 'npc' ? 'legend-npc' : 'text-yellow-300';

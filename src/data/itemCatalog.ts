@@ -3,7 +3,7 @@ import { FLYFF_ECONOMY_CATALOG } from './flyffEconomy';
 import { ARTISAN_CATALOG } from './artisanEquipment';
 import { MU_SHOP_CATALOG } from './muWorldData';
 import { getAdminConfigSync } from '../services/adminConfigService';
-import { EVENT_SET_ITEMS, LEGENDARY_ITEMS_BY_ID } from './legendarySets.ts';
+import { EVENT_SET_ITEMS, LEGACY_EVENT_ITEMS, LEGENDARY_ITEMS_BY_ID } from './legendarySets.ts';
 import type { ShopItemDef } from '../types/game';
 
 const options = getAdminConfigSync()['item-options'].byItem ?? {};
@@ -19,4 +19,4 @@ export const ITEM_CATALOG = [...MU_SHOP_CATALOG, ...ARTISAN_CATALOG, ...FLYFF_EC
   if (typeof rule.excellentOpt === 'string') result.excellentOpt = rule.excellentOpt;
   return result;
 });
-export const ITEM_BY_ID = new Map(ITEM_CATALOG.map(item => [item.id, item]));
+export const ITEM_BY_ID = new Map([...ITEM_CATALOG,...LEGACY_EVENT_ITEMS].map(item => [item.id, item]));
