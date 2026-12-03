@@ -53,9 +53,10 @@ test('Workbox includes every gameplay file and the current revision of each corr
     }
     return new RegExp(`(?:"url"|url)\\s*:\\s*"${escaped}"`).test(worker);
   };
-  for (const dir of ['flyff-vagrant', 'openmu', 'models', 'ADMIN']) {
+  assert.ok(!readdirSync('dist').includes('openmu'), 'Former jewel assets should not ship');
+  for (const dir of ['flyff-vagrant', 'models', 'ADMIN']) {
     for (const file of readdirSync(`dist/${dir}`, { recursive: true, withFileTypes: true })) {
-      if (!file.isFile() || !/\.(glb|json|png|webp|f32|u8|wav|mp3|ogg)$/.test(file.name)) continue;
+      if (!file.isFile() || !/\.(glb|json|png|webp|svg|f32|u8|wav|mp3|ogg)$/.test(file.name)) continue;
       const path = `${file.parentPath}/${file.name}`.slice('dist/'.length);
       assert(hasEntry(path), `Not cached: ${path}`);
     }

@@ -1,4 +1,5 @@
 import { POWER_COOLDOWN_MS } from '../game/powerTempo.ts';
+import { classIdentity } from './classIdentity.ts';
 import { comboSkills } from '../game/comboLoadout.ts';
 import { supportDescriptions, supportSlots } from './skillSupport.ts';
 import { combatReach } from '../game/huntingRules.ts';
@@ -33,7 +34,7 @@ export interface MuClassMeta {
 export const MU_CLASSES: MuClassMeta[] = [
   {
     id: 'DK',
-    name: 'Slayer',
+    name: classIdentity.DK.title,
     role: 'Especialista en espadas: encadena golpes cercanos y refuerza su ataque.',
     color: '#d96b53',
     baseStr: 28,
@@ -46,7 +47,7 @@ export const MU_CLASSES: MuClassMeta[] = [
   },
   {
     id: 'DW',
-    name: 'Mentalist',
+    name: classIdentity.DW.title,
     role: 'Lanza magia psíquica a distancia; usa PM para controlar el combate y protegerse.',
     color: '#60a5fa',
     baseStr: 18,
@@ -59,7 +60,7 @@ export const MU_CLASSES: MuClassMeta[] = [
   },
   {
     id: 'ELF',
-    name: 'Crackshooter',
+    name: classIdentity.ELF.title,
     role: 'Arquero a distancia con flechas elementales, disparos rápidos y apoyo.',
     color: '#4ade80',
     baseStr: 20,
@@ -72,7 +73,7 @@ export const MU_CLASSES: MuClassMeta[] = [
   },
   {
     id: 'DL',
-    name: 'Force Master',
+    name: classIdentity.DL.title,
     role: 'Combate con puños a corta distancia; combina fuerza, refuerzos y curación.',
     color: '#c084fc',
     baseStr: 26,
@@ -85,8 +86,8 @@ export const MU_CLASSES: MuClassMeta[] = [
   },
   {
     id: 'MG',
-    name: 'Arcanist',
-    role: 'Alterna golpes cercanos con hechizos elementales a distancia que consumen PM.',
+    name: classIdentity.MG.title,
+    role: 'Usa báculos para alternar golpes cercanos con hechizos elementales a distancia.',
     color: '#fbbf24',
     baseStr: 26,
     baseAgi: 24,

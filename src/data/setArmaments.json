@@ -12,18 +12,6 @@
     "equipo/item_weaswocomet.glb"
   ],
   "MG": [
-    "equipo/item_weaswocrystal.glb",
-    "equipo/item_weaswodwarf.glb",
-    "equipo/item_weaswofairli.glb",
-    "equipo/item_weaswofireis.glb",
-    "equipo/item_weaswogemini.glb",
-    "equipo/item_weaswohansel.glb",
-    "equipo/item_weaswojaim.glb",
-    "equipo/item_weaswokarmel.glb",
-    "equipo/item_weaswokehin.glb",
-    "equipo/item_weaswokhaica.glb"
-  ],
-  "DW": [
     "equipo/item_weastaancient.glb",
     "equipo/item_weastaangel.glb",
     "equipo/item_weastaangeli.glb",
@@ -34,6 +22,18 @@
     "equipo/item_weastacron.glb",
     "equipo/item_weastacrosse.glb",
     "equipo/item_weastacrystal.glb"
+  ],
+  "DW": [
+    "equipo/item_weawanancient.glb",
+    "equipo/item_weawanangel.glb",
+    "equipo/item_weawanaurora.glb",
+    "equipo/item_weawanblackw.glb",
+    "equipo/item_weawanbloody2.glb",
+    "equipo/item_weawancrystal.glb",
+    "equipo/item_weawandazzle.glb",
+    "equipo/item_weawandivine.glb",
+    "equipo/item_weawandwarf.glb",
+    "equipo/item_weawaneclips.glb"
   ],
   "ELF": [
     "equipo/item_weabowancient.glb",
@@ -48,16 +48,16 @@
     "equipo/item_weabowdarkne.glb"
   ],
   "DL": [
-    "equipo/item_weawanancient.glb",
-    "equipo/item_weawanangel.glb",
-    "equipo/item_weawanaurora.glb",
-    "equipo/item_weawanblackw.glb",
-    "equipo/item_weawanbloody2.glb",
-    "equipo/item_weawancrystal.glb",
-    "equipo/item_weawandazzle.glb",
-    "equipo/item_weawandivine.glb",
-    "equipo/item_weawandwarf.glb",
-    "equipo/item_weawaneclips.glb"
+    "equipo/item_weaknucram.glb",
+    "equipo/item_weaknuspeck.glb",
+    "equipo/item_weaknubeetle.glb",
+    "equipo/item_weaknusledge.glb",
+    "equipo/item_weaknuazuma.glb",
+    "equipo/item_weaknuscalem.glb",
+    "equipo/item_weaknuredorn.glb",
+    "equipo/item_weaknusamure.glb",
+    "equipo/item_weaknunecryn.glb",
+    "equipo/item_weaknucrossa.glb"
   ],
   "shield": [
     "equipo/item_armshibuckle.glb",

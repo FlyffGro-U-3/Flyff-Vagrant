@@ -54,7 +54,7 @@ function TradeItemDetails({item,sex,onClose}:{item:MuItem;sex:MuCharacter['sex']
       <ItemPortrait item={item} sex={sex}/>
       <div className="min-w-0 flex-1 break-words">
         <h3 className={'font-bold '+equipmentNameClass(item)}>{tradeItemName(item)}</h3>
-        <p>{item.legend==='npc'?'Legendario':item.legend==='event'?'Exelents':typeof item.rarity==='string'?item.rarity:''}
+        <p>{item.legend==='npc'?'Legendario':item.legend==='event'?'Equipo de invasión':typeof item.rarity==='string'?item.rarity:''}
           {item.setName ? ' · Set: '+item.setName : ''}{typeof item.element==='string' ? ' · '+item.element : ''}</p>
       </div>
       <button type="button" aria-label="Cerrar detalles" className="realm-button min-h-8 min-w-8" onClick={onClose}>×</button>
@@ -125,12 +125,12 @@ export function TradeWindow({trade,me,partner,items,sex,zen,send}:{trade:TradeVi
       <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain p-2 sm:p-3">
         <section aria-label="Mesa de intercambio" className="rounded-lg border border-slate-600 bg-slate-900/45 p-2">
           <h3 className="mb-1 text-sm font-bold text-amber-200">Mesa de intercambio</h3>
-          <p className="mb-2 text-xs text-slate-300">Solo se comparten los objetos y el Zen que coloques en la oferta. Toca un objeto para ver sus detalles.</p>
+          <p className="mb-2 text-xs text-slate-300">Solo se comparten los objetos y el Penya que coloques en la oferta. Toca un objeto para ver sus detalles.</p>
           <div className="grid grid-cols-2 gap-2">
             {([{source:'mine',title:'Tu oferta',basket:visibleMine,player:me},{source:'theirs',title:`Oferta de ${partner}`,basket:theirs,player:trade.players[1-index]}] as const).map(({source,title,basket,player})=>
               <section key={source} aria-label={title} className={'min-w-0 rounded border bg-slate-950/40 p-1.5 '+(trade.ready.includes(player)?'border-emerald-400':'border-slate-600')}>
                 <h4 className="break-words text-sm font-semibold text-sky-100">{title}</h4>
-                <p className="text-xs text-amber-200">{basket.zen.toLocaleString('es')} Zen</p>
+                <p className="text-xs text-amber-200">{basket.zen.toLocaleString('es')} Penya</p>
                 <p role="status" className={trade.ready.includes(player)?'rounded bg-emerald-900/65 px-1 text-xs font-bold text-emerald-200':'text-xs text-slate-300'}>
                   {trade.ready.includes(player)?source==='mine'?'✓ Aceptaste':'✓ '+partner+' aceptó':'Aún sin aceptar'}
                 </p>
@@ -157,14 +157,14 @@ export function TradeWindow({trade,me,partner,items,sex,zen,send}:{trade:TradeVi
             </li>)}
           </ul> : <p className="text-xs text-slate-300">Tu inventario está vacío.</p>}
           <div className="flex flex-wrap items-end gap-2 pt-1">
-            <label className="min-w-32 flex-1 text-xs">Zen (hasta 1 millón)
+            <label className="min-w-32 flex-1 text-xs">Penya (hasta 1 millón)
               <input inputMode="numeric" disabled={!editing} className="block w-full rounded bg-slate-950/75 p-2 text-base" placeholder="Cantidad" value={amount}
                 onChange={e=>setAmount(e.target.value.replace(/\D/g,'').slice(0,7))}/>
             </label>
             <button disabled={numeric===offeredZen||!validZen||!editing} className="realm-button min-h-10 p-2 text-sm disabled:opacity-50"
-              onClick={()=>setOfferedZen(numeric)}>Colocar Zen</button>
+              onClick={()=>setOfferedZen(numeric)}>Colocar Penya</button>
           </div>
-          {(!valid||!validZen) && <p role="status" className="text-xs text-rose-200">Revisa el Zen disponible o retira objetos de la oferta.</p>}
+          {(!valid||!validZen) && <p role="status" className="text-xs text-rose-200">Revisa el Penya disponible o retira objetos de la oferta.</p>}
         </section>
       </div>
       <footer className="shrink-0 space-y-1 border-t border-slate-700 bg-slate-950/65 px-3 py-2">

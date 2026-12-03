@@ -24,39 +24,39 @@
     "Psy05"
   ],
   "ELF": [
-    "Kin01",
-    "Rin01",
-    "Kin02",
-    "Rin02",
-    "Kin03",
-    "Rin03",
-    "Kin04",
-    "Rin04",
-    "Kin05",
-    "Rin05"
-  ],
-  "DL": [
     "Acr01",
-    "Jst01",
+    "Rag01",
     "Acr02",
-    "Jst02",
+    "Rag02",
     "Acr03",
-    "Jst03",
+    "Rag03",
     "Acr04",
     "Jst04",
     "Acr05",
     "Jst05"
   ],
+  "DL": [
+    "Ass01",
+    "Bil01",
+    "Ass03",
+    "Bil02",
+    "Rin01",
+    "Bil03",
+    "Rin02",
+    "Rin03",
+    "Rin04",
+    "Rin05"
+  ],
   "MG": [
     "Ele01",
-    "Bla01",
+    "Mag03",
     "Ele02",
-    "Bla02",
+    "Mag04",
     "Ele03",
-    "Bla03",
+    "Mag05",
     "Ele04",
-    "Bla04",
+    "Mag02",
     "Ele05",
-    "Bla05"
+    "Mag01"
   ]
 }

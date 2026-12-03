@@ -1,11 +1,12 @@
+import { walletArt } from '../data/walletArt';
+import { classDisplayName } from '../data/classIdentity';
 import { equipmentNameClass, formatEquipmentName } from '../data/legendarySets';
 import { equipmentLifeOptions } from '../data/jewelForge';
 import { liveQuery } from 'dexie';
 import { isBeltSupply } from '../data/supplyBelt';
 import { PERSONAL_BAG_LIMIT, readVault, type VaultSelection } from '../db/dexieStore';
 import { canEquip, equipmentRequirements } from '../data/equipmentRules';
-import type { WalletKey } from '../types/game';
-const walletKeys: WalletKey[] = ['zen','bless','soul','life'];
+const walletKeys = ['zen','bless','soul','life'] as const;
 import { forgeSlots, lifeOptions, recipe } from '../data/jewelForge';
 import { previewModelFile, itemAssets } from '../data/itemVisualAssets';
 import { ShopModel } from './ShopModel';
@@ -193,7 +194,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
         <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#231912] via-[#191d2b] to-[#121622] border-b border-amber-700/60">
           <div>
             <h2 className="font-display text-sm sm:text-base font-bold text-amber-300">
-              Inventario (V) · {character.name} ({character.classType} Nv.{character.level})
+              Inventario (V) · {character.name} ({classDisplayName(character.classType)} Nv.{character.level})
             </h2>
           </div>
           <button type="button" onClick={onOpenStats} className="ml-auto text-xs text-amber-200 p-2">
@@ -231,8 +232,8 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
           {tab === 'Personaje' && <div className="md:col-span-7 inventory-tray native-doll rounded-lg p-3">
             <div>
               <div className="text-[11px] font-semibold text-amber-300/90 mb-2 text-center">
-                Equipo + Joyería + Mascota ({character.classType})
-                <span className="mt-1 block text-amber-200 text-xs">{walletKeys.map(k=>k[0].toUpperCase()+k.slice(1)+': '+character[k].toLocaleString()).join(' · ')}</span>
+                Equipo + Joyería + Mascota ({classDisplayName(character.classType)})
+                <span className="mt-1 block text-amber-200 text-xs">{walletKeys.map(k=>walletArt[k].label+': '+character[k].toLocaleString()).join(' · ')}</span>
               </div>
               <div className="grid grid-cols-2 gap-2">
               <div className="grid grid-cols-3 grid-rows-4 gap-1.5" aria-label="Equipo puesto">
@@ -294,11 +295,11 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
               <div className="flex flex-wrap gap-2 mb-2">{walletKeys.map(key=>{
                 const qty = tab==='Baúl' ? vault.wallet[key] ?? 0 : character[key];
                 return <span key={key} className="inline-flex items-center gap-1"><button disabled={!qty} title={tab==='Baúl' ? 'Retirar pila' : 'Depositar pila'} onClick={()=>onVault({currency:key},tab!=='Baúl')} className="realm-button px-2 py-1 text-xs">
-                  <img className="inline-block w-6 h-6" src={'./flyff-vagrant/ui/items/'+(key==='zen'?'zen':'jewel-'+key)+'.webp'} alt=""/> {key} +{qty}
-                </button><button aria-label={'Ver '+key+' en 3D'} aria-expanded={previewId===key}
+                  <img className="inline-block w-6 h-6" src={'./flyff-vagrant/'+walletArt[key].icon} alt=""/> {walletArt[key].label} +{qty}
+                </button><button aria-label={'Ver '+walletArt[key].label+' en 3D'} aria-expanded={previewId===key}
                   className="text-xs text-sky-300" onClick={()=>setPreviewId(previewId===key ? null : key)}>3D</button></span>})}</div>
-              {walletKeys.map(key => previewId === key && <ShopModel key={key} item={{id:key,name:key,slot:'consumable',setName:'',enhanceLevel:0}}
-                file={key==='zen'?'supplies/zen.glb':'../openmu/models/drop_'+key+'.glb'}/>)}
+              {walletKeys.map(key => previewId === key && <ShopModel key={key} item={{id:key,name:walletArt[key].label,slot:'consumable',setName:'',enhanceLevel:0}}
+                file={walletArt[key].model}/>)}
               {lastPage>0 && <div className="flex gap-3 text-xs pb-2">
                 <button disabled={!activePage} onClick={()=>setPage(activePage-1)}>← Anterior</button>
                 {activePage+1} / {lastPage+1}
@@ -353,7 +354,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                     {formatEquipmentName(selectedItem)} +{selectedItem.slot==='consumable' ? selectedItem.quantity ?? 1 : selectedItem.enhanceLevel}
                   </div>
                   <span className="text-[11px] font-mono-tabular text-slate-400">
-                    {selectedItem.isEquipped ? 'Equipado' : tab === 'Baúl' ? 'En baúl' : tab==='Personaje'?'Bolsa personal':'En recolección'} · {selectedItem.legend==='npc'?'LEGENDARIO':selectedItem.legend==='event'?'EXELENTS':selectedItem.rarity.toUpperCase()}
+                    {selectedItem.isEquipped ? 'Equipado' : tab === 'Baúl' ? 'En baúl' : tab==='Personaje'?'Bolsa personal':'En recolección'} · {selectedItem.legend==='npc'?'LEGENDARIO':selectedItem.legend==='event'?'DE INVASIÓN':selectedItem.rarity.toUpperCase()}
                   </span>
                 </div>
 
@@ -381,7 +382,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                     key={t} type="button" className="realm-button p-2 text-sm" disabled={economyBusy}
                     onClick={()=>void dropItem(selectedItem,tab,t)}>Mover a {t}</button>)}
                 </div>
-                {tab !== 'Baúl' && <><button onClick={onRepair} className="min-h-[40px] rounded bg-emerald-900 px-3 text-sm">Reparar equipo · 1 Zen por punto</button>
+                {tab !== 'Baúl' && <><button onClick={onRepair} className="min-h-[40px] rounded bg-emerald-900 px-3 text-sm">Reparar equipo · 1 Penya por punto</button>
                 <div className="flex items-center gap-1.5 pt-1 flex-wrap">
                   {selectedItem.recovery && <button onClick={() => onUse(selectedItem.id)}
                     className="min-h-[40px] rounded bg-emerald-800 px-3 text-sm">Usar poción</button>}
@@ -400,7 +401,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                     className="min-h-[40px] px-3 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5" />
-                    +Bless
+                    +Bendición
                   </button>
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'soul')}
@@ -408,7 +409,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                     className="min-h-[40px] px-3 rounded-lg bg-pink-700 hover:bg-pink-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5" />
-                    {selectedItem.enhanceLevel >= 9 && selectedItem.enhanceLevel < 13 ? `+${selectedItem.enhanceLevel+1}: ${selectedItem.enhanceLevel-7} Soul + ${selectedItem.enhanceLevel-7} Bless + ${selectedItem.enhanceLevel-8} Life` : '+Soul'}
+                    {selectedItem.enhanceLevel >= 9 && selectedItem.enhanceLevel < 13 ? `+${selectedItem.enhanceLevel+1}: ${selectedItem.enhanceLevel-7} Alma + ${selectedItem.enhanceLevel-7} Bendición + ${selectedItem.enhanceLevel-8} Vida` : '+Alma'}
                   </button>
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'life')}
@@ -416,7 +417,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                     className="min-h-[40px] px-3 rounded-lg bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Gem className="w-3.5 h-3.5" />
-                    +Life
+                    +Vida
                   </button>
 
                 </div></>}

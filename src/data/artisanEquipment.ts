@@ -3,6 +3,7 @@ import families from './setFamilies.json' with {type:'json'};
 import armaments from './setArmaments.json' with {type:'json'};
 import type { HeroClass, ShopItemDef, ItemSlot, NpcDef } from '../types/game.ts';
 import type { MonsterElement } from './bestiary.ts';
+import { classIdentity } from './classIdentity.ts';
 
 const classes = ['DK','DW','ELF','DL','MG'] as const;
 const classCraft = {
@@ -25,7 +26,14 @@ export type ArtisanWeapon = {
 
 const weapons = new Map<string, ArtisanWeapon>();
 const armamentPaths = new Map<string,string>();
-export const setArmament = (name: string) => armamentPaths.get(name.replace(/ · Ascensión(?: Estelar)?$/, ''));
+const formerWeaponNames = new Map<string, string>();
+const eventSuffix = / · Ascensión(?: Estelar)?$/;
+export function canonicalArtisanName(name: string) {
+  const base = name.replace(eventSuffix, '');
+  const replacement = formerWeaponNames.get(base);
+  return replacement ? replacement + name.slice(base.length) : name;
+}
+export const setArmament = (name: string) => armamentPaths.get(canonicalArtisanName(name).replace(eventSuffix, ''));
 const armor = new Map<string, { base: string; color: number }>();
 export const ARTISAN_CATALOG: ShopItemDef[] = [];
 const armorSlots: [ItemSlot,string][] = [
@@ -34,13 +42,19 @@ const armorSlots: [ItemSlot,string][] = [
 
 for (const [c, classType] of classes.entries()) {
   const spec = classCraft[classType];
+  const { title, armament } = classIdentity[classType];
+  const weaponName = (description: string) => {
+    const name = `${armament} ${description}`;
+    if (spec.weapon !== armament) formerWeaponNames.set(`${spec.weapon} ${description}`, name);
+    return name;
+  };
   const vendors: NpcDef['role'][] = spec.vendor === 'blacksmith' ? ['blacksmith'] : [spec.vendor,'blacksmith'];
   for (const [origin, metal] of [['Madrigal',0xcbb967], ['Darkon',0x7f91ad]] as const) {
     for (let variant = 0; variant < 20; variant++) {
       const [finish, trim, element] = finishes[variant % finishes.length];
       const style = (variant + (origin === 'Darkon' ? 2 : 0)) % 5;
       const key = `artisan-${classType.toLowerCase()}-${origin.toLowerCase()}-${variant+1}`;
-      const label = `${spec.weapon} ${finish} ${variant < 10 ? 'Viajera' : 'Real'} · ${origin}`;
+      const label = weaponName(`${finish} ${variant < 10 ? 'Viajera' : 'Real'} · ${origin}`);
       // NPC portrait, shop preview and equipped weapon share this textured mesh.
       const models = armaments[classType];
       armamentPaths.set(label, models[(variant + (origin === 'Darkon' ? 5 : 0)) % models.length]);
@@ -57,8 +71,7 @@ for (const [c, classType] of classes.entries()) {
   const moods = ['del Alba', 'del Viento', 'de la Guardia', 'de la Vigilia', 'del Coral', 'del Sol', 'de la Escarcha', 'del Ocaso', 'del Eclipse', 'de las Estrellas'];
   for (let i = 0; i < moods.length; i++) {
     const guild = i < 4 ? 'Madrigal' : 'Darkon';
-    const profession=({DK:'Slayer',DW:'Mentalist',ELF:'Crackshooter',DL:'Force Master',MG:'Arcanist'})[classType];
-    const setName = `${profession} ${moods[i]} · ${guild}`;
+    const setName = `${title} ${moods[i]} · ${guild}`;
     armor.set(setName, { base: families[classType][i], color: finishes[(c*3+i*2)%finishes.length][1] });
     for (const [slot, piece] of armorSlots) {
       const heavy = slot === 'armor' || slot === 'pants';
@@ -72,11 +85,11 @@ for (const [c, classType] of classes.entries()) {
     }
     const id = `artisan-set-${classType.toLowerCase()}-${i}`;
     const [finish, trim, element] = finishes[(c * 3 + i * 2) % finishes.length];
-    const main = `${spec.weapon} ${setName}`;
+    const main = weaponName(setName);
     armamentPaths.set(main, armaments[classType][i]);
     armamentPaths.set('Escudo '+setName, armaments.shield[i]);
     weapons.set(main, { key: id, label: finish, classType, metal: 0xaabbd0, trim, element, style: i % 5, length: 0.9 + i * 0.035 });
-    for (const [slot, label] of [['weapon', spec.weapon], ['shield','Escudo'], ['pendant', 'Collar'], ['ring1', 'Anillo'], ['ring2', 'Sello']] as const) {
+    for (const [slot, label] of [['weapon', armament], ['shield','Escudo'], ['pendant', 'Collar'], ['ring1', 'Anillo'], ['ring2', 'Sello']] as const) {
       ARTISAN_CATALOG.push({
         id: `${id}-${slot}`, slot, name: `${label} ${setName}`, setName,
         category: slot === 'weapon' ? 'weapon' : slot === 'shield' ? 'armor' : 'jewelry', rarity: i >= 3 ? 'excellent' : 'normal',
@@ -105,7 +118,7 @@ ARTISAN_CATALOG.push({
 });
 
 export const EVENT_SET_SUFFIX = ' · Ascensión';
-export function artisanWeapon(name?: string) { return name ? weapons.get(name.replace(/ · Ascensión(?: Estelar)?$/, '')) : undefined; }
+export function artisanWeapon(name?: string) { return name ? weapons.get(canonicalArtisanName(name).replace(eventSuffix, '')) : undefined; }
 export function artisanArmor(name?: string) {
   if (!name) return;
   const base = armor.get(name.replace(/ · Ascensión(?: Estelar)?$/, ''));

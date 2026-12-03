@@ -395,7 +395,7 @@ export default function App() {
   }, []);
 
   // The installed app and a browser tab may already be open on the same
-  // IndexedDB. Read items and Zen together so a sale appears atomically.
+  // IndexedDB. Read items and Penya together so a sale appears atomically.
   const inventoryCharacterId = character?.id;
   useEffect(() => {
     if (!inventoryCharacterId) return;
@@ -464,7 +464,7 @@ export default function App() {
         bonusZen += ach.rewardZen;
         bonusBless += ach.rewardBless;
         bonusSkillPts += ach.rewardSkillPoints;
-        pushBanner(`Logro: ${ach.title} (+${ach.rewardZen} Zen, +${ach.rewardSkillPoints} SkillPt)`, '#34d399');
+        pushBanner(`Logro: ${ach.title} (+${ach.rewardZen} Penya, +${ach.rewardSkillPoints} SkillPt)`, '#34d399');
       }
       const saved = await updateCharacter({
         ...charObj,
@@ -791,7 +791,7 @@ export default function App() {
         if (winner!==syncRef.current?.peerId || character?.id!==roomCharacter.current || !character || !item)return;
         void claimEventPiece(character,drop.id,item).then(async saved=>{
           if (saved && charRef.current?.id===character.id) {
-            setItems(await getItemsForCharacter(character.id)); pushBanner(item.name+' · Exelents','#caff57');
+            setItems(await getItemsForCharacter(character.id)); pushBanner(item.name+' · Invasión','#caff57');
           }
         }).catch(()=>pushBanner('No se pudo guardar la pieza.','#f87171'));
       },
@@ -830,7 +830,7 @@ export default function App() {
         if (charRef.current?.id===current.id) setCharacter(saved);
         await upsertEventSession({id:`sess-${room.code}`,sessionCode:room.code,eventType:reward.eventType,
           hostName:room.hostName,transportMode:room.transport,startedAt:new Date().toISOString(),endedAt:null,
-          wavesCleared:reward.wave,bossDefeated:true,lootSummary:`+${reward.zenBonus} Zen`});
+          wavesCleared:reward.wave,bossDefeated:true,lootSummary:`+${reward.zenBonus} Penya`});
         setEventHistory(await getEventSessions());
       },
       onChat:(name,text,peerId)=>{
@@ -1050,7 +1050,7 @@ export default function App() {
           zen: c.zen + zen,
           kills: c.kills + 1,
         }, itemsRef.current);
-        if (invasion) pushBanner(`${invasion.name}: +${zen.toLocaleString()} Zen · +${nextLevel-c.level} niveles · +${invasion.points} puntos`, '#fbcf69');
+        if (invasion) pushBanner(`${invasion.name}: +${zen.toLocaleString()} Penya · +${nextLevel-c.level} niveles · +${invasion.points} puntos`, '#fbcf69');
         charRef.current = updated;
         setCharacter(updated);
         const saved = normalizeCharacterRecord(await updateCharacter(updated,zen));
@@ -1529,7 +1529,7 @@ export default function App() {
     const mapCfg = getMapById(mapId);
     if (character.level<unlockLevel[mapId]) {pushBanner('Se abre en el nivel '+unlockLevel[mapId], '#fbbf24');return;}
     if (character.zen < mapCfg.warpZen) {
-      pushBanner(`Necesitas ${mapCfg.warpZen.toLocaleString()} Zen para viajar a ${mapCfg.name}`, '#f87171'); return;
+      pushBanner(`Necesitas ${mapCfg.warpZen.toLocaleString()} Penya para viajar a ${mapCfg.name}`, '#f87171'); return;
     }
     setLoadingScene({art:'viaje', label:'Viajando a ' + mapCfg.name});
     worldLoadRef.current = true; setWorldLoading(true);
@@ -1749,7 +1749,7 @@ export default function App() {
     setSyncMessage(
       posted
         ? `Desafío ${challenge.challengerName} publicado en la red (${transport.toUpperCase()}) y listo para duelos asíncronos.`
-        : `Desafío generado offline (${transport.toUpperCase()}). Usa el token MUDUEL1 para compartir por Bluetooth o Wi-Fi.`,
+        : `Desafío generado offline (${transport.toUpperCase()}). Comparte el código del duelo por Bluetooth o Wi-Fi.`,
     );
   };
 
@@ -1772,7 +1772,7 @@ export default function App() {
       role: 'host',
       direction: 'duel_reward',
       itemId: result.id,
-      itemName: `${result.won ? 'Victoria' : 'Participación'} (+${result.rewardZen.toLocaleString()} Zen)`,
+      itemName: `${result.won ? 'Victoria' : 'Participación'} (+${result.rewardZen.toLocaleString()} Penya)`,
       itemSnapshotJson: JSON.stringify(result),
       status: 'committed',
       createdAt: result.createdAt,
@@ -1793,14 +1793,14 @@ export default function App() {
     setLastDuelResult(result);
     syncRef.current?.sendDuelCompleted(result);
     soundSynth.playForge(result.won);
-    setSyncMessage(`${result.summary} · +${result.rewardZen.toLocaleString()} Zen guardado en IndexedDB.`);
+    setSyncMessage(`${result.summary} · +${result.rewardZen.toLocaleString()} Penya guardado en IndexedDB.`);
     await checkAndGrantAchievements(updatedChar, items, nextLedger.length, eventHistory.length);
   };
 
   const handleFightAsyncDuelToken = async (token: string, transport: TransportMode) => {
     const parsed = decodeDuelToken(token);
     if (!parsed) {
-      setSyncMessage('Token de duelo inválido. Asegúrate de copiar el código completo MUDUEL1:...');
+      setSyncMessage('Código de duelo inválido. Copia el código completo.');
       return;
     }
     await executeDuelAgainstChallenge(parsed, transport);
@@ -1820,7 +1820,7 @@ export default function App() {
     if(!character||!set||activeNpc?.role!=='blacksmith'||activeNpc.stock)return;
     const updated=await buyShopSet(character,set.pieces);
     if(charRef.current?.id!==character.id)return;
-    if(!updated){setNpcStatusMessage('Zen insuficiente para comprar el set completo.');return;}
+    if(!updated){setNpcStatusMessage('Penya insuficiente para comprar el set completo.');return;}
     setCharacter(updated); setItems(await getItemsForCharacter(character.id));
     setNpcStatusMessage('Compraste '+name+' (+0). Las diez piezas están en tu inventario.');
   });

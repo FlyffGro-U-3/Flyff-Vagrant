@@ -93,8 +93,10 @@ for (const appearance of HERO_APPEARANCES) {
 }
 
 for (const frame of ['WndInventory','WndInventory3D']) await asset('ui/'+frame+'.png');
-assert.deepEqual((await readdir(new URL('openmu/models/',publicRoot))).sort(), ['drop_bless.glb','drop_life.glb','drop_soul.glb']);
-for (const jewel of ['bless','soul','life']) await glb('../openmu/models/drop_'+jewel+'.glb');
+for (const jewel of ['bless','soul','life']) {
+  await glb('supplies/jewel-'+jewel+'.glb');
+  await asset('ui/items/jewel-'+jewel+'.svg');
+}
 const supplies = await readJSON('supply-models.json');
 for (const [name, path] of Object.entries(supplies)) {
   const doc = await glb(path);
@@ -141,7 +143,7 @@ for (const w of wingCatalog) {
 }
 const pet=await glb('equipo/pet_angel_white.glb');
 assert(pet.images.length && pet.animations.some(a=>a.name==='stand'));
-for (const id of ['pet_angel_white','ring1','ring2','pendant','jewel-bless','jewel-soul','jewel-chaos','jewel-life','jewel-harmony']) await asset('ui/items/'+id+'.webp');
+for (const id of ['pet_angel_white','ring1','ring2','pendant','jewel-chaos','jewel-harmony']) await asset('ui/items/'+id+'.webp');
 
 const media = await readJSON('efectos-audio.json');
 for (const path of Object.values(media.sounds)) await asset(path);

@@ -9,7 +9,7 @@ import { INVASIONS } from '../data/worldInvasions';
 import { publishWorldConfig, type WorldSession } from '../services/liveWorldService';
 
 const labels: Record<string, string> = {
-  hp: 'Vida', xp: 'Experiencia', damage: 'Daño base', zen: 'Zen', strength: 'Fuerza',
+  hp: 'Vida', xp: 'Experiencia', damage: 'Daño base', zen: 'Penya', strength: 'Fuerza',
   agility: 'Agilidad', vitality: 'Vitalidad', energy: 'Energía', roamRadius: 'Radio de movimiento (m)',
   respawnSeconds: 'Reaparición (segundos)', count: 'Cantidad', attack: 'Multiplicador de daño',
   levels: 'Niveles', points: 'Puntos', pieces: 'Piezas de equipo', x: 'Coordenada X', z: 'Coordenada Z',
@@ -118,14 +118,14 @@ export function WorldAdminPanel({ initial, session, onClose, onPublished }: {
         <label>Producto<select className={fieldClass} value={item} onChange={e => setItem(e.target.value)}>
           {ITEM_CATALOG.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
         </select></label>
-        <label>Precio en Zen<input className={fieldClass} type="number" min={0} max={1e8} value={price}
+        <label>Precio en Penya<input className={fieldClass} type="number" min={0} max={1e8} value={price}
           onChange={e => setPrice(e.target.valueAsNumber)} /></label>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={buttonClass} onClick={() => npcUpdate({ stock: { ...npcRule.stock, [item]: price } })}>Guardar precio en borrador</button>
           <button type="button" className={buttonClass} onClick={() => npcUpdate({ stock: undefined })}>Restaurar oferta original</button>
         </div>
         <ul>{Object.entries(npcRule.stock ?? {}).map(([id, zen]) => <li key={id}>
-          {ITEM_CATALOG.find(choice => choice.id === id)?.name} · {zen} Zen
+          {ITEM_CATALOG.find(choice => choice.id === id)?.name} · {zen} Penya
           <button type="button" className="ml-2 underline" onClick={() => {
             const stock = { ...npcRule.stock }; delete stock[id]; npcUpdate({ stock });
           }}>Quitar</button>

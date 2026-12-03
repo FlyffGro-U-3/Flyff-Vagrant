@@ -47,5 +47,22 @@ await model('Pizza','pizza',()=>{cyl('#de9846',.46,.44,.09,0,0,0,3);for(const x 
 await model('Kimbap','kimbap',()=>{cyl('#29493a',.24,.24,.27);cyl('#e8e0c4',.215,.215,.01,0,.14);cyl('#dc8646',.083,.083,.015,.02,.15)});
 await model('Chicken Stick','chicken',()=>{cyl('#e7d6ad',.07,.05,.52,0,-.2);ball('#c9803d',0,.13,0,[.24,.32,.22])});
 await model('Star Candy','star',()=>{const shape=new T.Shape(); for(let i=0;i<10;i++){const a=i*Math.PI/5+Math.PI/2,r=i%2?.19:.4;shape[i?'lineTo':'moveTo'](r*Math.cos(a),r*Math.sin(a))}shape.closePath();part(new T.ExtrudeGeometry(shape,{depth:.1,bevelThickness:.025,bevelSize:.02,bevelSegments:1}),'#ffbd57')});
-await model('Zen','zen',()=>{for(let i=0;i<3;i++)cyl('#e5ae35',.31,.31,.07,i*.065,i*.075)});
+await model('Penya','zen',()=>{for(let i=0;i<3;i++)cyl('#e5ae35',.31,.31,.07,i*.065,i*.075)});
+const facets = [
+  ['Bendición','bless','#6431aa','#c990ff','#83d4ff'],
+  ['Alma','soul','#962653','#ff5c99','#ffb9d2'],
+  ['Vida','life','#a96010','#ffbe40','#fff2ad'],
+];
+for (const [name,key,shadow,mid,light] of facets) {
+  await model(name,'jewel-'+key,()=>{
+    const geom=new T.CylinderGeometry(.24,.46,.20,6);
+    part(geom,light,0,.38);
+    cyl(mid,.46,.40,.36,0,.10,0,6);
+    cyl(shadow,.40,0,.60,0,-.38,0,6);
+    const stripe=part(new T.OctahedronGeometry(.20),light,0,.06,.40,[.48,1,.30]);
+    stripe.rotation.y=Math.PI/6;
+  });
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M18 8h28l11 18-25 32L7 26Z" fill="${mid}" stroke="${light}" stroke-width="2"/><path d="M7 26h50L32 58Z" fill="${shadow}"/><path d="M18 8h28l-6 18H24zM24 26h16l-8 32z" fill="${light}" opacity=".78"/><path d="M18 8l6 18-8 11M46 8l-6 18 8 11M7 26h50" fill="none" stroke="${light}" stroke-opacity=".72"/></svg>\n`;
+  writeFileSync(new URL(`ui/items/jewel-${key}.svg`,root),svg);
+}
 writeFileSync(new URL('supply-models.json',root),JSON.stringify(catalog,null,2)+'\n');

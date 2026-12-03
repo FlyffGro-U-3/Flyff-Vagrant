@@ -32,7 +32,7 @@ export const MapWarpModal: React.FC<MapWarpModalProps> = ({
                 Teletransporte · 4 capitales de Madrigal (9,44 km²)
               </h2>
               <p className="text-[11px] text-slate-400 font-mono-tabular">
-                Nivel actual: {character.level}/99 (Resets: {character.resets}) · Zen disponible: {character.zen.toLocaleString()}
+                Nivel actual: {character.level}/99 (Resets: {character.resets}) · Penya disponible: {character.zen.toLocaleString()}
               </p>
             </div>
           </div>
@@ -102,7 +102,7 @@ export const MapWarpModal: React.FC<MapWarpModalProps> = ({
 
                 <div className="flex items-center justify-between text-xs font-mono-tabular">
                   <span className={canAfford ? 'text-amber-300' : 'text-rose-400'}>
-                    {m.warpZen === 0 ? 'Gratis' : `${m.warpZen.toLocaleString()} Zen`}
+                    {m.warpZen === 0 ? 'Gratis' : `${m.warpZen.toLocaleString()} Penya`}
                   </span>
                   <span className="font-bold text-emerald-300">
                     {character.level < unlockLevel[m.id] ? 'Se abre en Nv. '+unlockLevel[m.id] : isCurrent ? 'Volver a la capital' : 'Viajar →'}
