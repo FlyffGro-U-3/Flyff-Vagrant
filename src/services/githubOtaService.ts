@@ -1,9 +1,10 @@
 import { isPublishedClient, parseServerOrigin, sharedServerOrigin } from './serverConnection';
-import { offlineInstallReady } from './offlineInstall';
+import { offlineFilesPending, offlineInstallReady, type OfflineEntry } from './offlineInstall';
 import manifest from '../../public/ota-manifest.json' with { type: 'json' };
 
 const DEFAULT_REPO_SLUG = manifest.repo;
-const LOCAL_VERSION = manifest.version;
+declare const __FLYFF_RELEASE__: string;
+const LOCAL_VERSION = typeof __FLYFF_RELEASE__ === 'string' ? __FLYFF_RELEASE__ : manifest.version;
 const LS_REPO_KEY = 'mu_linked_github_repo';
 const LS_CLOUD_URL_KEY = 'mu_cloud_api_url';
 
@@ -145,6 +146,8 @@ export function watchWebUpdates(status: (value:string) => void, checkpoint: () =
   let stopped = false;
   let checking = false;
   let pendingCheck = false;
+  let progressTimer: number | undefined;
+  let trackedWorker: ServiceWorker | null = null;
   let reloading = false;
   let retry: number | undefined;
 
@@ -156,19 +159,26 @@ export function watchWebUpdates(status: (value:string) => void, checkpoint: () =
     checking = true;
     try {
       const active = await fetchJsonTimeout<{ version?: string }>('./ota-manifest.json');
-      if (!active?.version || active.version === LOCAL_VERSION) return;
+      if (!active?.version) return;
+      if (active.version === LOCAL_VERSION) {
+        if (trackedWorker === workers.controller && trackedWorker?.state==='activated') status('');
+        return;
+      }
       if (!await offlineInstallReady(active.version)) return;
       if (!stopped) {
-        status('Lista');
-        if (await checkpoint() && !stopped && !document.hidden) {
+        status('Guardando partida…');
+        if (await checkpoint() && !stopped) {
           reloading = true;
           location.reload();
         } else if (!stopped && !document.hidden && retry === undefined) {
-          retry = window.setTimeout(() => { retry = undefined; void inspectActiveWorker(); }, 5000);
+          retry = window.setTimeout(() => { retry = undefined; void inspectActiveWorker(); }, 1500);
         }
       }
     } catch {
-      // Keep playing; a failed save or incomplete download is retried.
+      // A storage error keeps the previous session open and gets another chance.
+      if (!stopped && retry === undefined) {
+        retry = window.setTimeout(() => { retry = undefined; void inspectActiveWorker(); },3000);
+      }
     } finally {
       checking = false;
       if (pendingCheck) { pendingCheck = false; void inspectActiveWorker(); }
@@ -180,6 +190,7 @@ export function watchWebUpdates(status: (value:string) => void, checkpoint: () =
     probing = true;
     try {
       if (navigator.onLine) await applyWebOtaUpdate();
+      registration?.waiting?.postMessage({type:'SKIP_WAITING'});
       await inspectActiveWorker();
     } finally { probing = false; }
   };
@@ -196,12 +207,46 @@ export function watchWebUpdates(status: (value:string) => void, checkpoint: () =
   window.addEventListener('focus', onCheck);
   document.addEventListener('visibilitychange', onCheck);
   const updateFound = () => {
-    const installing = registration?.installing;
-    if (!installing || !workers.controller) return;
-    status('Descargando');
-    installing.addEventListener('statechange', () => {
-      if (!stopped && installing.state === 'redundant') status('');
-    });
+    const reg = registration;
+    const installing = reg?.installing;
+    if (!reg || !installing || !workers.controller || trackedWorker === installing) return;
+    trackedWorker = installing;
+    window.clearTimeout(progressTimer);
+    status('Descargando actualización…');
+    // A non-precache query bypasses the previous controller. The versioned
+    // entries count only assets the new worker actually needs in its cache.
+    const source = new URL('offline-files.json',reg.scope);
+    source.searchParams.set('update-download',String(Date.now()));
+    void fetchJsonTimeout<OfflineEntry[]>(source.href,12000).then(async entries => {
+      if (!Array.isArray(entries) || !entries.length) return;
+      const data = new TextEncoder().encode(JSON.stringify(entries));
+      const digest = await crypto.subtle.digest('SHA-256',data);
+      const revision = Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+      const inventory: OfflineEntry[] = [...entries,['offline-files.json',revision]];
+      const count = async () => {
+        if (stopped || trackingFinished()) return;
+        const pending = await offlineFilesPending(inventory,reg);
+        if (stopped || trackingFinished()) return;
+        status(pending ? `${pending} pendientes` : 'Verificando actualización…');
+        progressTimer = window.setTimeout(()=>void count().catch(()=>{}),1000);
+      };
+      void count().catch(()=>{});
+    }).catch(()=>{});
+    function trackingFinished() {
+      return trackedWorker!==installing || installing?.state!=='installing';
+    }
+    const stateChanged = () => {
+      if (stopped || !trackingFinished() || trackedWorker!==installing) return;
+      installing.removeEventListener('statechange',stateChanged);
+      window.clearTimeout(progressTimer);
+      if (installing.state === 'redundant') status('');
+      else {
+        status('Verificando actualización…');
+        if (installing.state === 'installed') installing.postMessage({type:'SKIP_WAITING'});
+        void inspectActiveWorker();
+      }
+    };
+    installing.addEventListener('statechange',stateChanged);
   };
   let registration: ServiceWorkerRegistration | undefined;
   void workers.ready.then(reg => {
@@ -209,7 +254,7 @@ export function watchWebUpdates(status: (value:string) => void, checkpoint: () =
     registration = reg; reg.addEventListener('updatefound',updateFound); updateFound(); onCheck();
   });
   onCheck();
-  const timer = window.setInterval(onCheck, 60_000);
+  const timer = window.setInterval(onCheck, 20_000);
   return () => {
     stopped = true;
     registration?.removeEventListener('updatefound',updateFound);
@@ -220,5 +265,6 @@ export function watchWebUpdates(status: (value:string) => void, checkpoint: () =
     document.removeEventListener('visibilitychange', onCheck);
     window.clearInterval(timer);
     window.clearTimeout(retry);
+    window.clearTimeout(progressTimer);
   };
 }

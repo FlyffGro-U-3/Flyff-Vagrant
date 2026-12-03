@@ -3,8 +3,6 @@ import { classIdentity } from '../data/classIdentity';
 import { PrivateBackupPanel } from './PrivateBackupPanel';
 import React, { useState } from 'react';
 import {
-  Cloud,
-  CloudOff,
   KeyRound,
   LogOut,
   Play,
@@ -302,20 +300,6 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
     <div className={`realm-screen realm-${stage} absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-6 overflow-y-auto mu-scroll`}>
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-3 shrink-0 flex-wrap">
-        <div className="flex items-center gap-3 text-xs text-amber-200/90 font-mono-tabular">
-          <span>Flyff Vagrant · Crónicas del reino</span>
-          <span className="text-slate-500">·</span>
-          <span className={`inline-flex items-center gap-1 ${syncStatus.isOnline ? 'text-emerald-300' : 'text-amber-300'}`}>
-            {syncStatus.isOnline ? <Cloud className="w-3.5 h-3.5" /> : <CloudOff className="w-3.5 h-3.5" />}
-            {syncStatus.isOnline
-              ? syncStatus.syncing
-                ? 'Sincronizando...'
-                : syncStatus.pendingCount > 0
-                  ? `${syncStatus.pendingCount} pendientes`
-                  : 'En línea'
-              : 'Guardado local'}
-          </span>
-        </div>
         <div className="flex flex-wrap items-center gap-2">
 
           <PWAInstallButton />
@@ -732,12 +716,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                           : 'bg-[#0a0e17] border-slate-800 text-slate-300'
                       }`}
                     >
-                      <div className="flex items-center gap-1.5">
-                        <img alt="" className="h-9 w-7 shrink-0 rounded border border-white/15 object-cover"
-                          src={`./flyff-vagrant/ui/roster/${cls.id}_${newCharSex}.webp`}/>
-                        <div className="min-w-0 [overflow-wrap:anywhere]"><div className="text-[11px] font-bold">{cls.name}</div>
-                          <div className="text-[10px] text-slate-400">{classIdentity[cls.id].specialty.split(' · ')[0]}</div></div>
-                      </div>
+                      <span className="break-words text-xs font-semibold">{cls.name}</span>
                     </button>
                   ))}
                 </div>

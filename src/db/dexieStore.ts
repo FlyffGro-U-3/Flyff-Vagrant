@@ -2,11 +2,11 @@ import { walletArt } from '../data/walletArt';
 import { flarisArrival } from '../game/heroPreview';
 import { comboSlots } from '../game/comboLoadout';
 import { canCraftWing, wingCraftCost, wingCraftOffer } from '../data/wingCraft';
-import { refreshLegend, jewelPrices, jewelLots } from '../data/legendarySets';
+import { refreshLegend, jewelPrices, jewelLots, SHOP_SETS } from '../data/legendarySets';
 import { validBasket, type TradeBasket, type TradeDecision } from "../services/social";
 import { assetName, validInviteAsset, type InviteOffer, type InviteTransfer } from '../services/inviteTrade';
 import { alignClassEquipment, restoreEquipment } from '../data/madrigalEquipment';
-import { canEquip } from '../data/equipmentRules';
+import { canEquip, stowForceMasterShield } from '../data/equipmentRules';
 import type { WalletKey } from '../types/game';
 import { forge, equipmentLifeOptions } from '../data/jewelForge';
 import { equippedGearBonuses } from '../data/flyffEconomy';
@@ -157,6 +157,18 @@ class MuLorenciaDatabase extends Dexie {
         if (vault?.some((item,index) => item !== account.vault![index])) {
           await accounts.update(account.id,{vault,updatedAt:Math.max(Date.now(),account.updatedAt+1),isSynced:false});
         }
+      }
+    });
+    this.version(7).stores({}).upgrade(async tx => {
+      const characters=tx.table<MuCharacter>('characters'), items=tx.table<MuItem>('items');
+      for (const hero of await characters.filter(c=>!c.deletedAt && c.classType==='DL').toArray()) {
+        const rows = await items.where('charId').equals(hero.id).toArray();
+        const next = rows.map(item=>stowForceMasterShield(item,hero.classType));
+        const moved = next.filter((item,i)=>item!==rows[i]);
+        if (!moved.length) continue;
+        await items.bulkPut(moved);
+        await characters.put({...applyGearHealth(hero,next),equipment:next.filter(i=>i.isEquipped),
+          inventory:next.filter(i=>!i.isEquipped),updatedAt:Math.max(Date.now(),hero.updatedAt+1),isSynced:false});
       }
     });
   }
@@ -901,12 +913,14 @@ export async function buyShopItem(
   };
 }
 
-export async function buyShopSet(character: MuCharacter, pieces: ShopItemDef[]) {
+export async function buyShopSet(character: MuCharacter, name: string) {
   await initDexie();
+  const pieces = SHOP_SETS.find(set=>set.name===name)?.pieces;
+  if (!pieces) return;
   return db.transaction('rw', db.items, db.characters, async () => {
     const current = await db.characters.get(character.id);
     const cost = pieces.reduce((sum,item)=>sum+item.zenCost,0);
-    if (!current || pieces.length!==10 || new Set(pieces.map(i=>i.slot)).size!==10 ||
+    if (!current || current.deletedAt ||
         pieces.some(i=>i.dropExclusive || i.legend!=='npc' || !Number.isSafeInteger(i.zenCost) || i.zenCost<=0) ||
         !Number.isSafeInteger(cost) || current.zen<cost) return;
     await db.items.bulkAdd(pieces.map(item=>({...buildCatalogItem(current,item),boughtFromNpc:true as const})));

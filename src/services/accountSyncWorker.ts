@@ -1,4 +1,5 @@
 import { cloudSyncManager } from './cloudSyncManager';
+import './activateReleaseWorker';
 
 // Browsers without one-shot Background Sync use the same queue on the next launch.
 self.addEventListener('sync', event => {

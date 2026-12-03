@@ -46,6 +46,14 @@ test('production terrain removes atlas voids without changing the geometry or va
 
 test('Workbox includes every gameplay file and the current revision of each corrected terrain', () => {
   const worker = readFileSync('dist/sw.js', 'utf8');
+  const deployed = readFileSync('dist/ota-manifest.json');
+  const baseVersion = JSON.parse(readFileSync('public/ota-manifest.json','utf8')).version;
+  const commit = process.env.GITHUB_SHA;
+  const publishedVersion = commit && /^[0-9a-f]{40}$/i.test(commit) ? `${baseVersion}+${commit.toLowerCase().slice(0,12)}` : baseVersion;
+  assert.equal(JSON.parse(deployed).version,publishedVersion);
+  assert.equal([...worker.matchAll(/(?:url|"url")\s*:\s*"ota-manifest\.json"/g)].length,1);
+  const offline = JSON.parse(readFileSync('dist/offline-files.json','utf8'));
+  assert.deepEqual(offline.filter(([url])=>url==='ota-manifest.json'),[['ota-manifest.json',revision(deployed)]]);
   const hasEntry = (path, expectedRev) => {
     const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (expectedRev) {

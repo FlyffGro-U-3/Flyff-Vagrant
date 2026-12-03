@@ -84,7 +84,13 @@ La Web y la PWA comprueban actualizaciones de la ubicación instalada al recuper
 
 <!-- coderabbit-ai-generated-section:v1:8d8b120ef85a6b27edfd4559b30d70def112a605e759379f000392ac9e0ee159 -->
 
-Puedes alternar entre la pestaña y la PWA instalada. Al minimizar, el juego guarda la posición y sigue simulando sin dibujar mientras el navegador permita ejecutar la ventana. Android puede congelarla o descartarla para liberar memoria; como anfitrión, mantén el juego visible si necesitas que la sala siga disponible. Al cerrar la ventana cesa su simulación. A partir de esta versión, cuando la descarga sin conexión está completa, el juego guarda la partida y recarga automáticamente la ventana visible. Si hay una sala abierta, una transición de mapa o una compra o forja en curso, espera a que termine.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f2101bf3937e32469ea1888a504a1421a53b4ceeb22309735fba48e8f338d93a -->
+
+Puedes alternar entre la pestaña y la PWA instalada. Al minimizar, el juego guarda la posición y sigue simulando sin dibujar mientras el navegador permita ejecutar la ventana. Android puede congelarla o descartarla para liberar memoria; como anfitrión, mantén el juego visible si necesitas que la sala siga disponible. Al cerrar la ventana cesa su simulación. Con la descarga sin conexión completa, el juego guarda la partida, cierra la sala actual y recarga la ventana visible para volver a ingresar. Espera a que finalicen las compras, la forja o las transiciones de mapa en curso. La nube muestra los recursos que faltan durante la descarga.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

@@ -439,7 +439,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                     <div className="text-slate-300">Pantalón: <span className="text-slate-100">{madrigalPiece('pants',activeProfile.classType,activeProfile.sex).name}</span></div>
                     <div className="text-slate-300">Guantes: <span className="text-slate-100">{madrigalPiece('gloves',activeProfile.classType,activeProfile.sex).name}</span></div>
                     <div className="text-slate-300">Botas: <span className="text-slate-100">{madrigalPiece('boots',activeProfile.classType,activeProfile.sex).name}</span></div>
-                    <div className="text-slate-300">Escudo: <span className="text-slate-100">{madrigalPiece('shield',activeProfile.classType,activeProfile.sex).name}</span></div>
+                    {activeProfile.classType!=='DL' && <div className="text-slate-300">Escudo: <span className="text-slate-100">{madrigalPiece('shield',activeProfile.classType,activeProfile.sex).name}</span></div>}
                   </div>
                   <div className="p-2 rounded bg-[#0b1019] border border-slate-800 space-y-0.5">
                     <div className="text-purple-300 font-bold mb-1">Joyería y Mascotas</div>

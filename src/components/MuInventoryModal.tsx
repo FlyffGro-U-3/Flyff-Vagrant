@@ -237,7 +237,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2">
               <div className="grid grid-cols-3 grid-rows-4 gap-1.5" aria-label="Equipo puesto">
-                {PAPER_DOLL_SLOTS.map(({ slot, label, gridArea }) => {
+                {PAPER_DOLL_SLOTS.filter(({slot})=>character.classType!=='DL'||slot!=='shield').map(({ slot, label, gridArea }) => {
                   const eq = equippedBySlot.get(slot);
                   const active = eq && selectedItem?.id === eq.id;
                   return (

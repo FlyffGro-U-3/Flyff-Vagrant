@@ -282,13 +282,26 @@ export default function App() {
   const economyInFlight = useRef(false);
   const checkpointPose = useRef<(() => Promise<void>) | null>(null);
   useEffect(() => watchWebUpdates(setUpdateState, async () => {
-    if (roomRef.current || economyInFlight.current || worldLoadRef.current) return false;
-    await checkpointPose.current?.();
-    // Wait for queued writes from loot, inventory, and account state.
-    await db.transaction('rw',db.characters,db.items,db.accounts,db.kvMeta,async()=>{
-      if (charRef.current) await db.characters.get(charRef.current.id);
-    });
-    return !roomRef.current && !economyInFlight.current && !worldLoadRef.current;
+    if (economyInFlight.current || worldLoadRef.current) return false;
+    const engine = engineRef.current;
+    const inWorld = screenStageRef.current === 'playing' || screenStageRef.current === 'paused';
+    if (inWorld) engine?.setMode('title');
+    try {
+      await checkpointPose.current?.();
+      // Hold the simulation still and let inventory/trade/account writes settle before reloading.
+      await db.transaction('rw',db.characters,db.items,db.accounts,db.kvMeta,async()=>{
+        if (charRef.current) await db.characters.get(charRef.current.id);
+      });
+      if (economyInFlight.current || worldLoadRef.current) {
+        if (inWorld) engine?.setMode('playing');
+        return false;
+      }
+      syncRef.current?.endRoom();
+      return true;
+    } catch (error) {
+      if (inWorld) engine?.setMode('playing');
+      throw error;
+    }
   }), []);
   useEffect(() => {
     const mount = canvasMountRef.current;
@@ -1814,11 +1827,11 @@ export default function App() {
   const handleBuySet = async (name:string) => runEconomy(async()=>{
     const set=SHOP_SETS.find(s=>s.name===name);
     if(!character||!set||activeNpc?.role!=='blacksmith'||activeNpc.stock)return;
-    const updated=await buyShopSet(character,set.pieces);
+    const updated=await buyShopSet(character,set.name);
     if(charRef.current?.id!==character.id)return;
     if(!updated){setNpcStatusMessage('Penya insuficiente para comprar el set completo.');return;}
     setCharacter(updated); setItems(await getItemsForCharacter(character.id));
-    setNpcStatusMessage('Compraste '+name+' (+0). Las diez piezas están en tu inventario.');
+    setNpcStatusMessage(`Compraste ${name} (+0). Las ${set.pieces.length} piezas están en tu inventario.`);
   });
 
   const handleBuyJewel = async (jewel: 'bless' | 'soul' | 'chaos' | 'life' | 'harmony', quantity: number) => runEconomy(async()=>{
@@ -1921,6 +1934,7 @@ export default function App() {
         <div><small>✧ &nbsp; CRÓNICAS DEL REINO &nbsp; ✧</small><h1>Flyff Vagrant</h1><p>{loadingScene.label}…</p>
         <progress aria-label={loadingScene.label} /></div></div>}
       <OfflineIndicator />
+      {updateState && <div role="status" className="ota-status"><span aria-hidden="true">☁</span> {updateState}</div>}
       {worldAdmin && !adminPanelOpen && <button type="button"
         className="fixed z-40 bottom-2 left-2 realm-button px-2 text-xs min-h-[34px]"
         onClick={() => setAdminPanelOpen(true)}>ADMIN</button>}
@@ -2083,7 +2097,6 @@ export default function App() {
             onOpenStats={() => setActiveDrawer('stats')}
             onOpenSync={() => setActiveDrawer('sync')}
             onOpenOracle={() => setActiveDrawer('oracle')}
-            updateState={updateState}
             onOpenSettings={() => setActiveDrawer('settings')}
             onUpdateButtonLayouts={handleUpdateButtonLayouts}
             onExitEditMode={() => setEditMode(false)}

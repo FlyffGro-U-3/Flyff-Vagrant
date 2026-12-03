@@ -141,6 +141,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
             </nav>}
             {npc.role==='blacksmith' && <p className="text-xs text-amber-200">
               {classIdentity[character.classType].title} · {classIdentity[character.classType].specialty}
+              {character.classType==='DL' && ' · Equipo para ambos puños'}
             </p>}
             {npc.role==='potion' && <label className="block text-sm">Paquetes de comida o curas
               <select className="ml-2 rounded bg-slate-900 p-2" value={supplyPacks} onChange={e=>setSupplyPacks(Number(e.target.value))}>

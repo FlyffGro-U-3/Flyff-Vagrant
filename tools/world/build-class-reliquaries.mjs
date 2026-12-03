@@ -64,29 +64,37 @@ for (const event of [false,true]) for (const [classIdx,cls] of classes.entries()
     await write(group,code+'-'+slot,`<path d="${band}" fill="none" stroke="${alloy}" stroke-width="${signet?10:7}"/><polygon points="${polygon}" fill="${hue}" stroke="#edd8a5" stroke-width="${signet?4:2}"/><path d="M48 39l9 17-9 14-10-14z" fill="#fff4d0" opacity=".63"/>`);
   }
   if (cls!=='dl') continue;
-  const glove=new T.Group(), leather=surface(event?'#251e34':'#3b2e33',.15);
+  const glove=new T.Group();
+  const finishes = event ? ['#71495d','#463d60','#49636a','#765746','#596285','#48655b','#805063','#726858','#5b4a78','#605750'] :
+    ['#a06a47','#8b9aa5','#5d7379','#a38267','#576d86','#90654e','#85816a','#729293','#b7a87b','#6b7890'];
+  const gloveMetal = finishes[tier];
+  const leather=surface(event?'#241e30':'#382b29',.05);
+  leather.roughness=.88;
+  const gauntletPlate=surface(gloveMetal,.72);
+  gauntletPlate.roughness=.54;
+  gauntletPlate.vertexColors=true;
   const flares=[.064,.056,.086,.062,.068,.057,.08,.071,.074,.069];
   const cuffLength=[.104,.145,.119,.086,.140,.088,.101,.131,.098,.112][tier];
   // Hand-local X points from the wrist along the fingers. Model fits over the
   // hand joint instead of using the grip offset for a held sword or mace.
   add(glove,oval(10),leather,[.038,0,0],[.102,.045,.063]);
-  const cuff=add(glove,new T.CylinderGeometry(.055+(tier%3)*.005,flares[tier],cuffLength,6+tier%5),rim,[-.067,0,0]);
+  const cuff=add(glove,new T.CylinderGeometry(.055+(tier%3)*.005,flares[tier],cuffLength,6+tier%5),gauntletPlate,[-.067,0,0]);
   cuff.rotation.z=-Math.PI/2;
   for (let i=0;i<2+(tier%2);i++) {
     const band=add(glove,new T.TorusGeometry(.065-i*.004,.009,4,8+tier%4),trim,[-.10+i*.035,0,0]);
     band.rotation.y=Math.PI/2;
   }
-  add(glove,oval(7+tier%4),rim,[.042,.032,0],[.080,.027,.061]);
+  add(glove,oval(7+tier%4),gauntletPlate,[.042,.032,0],[.080,.027,.061]);
   for (let i=0;i<4;i++) {
     const z=(i-1.5)*.030, x=.107+Math.sin(i*Math.PI/3)*.014;
     add(glove,oval(8),leather,[x,-.008,z],[.049,.03,.016]);
-    add(glove,oval(7),rim,[x+.004,.017,z],[.029,.019,.016]);
+    add(glove,oval(7),gauntletPlate,[x+.004,.017,z],[.029,.019,.016]);
     if(tier%3!==0) {
       const cap=add(glove,gem(.018,4+tier%4),tier%3===1?stone:trim,[x+.023,.024,z]);
       cap.rotation.z=Math.PI/2;
     }
   }
-  const thumb=add(glove,oval(8),rim,[.044,-.008,.059],[.042,.029,.021]);
+  const thumb=add(glove,oval(8),gauntletPlate,[.044,-.008,.059],[.042,.029,.021]);
   thumb.rotation.y=-.32;
   const emblem=add(glove,gem(.026,facets),stone,[.044,.054,0]); emblem.rotation.y=tier*.23;
   switch(tier) {
@@ -135,5 +143,16 @@ for (const event of [false,true]) for (const [classIdx,cls] of classes.entries()
   if(event || tier>=7) for(const z of [-.055,.055]) {
     add(glove,new T.ConeGeometry(.022,.045+(tier%4)*.009,4),trim,[-.07,.062,z]);
   }
-  await write(glove,code+'-weapon',`<g transform="rotate(-23 48 48)"><path d="M28 80v-37L17 35q-7-9 2-15l12 9V18q3-12 11-5l7 9v-9q8-10 14 1l4 10q8-8 13 3l-1 21-9 33z" fill="${alloy}" stroke="#edd8a5" stroke-width="2.5"/><path d="M28 63h47l-5 18H28zM35 33h41l-3 9H34z" fill="#252637"/><polygon points="${polygon}" fill="${hue}" stroke="#eedec7" stroke-width="2"/></g>`);
+  // Bake abrasion and ridges into the mesh colors so the material reads as
+  // worked metal without an extra download for each tier.
+  for (const mesh of glove.children.filter(m=>m.material===gauntletPlate)) {
+    const positions=mesh.geometry.attributes.position, shades=[];
+    for(let i=0;i<positions.count;i++){
+      const x=positions.getX(i), y=positions.getY(i), z=positions.getZ(i);
+      const tone=.70+.16*Math.sin(x*265+z*191+tier)+.12*Math.cos(y*207-z*73);
+      shades.push(tone,Math.min(1,tone+.05),Math.min(1,tone+.09));
+    }
+    mesh.geometry.setAttribute('color',new T.Float32BufferAttribute(shades,3));
+  }
+  await write(glove,code+'-weapon',`<g transform="translate(13 9) scale(.88)"><path d="M28 80v-37L17 35q-7-9 2-15l12 9V18q3-12 11-5l7 9v-9q8-10 14 1l4 10q8-8 13 3l-1 21-9 33z" fill="${gauntletPlate.color.getStyle()}" stroke="#edd8a5" stroke-width="2.5"/><path d="M28 63h47l-5 18H28zM35 33h41l-3 9H34z" fill="#252637"/><polygon points="${polygon}" fill="${hue}" stroke="#eedec7" stroke-width="2"/></g><path d="M8 68q-5 0-5-5V41q0-4 4-4h12v45H8Z" fill="${gloveMetal}" stroke="#e8d9b8" stroke-width="2"/>`);
 }

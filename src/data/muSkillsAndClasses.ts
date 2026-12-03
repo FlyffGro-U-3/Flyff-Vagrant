@@ -649,12 +649,12 @@ export function getStarterItemsForMuClass(
 ): MuItem[] {
   const acquiredAt = new Date().toISOString();
   const slots = ['weapon','shield','helm','armor','pants','gloves','boots'] as const;
-  return slots.map((slot,i)=>({
+  return slots.flatMap((slot,i)=>slot==='shield' && classType==='DL' ? [] : [{
     id: charId+'-'+['wpn','shd','helm','armor','pants','gloves','boots'][i], charId,slot,
     ...madrigalPiece(slot,classType,sex), category:slot==='weapon' ? 'weapon' : 'armor',
     rarity:'normal', enhanceLevel:0, requiredLevel:1, minDmg:slot==='weapon'?3:0, maxDmg:slot==='weapon'?5:0,
     defense:[0,4,3,6,4,2,2][i], magicPower:slot==='weapon' && ['DW','MG','DL'].includes(classType)?5:0,
     luck:false, excellentOpt:'', durability:100, isEquipped:slot!=='shield' || classType!=='ELF',
     originalOwner:ownerName, acquiredAt,
-  }));
+  }]);
 }

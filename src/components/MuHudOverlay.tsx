@@ -105,7 +105,6 @@ interface MuHudOverlayProps {
   onOpenStats: () => void;
   onOpenSync: () => void;
   onOpenOracle: () => void;
-  updateState: string;
   onOpenSettings: () => void;
   onUpdateButtonLayouts: (next: Record<HudButtonId, ButtonLayoutItem>) => void;
   onExitEditMode: () => void;
@@ -151,7 +150,6 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
   onOpenStats,
   onOpenSync,
   onOpenOracle,
-  updateState,
   onOpenSettings,
   onUpdateButtonLayouts,
   onExitEditMode,
@@ -406,10 +404,9 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
               <Bot className="w-3.5 h-3.5" />
               Oráculo
             </button>
-            <span role="status" aria-label={updateState || (syncStatus.isOnline ? 'Conectado' : 'Sin conexión')}
-              title={updateState || syncStatus.lastMessage || undefined} className="text-amber-200">
-              {syncStatus.isOnline ? <Cloud className={updateState ? 'w-5 h-5 animate-pulse' : 'w-5 h-5'} /> : <CloudOff className="w-5 h-5" />}
-              {updateState && <small>{updateState === 'Lista' ? '✓' : '↓'}</small>}
+            <span role="status" aria-label={syncStatus.isOnline ? 'Conectado' : 'Sin conexión'}
+              title={syncStatus.lastMessage || undefined} className="text-amber-200">
+              {syncStatus.isOnline ? <Cloud className="w-5 h-5" /> : <CloudOff className="w-5 h-5" />}
             </span>
           </div>
 

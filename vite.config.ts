@@ -6,16 +6,29 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { terrainTextures } from './tools/world/terrain-textures.mjs';
 import { VitePWA } from 'vite-plugin-pwa';
+import otaManifest from './public/ota-manifest.json' with { type: 'json' };
 
 // Use the same public build configuration in the window and background worker.
 let workerEnv: Record<string, string> = {};
+const revision = process.env.GITHUB_SHA;
+const release = revision && /^[0-9a-f]{40}$/i.test(revision)
+  ? `${otaManifest.version}+${revision.toLowerCase().slice(0,12)}` : otaManifest.version;
 
 export default defineConfig({
   base: './',
+  define: { __FLYFF_RELEASE__: JSON.stringify(release) },
   plugins: [
     react(),
     tailwindcss(),
     terrainTextures(),
+    {
+      name: 'stamp-ota-release',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({ type:'asset', fileName:'ota-manifest.json',
+          source:JSON.stringify({...otaManifest,version:release}) });
+      },
+    },
     {
       name: 'bundle-admin-config',
       generateBundle() {
@@ -41,8 +54,12 @@ export default defineConfig({
     },
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['apple-touch-icon.png', 'icon.svg', 'ota-manifest.json'],
+      injectRegister: false,
+      includeAssets: ['apple-touch-icon.png', 'icon.svg'],
       workbox: {
+        // Activation is requested by the page as soon as the precache is ready.
+        skipWaiting: false,
+        clientsClaim: true,
         importScripts: ['./account-sync.js'],
         navigateFallbackDenylist: [/\.apk(?:\?|$)/i, /\/api\//],
         maximumFileSizeToCacheInBytes: 25 * 1024 * 1024,
