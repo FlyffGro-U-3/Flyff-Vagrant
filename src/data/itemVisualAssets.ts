@@ -38,6 +38,9 @@ export function itemModelFile(item: Item): string | undefined {
 }
 
 export function collectionIcon(file: string | undefined) {
+  if (file && /^equipo\/colecciones\/tienda-[^-]+-\d+-(pendant|ring1|ring2)\.glb$/.test(file)) {
+    return file.replace('equipo/','ui/').replace(/\.glb$/,'.webp');
+  }
   return file?.startsWith('equipo/colecciones/') ? file.replace('equipo/','ui/').replace(/\.glb$/,'.svg') : undefined;
 }
 
