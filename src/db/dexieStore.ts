@@ -1,10 +1,11 @@
+import { walletArt } from '../data/walletArt';
 import { flarisArrival } from '../game/heroPreview';
 import { comboSlots } from '../game/comboLoadout';
 import { canCraftWing, wingCraftCost, wingCraftOffer } from '../data/wingCraft';
 import { refreshLegend, jewelPrices, jewelLots } from '../data/legendarySets';
 import { validBasket, type TradeBasket, type TradeDecision } from "../services/social";
 import { assetName, validInviteAsset, type InviteOffer, type InviteTransfer } from '../services/inviteTrade';
-import { restoreEquipment } from '../data/madrigalEquipment';
+import { alignClassEquipment, restoreEquipment } from '../data/madrigalEquipment';
 import { canEquip } from '../data/equipmentRules';
 import type { WalletKey } from '../types/game';
 import { forge, equipmentLifeOptions } from '../data/jewelForge';
@@ -131,6 +132,33 @@ class MuLorenciaDatabase extends Dexie {
     };
     this.version(4).stores({}).upgrade(refreshEquipment);
     this.version(5).stores({}).upgrade(refreshEquipment);
+    this.version(6).stores({}).upgrade(async tx => {
+      const characters = tx.table<MuCharacter>('characters');
+      const items = tx.table<MuItem>('items');
+      const owners = new Map((await characters.toArray()).map(hero => [hero.id, hero]));
+      for (const hero of owners.values()) {
+        if (hero.deletedAt) continue;
+        const rows = await items.where('charId').equals(hero.id).toArray();
+        const next = rows.map(item => alignClassEquipment(item,hero.classType));
+        const changed = next.filter((item,index) => item !== rows[index]);
+        if (!changed.length) continue;
+        await items.bulkPut(changed);
+        await characters.update(hero.id, {
+          equipment: next.filter(item => item.isEquipped), inventory: next.filter(item => !item.isEquipped),
+          updatedAt: Math.max(Date.now(),hero.updatedAt+1), isSynced: false,
+        });
+      }
+      const accounts = tx.table<MuAccount>('accounts');
+      for (const account of await accounts.toArray()) {
+        const vault = account.vault?.map(item => {
+          const owner = owners.get(item.charId);
+          return alignClassEquipment(item,owner?.classType ?? item.classFilter?.[0] ?? 'DK');
+        });
+        if (vault?.some((item,index) => item !== account.vault![index])) {
+          await accounts.update(account.id,{vault,updatedAt:Math.max(Date.now(),account.updatedAt+1),isSynced:false});
+        }
+      }
+    });
   }
 }
 
@@ -634,7 +662,7 @@ export async function repairEquipment(charId: string): Promise<MuCharacter> {
     return normalizeCharacterRecord(char);
   }
   if (char.zen < missingPoints) {
-    throw new Error(`Necesitas ${missingPoints} Zen para reparar todo tu equipo.`);
+    throw new Error(`Necesitas ${missingPoints} Penya para reparar todo tu equipo.`);
   }
 
   await db.transaction('rw', db.items, db.characters, async () => {
@@ -675,7 +703,7 @@ export async function upgradeItemWithJewel(
       maxDmg:stat(item.maxDmg,6), magicPower:stat(item.magicPower,5), defense:stat(item.defense,4) });
     const updated = await touchCharacterWithItems(current.id);
     return { success, character: updated!, items: await db.items.where('charId').equals(current.id).toArray(),
-      message: jewel === 'life' ? `${item.name}: ${options.length} opciones Life.` :
+      message: jewel === 'life' ? `${item.name}: ${options.length} opciones Vida.` :
         `${success ? 'Mejora conseguida' : 'Intento fallido'}: ${item.name} +${level}.` };
   });
 }
@@ -861,7 +889,7 @@ export async function buyShopItem(
     ok: false,
     character: await db.characters.get(character.id) ?? character,
     items: await getItemsForCharacter(character.id),
-    message: `No puedes comprar ${shopItem.name} por ${(purchase?.zenCost??shopItem.zenCost).toLocaleString()} Zen.`,
+    message: `No puedes comprar ${shopItem.name} por ${(purchase?.zenCost??shopItem.zenCost).toLocaleString()} Penya.`,
   };
 
   const nextItems = await getItemsForCharacter(character.id);
@@ -898,12 +926,12 @@ export async function buyJewelFromNpc(
     const cost = quantity * (Object.hasOwn(jewelPrices,jewel) ? jewelPrices[jewel as keyof typeof jewelPrices] : 0);
     if (!jewelLots.includes(quantity) || !current || !['bless', 'soul', 'life'].includes(jewel) ||
         !Number.isSafeInteger(cost) || cost <= 0 || current.zen < cost) {
-      return { ok: false, character: current ?? character, message: 'Compra no disponible o Zen insuficiente.' };
+      return { ok: false, character: current ?? character, message: 'Compra no disponible o Penya insuficiente.' };
     }
     const updated = { ...current, zen: current.zen - cost, [jewel]: current[jewel] + quantity,
       updatedAt: Math.max(Date.now(), current.updatedAt + 1), isSynced: false };
     await db.characters.put(updated);
-    return { ok: true, character: updated, message: `Adquiriste +${quantity} Jewel of ${jewel.toUpperCase()} por ${cost.toLocaleString()} Zen.` };
+    return { ok: true, character: updated, message: `Adquiriste ${quantity} × Joya de ${walletArt[jewel as 'bless'|'soul'|'life'].label} por ${cost.toLocaleString()} Penya.` };
   });
 }
 
@@ -921,7 +949,7 @@ export async function sellInventoryItem(
     await db.items.bulkDelete(rows.map(i=>i.id));
     await db.characters.update(c.id,{zen:c.zen+value});
     const updated=(await touchCharacterWithItems(c.id))!;
-    return {ok:true,character:updated,items:[...(updated.equipment ?? []),...(updated.inventory ?? [])],message:`Venta: ${rows.length} · +${value.toLocaleString()} Zen`};
+    return {ok:true,character:updated,items:[...(updated.equipment ?? []),...(updated.inventory ?? [])],message:`Venta: ${rows.length} · +${value.toLocaleString()} Penya`};
   });
 }
 
@@ -935,7 +963,7 @@ export async function executeChaosMixWing(
     const offer=wingCraftOffer(variant);
     if (!offer || !current || !canCraftWing(current,sacrifice,catalyst)) {
       return {ok:false, character:current ?? character, items:await getItemsForCharacter(character.id),
-        message:'Revisa tus joyas, el Zen y los dos objetos sin equipar. Uno debe ser de tienda y estar en +13.'};
+        message:'Revisa tus joyas, el Penya y los dos objetos sin equipar. Uno debe ser de tienda y estar en +13.'};
     }
     const wing = {...buildCatalogItem(current,offer),enhanceLevel:0,forgeSteps:0};
     await db.items.bulkDelete([sacrificeId,catalystId]);
@@ -1022,7 +1050,7 @@ export async function performHeroReset(
     return {
       ok: true,
       character: saved,
-      message: `¡Reset #${nextResets} completado! +${bonusPoints} Puntos de Atributo, +3 SkillPt y +10,000 Zen.`,
+      message: `¡Reset #${nextResets} completado! +${bonusPoints} Puntos de Atributo, +3 SkillPt y +10,000 Penya.`,
     };
   });
 }
@@ -1045,7 +1073,7 @@ export async function upgradeSkillRank(
       return { ok: false, character, message: 'No tienes suficientes Puntos de Skill (sube de nivel).' };
     }
     if (character.zen < cost.zenCost) {
-      return { ok: false, character, message: `Necesitas ${cost.zenCost.toLocaleString()} Zen para mejorar este poder.` };
+      return { ok: false, character, message: `Necesitas ${cost.zenCost.toLocaleString()} Penya para mejorar este poder.` };
     }
 
     const nextRank = currentRank + 1;
@@ -1061,7 +1089,7 @@ export async function upgradeSkillRank(
     return {
       ok: true,
       character: saved,
-      message: `Poder mejorado a Rango ${nextRank} (-${cost.zenCost.toLocaleString()} Zen).`,
+      message: `Poder mejorado a Rango ${nextRank} (-${cost.zenCost.toLocaleString()} Penya).`,
     };
   });
 }
@@ -1231,7 +1259,7 @@ export async function exportDatabaseFile(): Promise<Blob> {
 
   const json = JSON.stringify(
     {
-      schema: 'MuLorenciaOfflineDB/v1',
+      schema: 'FlyffVagrant/v1',
       exportedAt: new Date().toISOString(),
       tables: { accounts, characters, items, sharedLedger, eventSessions, chatMessages, asyncDuels, kvMeta: kvMeta.filter(row => !row.key.startsWith('privateBackup:')) },
     },
@@ -1315,7 +1343,7 @@ export async function reserveInviteTransfer(charId:string,offer:InviteOffer) {
       saved={...offer,item};
       await db.items.delete(item.id);
     } else {
-      if(c.zen<offer.zen) throw Error('No tienes suficiente Zen.');
+      if(c.zen<offer.zen) throw Error('No tienes suficiente Penya.');
       await db.characters.update(charId,{zen:c.zen-offer.zen});
       saved=offer;
     }
@@ -1372,7 +1400,7 @@ export async function holdBilateralTrade(charId:string,hold:BilateralHold) {
       return;
     }
     const character=await db.characters.get(charId);
-    if(!character || character.deletedAt || character.zen<hold.outgoing.zen)throw Error('Zen insuficiente para TRADE.');
+    if(!character || character.deletedAt || character.zen<hold.outgoing.zen)throw Error('Penya insuficiente para TRADE.');
     const ids=hold.outgoing.items.map(i=>i.id);
     const rows=await db.items.bulkGet(ids);
     if(rows.some((row,i)=>!row || row.charId!==charId || row.isEquipped || JSON.stringify({...row,name:displayItemName(row.name)})!==JSON.stringify(hold.outgoing.items[i])))

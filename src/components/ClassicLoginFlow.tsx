@@ -1,4 +1,5 @@
 import { HERO_APPEARANCES, findHeroAppearance, heroAppearanceName, heroAppearancePath } from '../data/heroAppearances';
+import { classIdentity } from '../data/classIdentity';
 import { PrivateBackupPanel } from './PrivateBackupPanel';
 import React, { useState } from 'react';
 import {
@@ -38,6 +39,7 @@ function ClassPreviewInfo({kind,name,sex}:{kind:HeroClass;name:string;sex:MuChar
     <strong className="text-amber-200">{name} · {meta.name}</strong>
     <p><b>Defensa:</b> {defense} DEF · {stats.maxHp} HP · {stats.vit} VIT</p>
     <p><b>Ventaja:</b> {meta.role}</p>
+    <p><b>Equipo inicial:</b> {classIdentity[kind].weapon} · Aprendiz {meta.name}</p>
     <p><b>Límite:</b> {classLimits[kind]}</p>
     {Object.entries(groups).map(([label,values])=><p key={label}><b>{label}:</b> {values.join(', ') || '—'}</p>)}
   </section>;
@@ -94,7 +96,7 @@ const PRESET_QUESTIONS_1 = [
 const PRESET_QUESTIONS_2 = [
   '¿Color de tu primer vehículo o joya?',
   '¿Nombre de tu mejor amigo de infancia?',
-  '¿Color de la joya Jewel of Bless?',
+  '¿Color de la joya Joya de Bendición?',
   '¿Año de nacimiento de un familiar?',
 ];
 
@@ -365,7 +367,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                 fontSize="12"
                 letterSpacing="3"
               >
-                MUNDO ABIERTO · {(MU_CLASSES.length + HERO_APPEARANCES.length) * 2} VARIANTES 3D
+                MUNDO ABIERTO · {MU_CLASSES.length} CLASES
               </text>
             </svg>
           </div>
@@ -718,27 +720,28 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                     <button
                       key={cls.id}
                       type="button"
+                      aria-pressed={newCharClass === cls.id && !newAppearance}
                       onClick={() => {
                         setNewCharClass(cls.id);
                         setNewAppearanceId('');
                         onPreviewClass(cls.id, newCharSex);
                       }}
-                      className={`p-2.5 rounded-lg border text-left cursor-pointer ${
+                      className={`min-w-0 p-2 rounded-lg border text-left cursor-pointer ${
                         newCharClass === cls.id && !newAppearance
                           ? 'bg-[#1c253b] border-amber-500 text-amber-200'
                           : 'bg-[#0a0e17] border-slate-800 text-slate-300'
                       }`}
                     >
-                      <div className="text-xs font-bold">{cls.name}</div>
-                      <div className="text-[11px] text-slate-400">{cls.role}</div>
+                      <div className="flex items-center gap-1.5">
+                        <img alt="" className="h-9 w-7 shrink-0 rounded border border-white/15 object-cover"
+                          src={`./flyff-vagrant/ui/roster/${cls.id}_${newCharSex}.webp`}/>
+                        <div className="min-w-0 [overflow-wrap:anywhere]"><div className="text-[11px] font-bold">{cls.name}</div>
+                          <div className="text-[10px] text-slate-400">{classIdentity[cls.id].specialty.split(' · ')[0]}</div></div>
+                      </div>
                     </button>
                   ))}
-                  {HERO_APPEARANCES.map(look => <button key={look.id} type="button" aria-pressed={newAppearance?.id === look.id}
-                    className="realm-astral rounded-lg border p-2 text-left text-xs" onClick={() => {
-                      setNewAppearanceId(look.id); setNewCharClass(look.classId); onPreviewClass(look.classId,newCharSex,look.id);
-                    }}><strong>{heroAppearanceName(look,newCharSex)}</strong><br/>Mentalist · Magia a distancia y protección con PM</button>)}
                 </div>
-                <fieldset className="flex gap-2" aria-label="Variante del personaje">
+                <fieldset className="flex gap-2" aria-label="Sexo del personaje">
                   {(['male', 'female'] as const).map(sex => <button key={sex} type="button"
                     aria-pressed={newCharSex === sex}
                     onClick={() => { setNewCharSex(sex); onPreviewClass(newCharClass, sex, newAppearance?.id); }}
@@ -746,6 +749,18 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                     {sex === 'male' ? 'Masculino' : 'Femenino'}
                   </button>)}
                 </fieldset>
+                {HERO_APPEARANCES.some(look=>look.classId===newCharClass) && <label className="block text-xs">
+                  Apariencia alternativa
+                  <select className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2"
+                    value={newAppearanceId} onChange={e=>{
+                      setNewAppearanceId(e.target.value);
+                      onPreviewClass(newCharClass,newCharSex,e.target.value || undefined);
+                    }}>
+                    <option value="">Aspecto de clase</option>
+                    {HERO_APPEARANCES.filter(look=>look.classId===newCharClass).map(look=>
+                      <option key={look.id} value={look.id}>{heroAppearanceName(look,newCharSex)}</option>)}
+                  </select>
+                </label>}
                 <input
                   type="text"
                   value={newCharName}

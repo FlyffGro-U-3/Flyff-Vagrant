@@ -1,3 +1,4 @@
+import { walletArt } from '../data/walletArt';
 import { FLARIS_PREVIEW, PREVIEW_CAMERA_DISTANCE, PREVIEW_HOVER_HEIGHT, flarisArrival } from './heroPreview';
 import { FramePacer } from './FramePacer';
 import { earnsHuntingXp, unlockLevel, combatReach, groundMovementSpeed } from './huntingRules';
@@ -1267,7 +1268,7 @@ export class MuWorldEngine {
 
   private spawnLootDrop(x: number, z: number, zenAmount: number, isBoss?: boolean, allowed?: string[], sharedId?:string): void {
     let kind: LootDropInfo['kind'] = 'zen';
-    let amount = zenAmount, label = `${amount} Zen`, color = '#fbbf24';
+    let amount = zenAmount, label = `${amount} Penya`, color = '#fbbf24';
 
     const y = this.flyff.world.getGroundHeight(x, z) + 0.35;
     const id = sharedId ?? `loot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1279,14 +1280,15 @@ export class MuWorldEngine {
         kind = 'equipment'; catalogId = item.id; color = item.legend==='event' ? '#caff57' : '#60a5fa';
       } else kind = selected as LootDropInfo['kind'];
       amount = kind === 'zen' ? zenAmount : 1;
-      label = (item && formatEquipmentName(item)) ?? (kind === 'zen' ? `${amount} Zen` : kind.toUpperCase());
+      label = (item && formatEquipmentName(item)) ?? (kind === 'zen' ? `${amount} Penya` : kind in walletArt ? walletArt[kind as keyof typeof walletArt].label : kind.toUpperCase());
     }
 
     const item = catalogId ? ITEM_BY_ID.get(catalogId) : undefined;
     const sex = item?.sexFilter ?? this.heroStats?.sex ?? 'male';
-    const model = item ? itemModelFile(item) ?? armorModelFile(item,sex) : ['soul','bless','life'].includes(kind) ? '../openmu/models/drop_'+kind+'.glb' : undefined;
+    const walletVisual = kind in walletArt ? walletArt[kind as keyof typeof walletArt] : undefined;
+    const model = item ? itemModelFile(item) ?? armorModelFile(item,sex) : kind !== 'zen' ? walletVisual?.model : undefined;
     const icon = item ? itemAssets(item.name)?.icon ?? (item.recovery ? 'ui/hp_potion.png' : undefined) :
-      kind === 'zen' ? 'ui/items/zen.webp' : ['soul','bless','life'].includes(kind) ? 'ui/items/jewel-'+kind+'.webp' : undefined;
+      walletVisual?.icon;
     const palette: Record<string,string> = {zen:'#e6bb53',bless:'#9973ef',soul:'#ed176d',life:'#f5bb38'};
     color = item?.recovery ? item.recovery.mp && !item.recovery.hp ? '#519bed' : '#d85560' : palette[kind] ?? color;
     const mesh = item?.recovery ? MeshBuilder.CreateLathe(id,{shape:[new Vector3(.11,0,0),new Vector3(.21,.07,0),new Vector3(.19,.26,0),new Vector3(.08,.32,0),new Vector3(.08,.41,0)],tessellation:10},this.scene) :

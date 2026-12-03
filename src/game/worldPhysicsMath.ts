@@ -48,9 +48,9 @@ export interface PotionTierDef {
 
 export const POTION_TIERS: PotionTierDef[] = [
   { id: 'menor', shortName: 'Poción Menor (+28%)', label: 'Poción Menor (Gratis)', hpRestorePct: 28, mpRestorePct: 25, zenCost: 0 },
-  { id: 'media', shortName: 'Poción Media (+50%)', label: 'Poción Media (45 Zen)', hpRestorePct: 50, mpRestorePct: 45, zenCost: 45 },
-  { id: 'mayor', shortName: 'Poción Mayor (+78%)', label: 'Poción Mayor (120 Zen)', hpRestorePct: 78, mpRestorePct: 72, zenCost: 120 },
-  { id: 'elixir', shortName: 'Elixir Supremo (100%)', label: 'Elixir Supremo (280 Zen)', hpRestorePct: 100, mpRestorePct: 100, zenCost: 280 },
+  { id: 'media', shortName: 'Poción Media (+50%)', label: 'Poción Media (45 Penya)', hpRestorePct: 50, mpRestorePct: 45, zenCost: 45 },
+  { id: 'mayor', shortName: 'Poción Mayor (+78%)', label: 'Poción Mayor (120 Penya)', hpRestorePct: 78, mpRestorePct: 72, zenCost: 120 },
+  { id: 'elixir', shortName: 'Elixir Supremo (100%)', label: 'Elixir Supremo (280 Penya)', hpRestorePct: 100, mpRestorePct: 100, zenCost: 280 },
 ];
 
 export interface PotionConfig {

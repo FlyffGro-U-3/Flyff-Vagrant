@@ -32,8 +32,8 @@ export function InvasionBoard() {
               <p>{getMapById(e.map).name} · {e.count} jefes dispersos</p>
               <p>{w.active?'Activa hasta':'Comienza'} {new Date(w.active?w.end:w.next).toLocaleString()} · {INVASION_DURATION/60000} min</p>
               <p>Vida: {stats.hp.toLocaleString()} · Daño cercano: {stats.attack.toLocaleString()} · Daño a distancia: {stats.ranged.toLocaleString()}</p>
-              <p>Premio al último golpe: {e.zen.toLocaleString()} Zen · {e.levels} niveles · {e.points} puntos</p>
-              <p>El jefe suelta de 3 a 5 piezas Exelents al azar. Se las queda quien las recoja primero.</p>
+              <p>Premio al último golpe: {e.zen.toLocaleString()} Penya · {e.levels} niveles · {e.points} puntos</p>
+              <p>El jefe suelta de 3 a 5 piezas de invasión al azar. Se las queda quien las recoja primero.</p>
             </div>}
           </article>;
         })}</div></section>,document.body)}</>;

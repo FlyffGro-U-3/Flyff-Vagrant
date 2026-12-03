@@ -23,11 +23,11 @@
     { "id": "exc_dr", "label": "Reducción de Daño +4%", "damageReductionPct": 4 },
     { "id": "exc_hp", "label": "Vida Máxima +4%", "maxHpPct": 4 },
     { "id": "exc_ref", "label": "Reflejo de Daño +5%", "reflectPct": 5 },
-    { "id": "exc_zen", "label": "+30% Zen al caer", "zenBonusPct": 30 }
+    { "id": "exc_zen", "label": "+30% Penya al caer", "zenBonusPct": 30 }
   ],
   "jewels": [
-    { "id": "bless", "name": "Bless", "safeRange": "0..5", "bonusSuccessPct": 50 },
-    { "id": "soul", "name": "Soul", "safeRange": "6..8", "bonusSuccessPct": 50 },
-    { "id": "life", "name": "Life", "effect": "Añade opciones o quita una opción" }
+    { "id": "bless", "name": "Bendición", "safeRange": "0..5", "bonusSuccessPct": 50 },
+    { "id": "soul", "name": "Alma", "safeRange": "6..8", "bonusSuccessPct": 50 },
+    { "id": "life", "name": "Vida", "effect": "Añade opciones o quita una opción" }
   ]
 }

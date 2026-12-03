@@ -1,3 +1,4 @@
+import { classDisplayName } from '../data/classIdentity';
 import { applyWebOtaUpdate } from '../services/githubOtaService';
 import { cloudSyncManager } from '../services/cloudSyncManager';
 import React, { useState } from 'react';
@@ -167,7 +168,7 @@ export const OracleChatDrawer: React.FC<OracleChatDrawerProps> = ({
         {/* Intelligent Build Analyzer Strip */}
         <div className="px-5 py-3 bg-[#0d111a] border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <span className="text-xs text-slate-300">
-            Analiza tu equipo IndexedDB actual ({character.classType} Nv.{character.level}) y preparación para el asedio de Flaris y las invasiones de Madrigal.
+            Analiza tu equipo IndexedDB actual ({classDisplayName(character.classType)} Nv.{character.level}) y preparación para el asedio de Flaris y las invasiones de Madrigal.
           </span>
           <button
             onClick={runBuildAnalysis}
@@ -213,7 +214,7 @@ export const OracleChatDrawer: React.FC<OracleChatDrawerProps> = ({
 
           {messages.length === 0 && (
             <div className="p-4 rounded-xl bg-[#141a26] border border-slate-800 text-xs text-slate-300 leading-relaxed">
-              Pregunta al Oráculo sobre qué arma subir a +13 con Bless y Soul, cómo repartir STR/AGI/VIT/ENE o cómo coordinar un intercambio justo por Wi-Fi/Bluetooth.
+              Pregunta al Oráculo sobre qué arma subir a +13 con Bendición y Alma, cómo repartir STR/AGI/VIT/ENE o cómo coordinar un intercambio justo por Wi-Fi/Bluetooth.
             </div>
           )}
 
@@ -245,7 +246,7 @@ export const OracleChatDrawer: React.FC<OracleChatDrawerProps> = ({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ej: ¿Qué subo primero con mis Jewel of Soul?"
+            placeholder="Ej: ¿Qué subo primero con mis Joya de Alma?"
             className="flex-1 min-h-[44px] rounded-lg bg-[#141a26] border border-slate-700 px-3.5 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
           />
           <button

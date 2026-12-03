@@ -4,6 +4,7 @@ import market from '../../public/flyff-vagrant/market-assets.json' with { type: 
 import library from '../../public/flyff-vagrant/equipo.json' with { type: 'json' };
 import { setArmament, artisanArmor, AURORA_WING_NAME } from './artisanEquipment';
 import { getAdminConfigSync } from '../services/adminConfigService';
+import { starterArmorModel } from './classIdentity';
 import type { ItemSlot } from '../types/game';
 
 type Sex = 'male' | 'female';
@@ -36,6 +37,8 @@ export function itemModelFile(item: Item): string | undefined {
 export function armorModelFile(item: Pick<Item, 'slot' | 'setName'>, sex: Sex): string | undefined {
   const name = artisanArmor(item.setName)?.base ?? item.setName;
   if (!name || !['armor', 'pants', 'helm', 'gloves', 'boots'].includes(item.slot)) return;
+  const starter = starterArmorModel(name, sex);
+  if (starter) return starter;
   const variants = sets[name] ?? (library.sets as Record<string, Record<Sex,string>>)[name];
   return variants?.[sex] ?? variants?.[sex === 'male' ? 'female' : 'male'];
 }

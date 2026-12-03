@@ -1,3 +1,4 @@
+import { classDisplayName } from '../data/classIdentity';
 import { MANA_DURATION_SECONDS } from './comboLoadout.ts';
 import { equippedGearBonuses } from '../data/flyffEconomy';
 import { MU_CLASSES, MU_SKILLS } from '../data/muSkillsAndClasses';
@@ -596,14 +597,15 @@ export function encodeDuelToken(challenge: AsyncDuelChallenge): string {
   for (let i = 0; i < bytes.length; i++) {
     bin += String.fromCharCode(bytes[i]);
   }
-  return `MUDUEL1:${btoa(bin)}`;
+  return `FVDUEL1:${btoa(bin)}`;
 }
 
 export function decodeDuelToken(token: string): AsyncDuelChallenge | null {
   try {
     const clean = token.trim();
-    if (!clean.startsWith('MUDUEL1:')) return null;
-    const b64 = clean.slice('MUDUEL1:'.length);
+    const match = /^(?:FVDUEL1|MUDUEL1):(.+)$/.exec(clean);
+    if (!match) return null;
+    const b64 = match[1];
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -653,8 +655,8 @@ export function resolveAsyncDuel(
     rewardZen,
     transport,
     summary: won
-      ? `Victoria contra ${opponent.challengerName} (${opponent.classType} Nv.${opponent.level}) en ${rounds} rondas`
-      : `Derrota cerrada ante ${opponent.challengerName} (${opponent.classType} Nv.${opponent.level}) tras ${rounds} rondas`,
+      ? `Victoria contra ${opponent.challengerName} (${classDisplayName(opponent.classType)} Nv.${opponent.level}) en ${rounds} rondas`
+      : `Derrota cerrada ante ${opponent.challengerName} (${classDisplayName(opponent.classType)} Nv.${opponent.level}) tras ${rounds} rondas`,
     createdAt: new Date().toISOString(),
   };
 }

@@ -1,4 +1,4 @@
-import {Color3, MeshBuilder, Observer, Scene, StandardMaterial, TransformNode, Vector3} from '@babylonjs/core';
+import {Color3, Mesh, MeshBuilder, Observer, Scene, StandardMaterial, TransformNode, Vector3} from '@babylonjs/core';
 import type { HeroClass } from '../types/game';
 import type { MonsterElement } from '../data/bestiary';
 import type { SupportKind } from '../data/skillSupport';
@@ -7,6 +7,18 @@ const profile = {
   DK:[.95,.10,3], DW:[.65,.085,8], ELF:[.38,.055,4], DL:[.70,.14,5], MG:[.82,.085,6],
 } as const;
 const supportTint: Record<SupportKind,string> = {heal:'#79fcb3',guard:'#f7d68a',haste:'#9cf6ff',attack:'#ff9676',magic:'#ddbbff'};
+
+function arrow(scene: Scene, length: number) {
+  const shaft = MeshBuilder.CreateCylinder('arrow-shaft',{height:length,diameter:.036,tessellation:6},scene);
+  shaft.rotation.x=Math.PI/2;
+  const head = MeshBuilder.CreateCylinder('arrowhead',{height:.24,diameterTop:0,diameterBottom:.18,tessellation:4},scene);
+  head.rotation.x=Math.PI/2;
+  head.position.z=length/2+.10;
+  const fletch = MeshBuilder.CreateCylinder('arrow-fletching',{height:.21,diameterTop:.04,diameterBottom:.16,tessellation:4},scene);
+  fletch.rotation.x=Math.PI/2;
+  fletch.position.z=-length/2+.10;
+  return Mesh.MergeMeshes([shaft,head,fletch],true)!;
+}
 
 export function playHeroSignature(scene: Scene, parent: TransformNode, from:Vector3, to:Vector3,
   cls:HeroClass, slot:number, color:string, ranged:boolean, support?:SupportKind, element:MonsterElement='light') {
@@ -20,8 +32,14 @@ export function playHeroSignature(scene: Scene, parent: TransformNode, from:Vect
   material.emissiveColor=tint;
   material.backFaceCulling=false;
   material.disableDepthWrite=true;
+  const isArrow = !support && ranged && cls==='ELF';
+  const isOrb = !support && ranged && cls==='DW';
+  const isFist = !support && cls==='DL';
   const shape = support ? MeshBuilder.CreateTorus('mana',{diameter:support==='guard'?1.9:1.25,thickness:.048,tessellation:24},scene) :
-    ranged ? MeshBuilder.CreatePolyhedron('projectile',{type:(sides+variant)%5,size:width},scene) :
+    isArrow ? arrow(scene,.86+variant*.14) :
+    isOrb ? MeshBuilder.CreateSphere('psychic-orb',{diameter:.48+variant*.08,segments:10},scene) :
+    isFist ? MeshBuilder.CreateTorus('knuckle-shockwave',{diameter:.72+variant*.16,thickness:.10,tessellation:20},scene) :
+    ranged ? MeshBuilder.CreatePolyhedron('elemental-projectile',{type:(sides+variant)%5,size:width},scene) :
       MeshBuilder.CreateTube('sweep',{path:Array.from({length:10},(_,j)=>{
         const a = (j/9-.5)*(2.0+.34*variant);
         return new Vector3(Math.sin(a)*width,.30*Math.sin(a*(1+variant*.25)),Math.cos(a)*width);
@@ -53,8 +71,9 @@ export function playHeroSignature(scene: Scene, parent: TransformNode, from:Vect
       const phase=Math.min(1,elapsed/travel);
       Vector3.LerpToRef(from,to,phase,root.position);
       root.position.y+=Math.sin(Math.PI*phase)*(.12+variant*.15);
-      shape.scaling.set(.48,.48,cls==='ELF'?2.8:1.35);
-      shape.rotation.set(0,heading,elapsed*(8+variant*2));
+      const pitch = -Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
+      shape.scaling.set(isOrb?1.2:.58,isOrb?1.2:.58,isArrow?1.15:isOrb?1.2:1.35);
+      shape.rotation.set(pitch,heading,isArrow?0:elapsed*(8+variant*2));
       const burst=Math.min(1,Math.max(0,(elapsed-travel)/.23));
       halo.setEnabled(burst>0);
       halo.position.y=-.18;
@@ -77,6 +96,13 @@ export function playHeroSignature(scene: Scene, parent: TransformNode, from:Vect
         const a=elapsed*3.6+i*Math.PI*2/3;
         m.position.set(Math.cos(a)*.64,-.46+t*1.42,Math.sin(a)*.64);
       });
+    } else if (isFist) {
+      // Expand a compression ring transverse to the punch and move it forward.
+      shape.rotation.set(Math.PI/2,heading,0);
+      shape.position.set(Math.sin(heading)*t*.95,0,Math.cos(heading)*t*.95);
+      shape.scaling.setAll(.4+t*1.4);
+      halo.scaling.setAll(.23+t*.81);
+      halo.position.y=-.55;
     } else {
       shape.rotation.y=heading+(t-.5)*(1.4+variant*.2);
       shape.scaling.setAll(.65+t*.8);

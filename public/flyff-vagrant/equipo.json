@@ -288,6 +288,38 @@
     "Bla03": {
       "male": "equipo/Bla03_male.glb",
       "female": "equipo/Bla03_female.glb"
+    },
+    "Ass01": {
+      "male": "equipo/Ass01_male.glb",
+      "female": "equipo/Ass01_female.glb"
+    },
+    "Ass03": {
+      "male": "equipo/Ass03_male.glb",
+      "female": "equipo/Ass03_female.glb"
+    },
+    "Bil01": {
+      "male": "equipo/Bil01_male.glb",
+      "female": "equipo/Bil01_female.glb"
+    },
+    "Bil02": {
+      "male": "equipo/Bil02_male.glb",
+      "female": "equipo/Bil02_female.glb"
+    },
+    "Bil03": {
+      "male": "equipo/Bil03_male.glb",
+      "female": "equipo/Bil03_female.glb"
+    },
+    "Rag01": {
+      "male": "equipo/Rag01_male.glb",
+      "female": "equipo/Rag01_female.glb"
+    },
+    "Rag02": {
+      "male": "equipo/Rag02_male.glb",
+      "female": "equipo/Rag02_female.glb"
+    },
+    "Rag03": {
+      "male": "equipo/Rag03_male.glb",
+      "female": "equipo/Rag03_female.glb"
     }
   },
   "rights": "Original resource notices in licencias/"

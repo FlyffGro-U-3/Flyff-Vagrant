@@ -1,3 +1,4 @@
+import { classDisplayName } from '../data/classIdentity';
 import { madrigalPiece } from '../data/madrigalEquipment';
 import React, { useState } from 'react';
 import {
@@ -106,7 +107,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
           <div className="flex items-center gap-2">
             <User className="w-4 h-4 text-amber-400" />
             <h2 className="font-display text-sm sm:text-base font-bold text-amber-300">
-              Héroe & Progresión (C) · {character.name} ({character.classType}{' '}
+              Héroe & Progresión (C) · {character.name} ({classDisplayName(character.classType)}{' '}
               {(character.sex ?? 'male') === 'female' ? 'F' : 'M'})
             </h2>
           </div>
@@ -165,7 +166,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-[#131928] border border-amber-500/40">
                 <div>
                   <div className="text-xs text-slate-300 font-mono-tabular">
-                    {character.classType} · Nivel {character.level}/{MAX_HERO_LEVEL} · Resets: {character.resets} · Kills {character.kills}
+                    {classDisplayName(character.classType)} · Nivel {character.level}/{MAX_HERO_LEVEL} · Resets: {character.resets} · Kills {character.kills}
                   </div>
                   <div className="text-[11px] text-slate-400">
                     XP: {character.xp} / {character.xpToNext} (+{POINTS_PER_LEVEL} pts/nivel · Full a 65,000 c/u)
@@ -269,7 +270,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                     Progresión Profunda de Habilidades y Especialización
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    Invierte puntos de habilidad y Zen en el poder que elijas. Cada poder tiene 100 rangos.
+                    Invierte puntos de habilidad y Penya en el poder que elijas. Cada poder tiene 100 rangos.
                   </div>
                 </div>
                 <div className="text-right font-mono-tabular shrink-0">
@@ -277,7 +278,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                     {character.skillPoints ?? 0} Pts Skill
                   </div>
                   <div className="text-[11px] text-amber-300">
-                    {character.zen.toLocaleString()} Zen
+                    {character.zen.toLocaleString()} Penya
                   </div>
                 </div>
               </div>
@@ -346,7 +347,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                       >
                         {rank >= 100
                           ? 'Rango Máximo'
-                          : `Subir (${cost.skillPoints}pt · ${cost.zenCost.toLocaleString()} Zen)`}
+                          : `Subir (${cost.skillPoints}pt · ${cost.zenCost.toLocaleString()} Penya)`}
                       </button>
                     </div>
                   );
@@ -377,7 +378,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                       }`}
                     >
                       <div className="text-[11px] truncate">
-                        {prof.classType} · {prof.sex === 'female' ? 'Fem' : 'Masc'} {isMine ? '★' : ''}
+                        {classDisplayName(prof.classType)} · {prof.sex === 'female' ? 'Fem' : 'Masc'} {isMine ? '★' : ''}
                       </div>
                       <div className={`text-[10px] font-mono-tabular ${selected ? 'text-slate-900' : 'text-amber-300'}`}>
                         Score {prof.competitivePowerScore}/105
@@ -483,7 +484,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
             <div className="space-y-2.5">
               <div className="p-3 rounded-lg bg-[#131928] border border-amber-500/40 flex items-center justify-between">
                 <div className="text-xs text-slate-200">
-                  Logros y Maestría de {character.name}: cada hito otorga Zen, Jewel of Bless y Puntos de Habilidad automáticamente.
+                  Logros y Maestría de {character.name}: cada hito otorga Penya, Joya de Bendición y Puntos de Habilidad automáticamente.
                 </div>
                 <Award className="w-5 h-5 text-amber-400 shrink-0" />
               </div>
@@ -514,7 +515,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                         {item.current} / {item.def.targetValue}
                       </div>
                       <div className="text-slate-400">
-                        +{item.def.rewardZen.toLocaleString()} Zen · +{item.def.rewardBless} Bless · +{item.def.rewardSkillPoints} SkillPt
+                        +{item.def.rewardZen.toLocaleString()} Penya · +{item.def.rewardBless} Bendición · +{item.def.rewardSkillPoints} SkillPt
                       </div>
                     </div>
                   </div>

@@ -16,4 +16,4 @@ export function validInviteAsset(a:unknown): a is InviteAsset {
     !item.isEquipped && [item.minDmg,item.maxDmg,item.defense,item.magicPower].every(n=>Number.isFinite(n)&&n>=0&&n<=100000) &&
     Number.isSafeInteger(item.quantity ?? 1) && (item.quantity ?? 1)>0 && (item.quantity ?? 1)<=1e7;
 }
-export const assetName = (a:InviteAsset) => a.item ? a.item.name + (a.item.quantity ? ' ×'+a.item.quantity : ' +'+a.item.enhanceLevel) : a.zen.toLocaleString()+' Zen';
+export const assetName = (a:InviteAsset) => a.item ? a.item.name + (a.item.quantity ? ' ×'+a.item.quantity : ' +'+a.item.enhanceLevel) : a.zen.toLocaleString()+' Penya';

@@ -91,7 +91,7 @@ export function drawEventPieces(random = Math.random) {
 }
 
 export function formatEquipmentName(item: Pick<MuItem,'legend'|'name'|'rarity'>) {
-  return item.legend==='event' ? item.name+' · Exelents' : item.name;
+  return item.legend==='event' ? item.name+' · Invasión' : item.name;
 }
 export function equipmentNameClass(item: Pick<MuItem,'legend'>) {
   return item.legend === 'event' ? 'legend-event' : item.legend === 'npc' ? 'legend-npc' : 'text-yellow-300';

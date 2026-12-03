@@ -218,10 +218,10 @@ export function SyncLinkDrawer(props:Props) {
             <label className="block">Invitado<select className={fields} value={liveTarget} onChange={e=>setTarget(e.target.value)}>
               {players.map(p=><option key={p.peerId} value={p.peerId}>{p.name}</option>)}
             </select></label>
-            <label className="block">Objeto o Zen<select className={fields} value={item?.id||''} onChange={e=>setItemId(e.target.value)}>
-              <option value="">Zen</option>{bag.map(i=><option key={i.id} value={i.id}>{assetName({item:i})}</option>)}
+            <label className="block">Objeto o Penya<select className={fields} value={item?.id||''} onChange={e=>setItemId(e.target.value)}>
+              <option value="">Penya</option>{bag.map(i=><option key={i.id} value={i.id}>{assetName({item:i})}</option>)}
             </select></label>
-            {!item && <label className="block">Cantidad de Zen<input className={fields} type="number" min="1" max="1000000000000" value={zen} onChange={e=>setZen(e.target.value)} required/></label>}
+            {!item && <label className="block">Cantidad de Penya<input className={fields} type="number" min="1" max="1000000000000" value={zen} onChange={e=>setZen(e.target.value)} required/></label>}
             <button className="realm-button px-2">Proponer transferencia</button>
           </form>
           <ul className="space-y-2">{props.offers.map(o=><li key={o.tradeId} className="border border-amber-800 rounded p-2">

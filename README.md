@@ -185,7 +185,7 @@ Abre la web con conexión y pulsa **Instalar APK-WEB**. Mantén la página abier
 Los grupos no aparecen dentro de una capital. En `drops` puedes usar también identificadores de equipo, como `shop_sw_dragon`; la pieza recogida se guarda en la mochila. En `ADMIN/item-options.json`, `byItem` acepta esos mismos identificadores para ajustar daño, defensa, magia, precio, suerte y opción excelente de las nuevas piezas. Por ejemplo: `"byItem": {"shop_sw_dragon": {"luck": false, "excellentOpt": ""}}`.
 
 <!-- /coderabbit-ai-generated:v1 -->
-- `ADMIN/npcs.json`: ubicación y rol del comerciante. Opcionalmente, `stock` es un objeto con identificadores del catálogo como claves y precios enteros en Zen como valores.
+- `ADMIN/npcs.json`: ubicación y rol del comerciante. Opcionalmente, `stock` es un objeto con identificadores del catálogo como claves y precios enteros en Penya como valores.
 - `ADMIN/items.json` y `ADMIN/item-options.json`: multiplicador de precio y aspecto de mejoras, brillos y alas. Los 40 conjuntos artesanales comparten modelos de armadura existentes con acabados distintos y armas originales generadas por el juego.
 - **Ajustes → Editar botones HUD**: selecciona la tarjeta de objetivo o el cuadro de daño para redimensionarlo. Puedes arrastrar ambos y mover la barra con su asa.
 
@@ -308,7 +308,7 @@ Los clientes [Flawkee](https://github.com/Flawkee/FlyffUniverse-WebClient/blob/8
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-[La tabla de economía](src/data/flyffEconomy.ts) define el botín y los precios en Penya (Zen en el HUD). Los monstruos normales sueltan consumibles, materiales y equipo común; los grupos normales configurados por administración no pueden soltar equipo competitivo. Los jefes dan una pieza común garantizada y tienen tiradas independientes de joyería, equipo raro y objetos exclusivos. Las piezas que en la tabla original exigen más de nivel 99 se equipan a nivel 99. Los precios de armadura publicados son por pieza.
+[La tabla de economía](src/data/flyffEconomy.ts) define el botín y los precios en Penya. Los monstruos normales sueltan consumibles, materiales y equipo común; los grupos normales configurados por administración no pueden soltar equipo competitivo. Los jefes dan una pieza común garantizada y tienen tiradas independientes de joyería, equipo raro y objetos exclusivos. Las piezas que en la tabla original exigen más de nivel 99 se equipan a nivel 99. Los precios de armadura publicados son por pieza.
 
 El modelo, las animaciones y los sonidos de Beast Overlord Khan se convirtieron de la [referencia fijada de Flyff](https://github.com/ed3ath/flyff-web-mmo/tree/7986e75c884174892edc98cc2151df7fcda331fd/reference/resource). Guan Yu Spike Shield queda reservado a Guan Yu Heavyblade; no está disponible mientras ese jefe no esté en el mundo.
 
