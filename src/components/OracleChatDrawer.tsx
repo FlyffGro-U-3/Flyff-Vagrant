@@ -214,7 +214,7 @@ export const OracleChatDrawer: React.FC<OracleChatDrawerProps> = ({
 
           {messages.length === 0 && (
             <div className="p-4 rounded-xl bg-[#141a26] border border-slate-800 text-xs text-slate-300 leading-relaxed">
-              Pregunta al Oráculo sobre qué arma subir a +13 con Bendición y Alma, cómo repartir STR/AGI/VIT/ENE o cómo coordinar un intercambio justo por Wi-Fi/Bluetooth.
+              Pregunta al Oráculo sobre qué arma subir a +13 con Bless y Soul, cómo repartir STR/AGI/VIT/ENE o cómo coordinar un intercambio justo por Wi-Fi/Bluetooth.
             </div>
           )}
 
@@ -246,7 +246,7 @@ export const OracleChatDrawer: React.FC<OracleChatDrawerProps> = ({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ej: ¿Qué subo primero con mis Joya de Alma?"
+            placeholder="Ej: ¿Qué subo primero con Soul?"
             className="flex-1 min-h-[44px] rounded-lg bg-[#141a26] border border-slate-700 px-3.5 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
           />
           <button

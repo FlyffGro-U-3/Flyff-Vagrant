@@ -70,9 +70,9 @@ export function generateOfflineBuildAnalysis(
   const upgradePriority = !weapon
     ? 'Equipa un arma de tu clase primero en la Herrería de la capital.'
     : weapon.enhanceLevel < 6
-      ? `Usa Joya de Bendición en ${weapon.name} (actual +${weapon.enhanceLevel}) hasta alcanzar +6.`
+      ? `Usa Bless en ${weapon.name} (actual +${weapon.enhanceLevel}) hasta alcanzar +6.`
       : weapon.enhanceLevel < 13
-        ? `Aplica Joya de Alma sobre ${weapon.name} (+${weapon.enhanceLevel}) hasta +9; después combina Bendición, Alma y Vida hasta +13.`
+        ? `Aplica Soul sobre ${weapon.name} (+${weapon.enhanceLevel}) hasta +9; después combina Bless, Soul y Life hasta +13.`
         : `${weapon.name} está en +${weapon.enhanceLevel}. Prioriza subir armadura, alas y anillos a +${Math.min(15, weapon.enhanceLevel)}.`;
 
   const statAdvice = `Prioriza ${tip.primaryStat}. Tienes ${character.unspentPoints} pts libres · STR:${character.str} AGI:${character.agi} VIT:${character.vit} ENE:${character.ene} CMD:${character.cmd}.`;
@@ -84,7 +84,7 @@ export function generateOfflineBuildAnalysis(
 
   const recommendations = [
     `Raza ${MU_CLASSES.find((c) => c.id === character.classType)?.name ?? character.classType}: combina ${tip.keySkill}.`,
-    `Joyas disponibles: ${character.bless} Bendición · ${character.soul} Alma · ${character.life} Vida.`,
+    `Joyas disponibles: ${character.bless} Bless · ${character.soul} Soul · ${character.life} Life.`,
     wings
       ? `Alas equipadas (${wings.name}): mantienes velocidad 1.0x estable con aura y luz dinámica.`
       : 'Forja tus Alas en el Artesano de Flaris para ganar absorción de daño y aura visual.',
@@ -114,10 +114,10 @@ export function generateOfflineOracleReply(
   if (q.includes('bendici') || q.includes('alma') || q.includes('bless') || q.includes('soul') || q.includes('forja') || q.includes('sub') || q.includes('joya') || q.includes('13') || q.includes('15')) {
     return [
       `[Oráculo Offline · Flyff Vagrant] Consejo de Forja para ${playerContext.name} (${classDisplayName(playerContext.classType)} Nv.${playerContext.level}):`,
-      `• Tienes ${playerContext.bless} Joya de Bendición y ${playerContext.soul} Joya de Alma.`,
-      `• +0 a +6: usa Joya de Bendición.`,
-      `• +7 a +9: usa Joya de Alma (añade brillo de aura por nivel).`,
-      `• +10 a +13: combina Bendición, Alma y Vida en tu mochila.`,
+      `• Tienes ${playerContext.bless} Bless y ${playerContext.soul} Soul.`,
+      `• +0 a +6: usa Bless.`,
+      `• +7 a +9: usa Soul (añade brillo de aura por nivel).`,
+      `• +10 a +13: combina Bless, Soul y Life en tu mochila.`,
       `• Prioriza tu arma equipada antes que guantes o botas.`,
     ].join('\n');
   }
@@ -145,7 +145,7 @@ export function generateOfflineOracleReply(
       `[Oráculo Offline · Flyff Vagrant] Guía de Alas y Movimiento:`,
       `• Las alas cuentan con esqueleto animado, luz propia y partículas de aura.`,
       `• Al correr con alas equipadas tu velocidad base es 1.0x (estable y precisa para esquivar y combatir).`,
-      `• Sube tus alas de Evo 1 a Evo 4 con Bendición, Alma y Vida en la forja de Flaris.`,
+      `• Sube tus alas de Evo 1 a Evo 4 con Bless, Soul y Life en la forja de Flaris.`,
     ].join('\n');
   }
 

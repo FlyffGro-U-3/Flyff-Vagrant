@@ -401,7 +401,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                     className="min-h-[40px] px-3 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5" />
-                    +Bendición
+                    +Bless
                   </button>
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'soul')}
@@ -409,7 +409,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                     className="min-h-[40px] px-3 rounded-lg bg-pink-700 hover:bg-pink-600 disabled:opacity-40 text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Hammer className="w-3.5 h-3.5" />
-                    {selectedItem.enhanceLevel >= 9 && selectedItem.enhanceLevel < 13 ? `+${selectedItem.enhanceLevel+1}: ${selectedItem.enhanceLevel-7} Alma + ${selectedItem.enhanceLevel-7} Bendición + ${selectedItem.enhanceLevel-8} Vida` : '+Alma'}
+                    {selectedItem.enhanceLevel >= 9 && selectedItem.enhanceLevel < 13 ? `+${selectedItem.enhanceLevel+1}: ${selectedItem.enhanceLevel-7} Soul + ${selectedItem.enhanceLevel-7} Bless + ${selectedItem.enhanceLevel-8} Life` : '+Soul'}
                   </button>
                   <button
                     onClick={() => onUpgrade(selectedItem.id, 'life')}

@@ -113,9 +113,9 @@ interface MuHudOverlayProps {
 const LOOT_FILTER_OPTIONS: Array<{ key: LootFilterKey; label: string; colorClass: string }> = [
   { key: 'equipment', label: 'Equipo', colorClass: 'text-sky-300' },
   { key: 'zen', label: 'Penya', colorClass: 'text-amber-300' },
-  { key: 'life', label: 'Vida', colorClass: 'text-amber-300' },
-  { key: 'soul', label: 'Alma', colorClass: 'text-pink-300' },
-  { key: 'bless', label: 'Bendición', colorClass: 'text-violet-300' },
+  { key: 'life', label: 'Life', colorClass: 'text-amber-300' },
+  { key: 'soul', label: 'Soul', colorClass: 'text-pink-300' },
+  { key: 'bless', label: 'Bless', colorClass: 'text-violet-300' },
 ];
 
 export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
@@ -768,7 +768,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
           <button
             type="button"
             data-testid="hud-loot-config-btn"
-            aria-label="Filtros de recolección"
+            aria-label="Filtros de recogida automática"
             onPointerDown={(e) => {
               if (editMode) return;
               e.stopPropagation();
@@ -792,7 +792,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
               className="absolute right-14 bottom-0 w-52 rounded-xl bg-[#0d121d]/96 border border-amber-500/60 p-2.5 shadow-2xl space-y-2 z-30"
             >
               <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
-                <span>Filtros de Recoger</span>
+                <span>Filtros de recogida automática</span>
                 <button
                   type="button"
                   onClick={() => setShowLootMenu(false)}

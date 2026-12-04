@@ -1,8 +1,11 @@
+import { MU_MAPS } from '../src/data/muWorldData';
+import { companionPortrait } from '../src/data/companionGear';
+import { wingCraftNames, wingCraftOffer } from '../src/data/wingCraft';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { armamentClasses, classIdentity } from '../src/data/classIdentity';
-import { armorModelFile, collectionIcon, itemModelFile, itemPortraitFile } from '../src/data/itemVisualAssets';
+import { armorModelFile, collectionIcon, itemModelFile, itemPortraitFile, previewModelFile } from '../src/data/itemVisualAssets';
 import { itemFits, stowForceMasterShield } from '../src/data/equipmentRules';
 import { alignClassEquipment } from '../src/data/madrigalEquipment';
 import { getStarterItemsForMuClass, MU_SKILLS } from '../src/data/muSkillsAndClasses';
@@ -174,4 +177,27 @@ test('the wallet uses Madrigal artwork and previous offline duel codes still ope
   assert.match(token,/^FVDUEL1:/);
   assert.deepEqual(decodeDuelToken(token),challenge);
   assert.deepEqual(decodeDuelToken(token.replace(/^FVDUEL1:/,'MUDUEL1:')),challenge);
+});
+
+test('all vendor offers in every region have a portrait and an available 3D asset', () => {
+  const offers = new Map<string, ShopItemDef>();
+  for (const sex of ['male','female'] as const) {
+    offers.clear();
+    for (const map of MU_MAPS) for (const npc of map.npcs) {
+      for (const cls of classes) {
+        for (const item of npcStock(npc,{sex,classType:cls},1)) offers.set(item.id,item);
+      }
+    }
+    for (const set of SHOP_SETS) for (const item of set.pieces) offers.set(item.id,item);
+    for (const [variant] of wingCraftNames.entries()) {
+      const wing = wingCraftOffer(variant)!;
+      offers.set(wing.id,wing);
+    }
+    for (const item of offers.values()) {
+      const pet = item.slot==='pet' && companionPortrait(item.name);
+      assert.ok(exists(pet ? pet.replace('./flyff-vagrant/','') : itemPortraitFile(item,sex)),item.name);
+      assert.ok(exists(previewModelFile(item,sex)),item.name);
+    }
+  }
+  assert.deepEqual([walletArt.bless.label,walletArt.soul.label,walletArt.life.label],['Bless','Soul','Life']);
 });

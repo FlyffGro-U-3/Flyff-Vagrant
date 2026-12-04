@@ -17,7 +17,7 @@ import { canCraftWing, canSacrificeForWing, isWingForgeCatalyst, wingCraftCost, 
 import type { HeroClass, MuCharacter, MuItem, NpcDef, ShopItemDef } from '../types/game';
 
 const SECTIONS = [
-  ['all', 'Todo'], ['sets','50 sets legendarios'], ['weapon', 'Armas'], ['armor', 'Sets y armaduras'], ['shield', 'Escudos'],
+  ['all', 'Todo'], ['sets','SET'], ['weapon', 'Armas'], ['armor', 'Sets y armaduras'], ['shield', 'Escudos'],
   ['wings', 'Alas'], ['pet', 'Mascotas'], ['jewelry', 'Joyería'], ['consumable', 'Consumibles'],
 ] as const;
 type Section = typeof SECTIONS[number][0];
@@ -91,15 +91,25 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
 
   const jewelOffers: Array<{
     key: 'bless' | 'soul' | 'life';
-    name: string;
     cost: number;
     desc: string;
     color: string;
   }> = [
-    { key: 'bless', name: 'Joya de Bendición', cost: jewelPrices.bless, desc: 'Mejora hasta +6', color: 'text-violet-300' },
-    { key: 'soul', name: 'Joya de Alma', cost: jewelPrices.soul, desc: 'Hasta +9; combinar joyas para +10 a +13', color: 'text-pink-300' },
-    { key: 'life', name: 'Joya de Vida', cost: jewelPrices.life, desc: 'Añade opciones o pierde una al azar', color: 'text-amber-300' },
+    { key: 'bless', cost: jewelPrices.bless, desc: 'Mejora hasta +6', color: 'text-violet-300' },
+    { key: 'soul', cost: jewelPrices.soul, desc: 'Hasta +9; combinar joyas para +10 a +13', color: 'text-pink-300' },
+    { key: 'life', cost: jewelPrices.life, desc: 'Añade opciones o pierde una al azar', color: 'text-amber-300' },
   ];
+
+  const modelPreview = (item: Pick<MuItem, 'id' | 'name' | 'slot' | 'setName' | 'enhanceLevel'>, file?: string) => (
+    <>
+      <button type="button" className="block text-xs text-sky-300 py-1" aria-expanded={preview===item.id}
+        aria-label={(preview===item.id ? 'Cerrar vista 3D de ' : 'Ver modelo 3D de ') + item.name}
+        onClick={()=>setPreview(preview===item.id ? null : item.id)}>
+        {preview===item.id ? 'Cerrar vista 3D' : 'Ver modelo 3D'}
+      </button>
+      {preview===item.id && <ShopModel key={item.id} item={item} file={file}/>}
+    </>
+  );
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/35 p-2 sm:p-4">
@@ -110,7 +120,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
               {npc.name} · {npc.title}
             </h2>
             <p className="text-[11px] font-mono-tabular text-slate-300">
-              <img src="./flyff-vagrant/ui/items/zen.webp" width={20} height={16} className="inline-block mr-1 rounded-sm" alt="" />Penya: {character.zen.toLocaleString()} · Bendición {character.bless} · Alma {character.soul} · Vida {character.life}
+              <img src="./flyff-vagrant/ui/items/zen.webp" width={20} height={16} className="inline-block mr-1 rounded-sm" alt="" />Penya: {character.zen.toLocaleString()} · Bless {character.bless} · Soul {character.soul} · Life {character.life}
             </p>
           </div>
           <button
@@ -193,8 +203,11 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                 <p>Nv. {featured.pieces[0].requiredLevel} · {featured.pieces[0].attributeTotal.toLocaleString()} puntos de atributos · {featured.pieces[0].element}</p>
                 <ul className="my-2 text-xs text-emerald-300">{featured.pieces[0].excellentOpt.split(' · ').map(opt=><li key={opt}>{opt}</li>)}</ul>
                 <ul className="mb-2 text-xs">{featured.pieces.map(p=><li key={p.id} className="flex justify-between gap-2 py-1">
-                  <span className="legend-npc flex items-center gap-2"><ItemPortrait item={p} sex={previewSex}/>{p.name}</span>
-                  <button className="realm-button px-2" disabled={economyBusy||character.zen<p.zenCost} onClick={()=>onBuyItem(p)}>{p.zenCost.toLocaleString()} Penya</button>
+                  <div className="min-w-0 flex-1">
+                    <span className="legend-npc flex items-center gap-2"><ItemPortrait item={p} sex={previewSex}/>{p.name}</span>
+                    {modelPreview(p, previewModelFile(p, previewSex))}
+                  </div>
+                  <button className="realm-button self-start px-2 py-2" disabled={economyBusy||character.zen<p.zenCost} onClick={()=>onBuyItem(p)}>{p.zenCost.toLocaleString()} Penya</button>
                 </li>)}</ul>
                 <button className="realm-button w-full p-2" disabled={economyBusy||character.zen<setCost} onClick={()=>onBuySet(featured.name)}>Comprar set completo · {setCost.toLocaleString()} Penya</button>
               </div>
@@ -242,10 +255,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                     <div className="text-[11px] text-emerald-300 mt-0.5">{s.excellentOpt}</div>
                     </div>
                   </div>
-                  {!petShop && <><button className="text-xs text-sky-300 text-left py-1" aria-expanded={preview===s.id}
-                      onClick={()=>setPreview(preview===s.id ? null : s.id)}>{preview===s.id ? 'Cerrar vista 3D' : 'Ver modelo 3D'}</button>
-                    {preview===s.id && <ShopModel key={s.id} item={s} file={previewModelFile(s, character.sex)} />}
-                  </>}
+                  {modelPreview(s, previewModelFile(s, character.sex))}
                   <button
                     onClick={() => onBuyItem(s,npc.role==='potion' && isBeltSupply(s) ? supplyPacks : 1)}
                     disabled={economyBusy || character.zen < (npc.role==='potion' && isBeltSupply(s) ? s.zenCost*supplyPacks : s.zenCost)}
@@ -265,15 +275,17 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
               {jewelOffers.map((j) => (
                 <div
                   key={j.key} data-picked={picked===String(j.key)} onClick={()=>setPicked(String(j.key))} onFocus={()=>setPicked(String(j.key))}
-                  className="p-3 rounded-lg bg-slate-900/55 border border-slate-800 flex items-center justify-between gap-3"
+                  className="p-3 rounded-lg bg-slate-900/55 border border-slate-800 space-y-2"
                 >
-                  <div>
-                    <div className={`flex items-center gap-2 text-xs font-bold ${j.color}`}><img alt="" width={32} height={32} src={'./flyff-vagrant/'+walletArt[j.key].icon} />{j.name}</div>
-                    <div className="text-[11px] text-slate-400">{j.desc}</div>
-                    <button className="text-xs text-sky-300" aria-expanded={preview===j.key}
-                      onClick={()=>setPreview(preview===j.key?null:j.key)}>{preview===j.key?'Cerrar vista 3D':'Ver modelo 3D'}</button>
-                    {preview===j.key && <ShopModel key={j.key} item={{id:j.key,name:j.name,slot:'consumable',enhanceLevel:0,setName:''}} file={walletArt[j.key].model}/>}
+                  <div className="flex items-center gap-3">
+                    <img alt="" width={80} height={80} className="h-20 w-20 shrink-0 object-contain"
+                      src={'./flyff-vagrant/'+walletArt[j.key].icon} />
+                    <div>
+                      <div className={`text-sm font-bold ${j.color}`}>{walletArt[j.key].label}</div>
+                      <div className="text-xs text-slate-300">{j.desc}</div>
+                    </div>
                   </div>
+                  {modelPreview({id:j.key,name:walletArt[j.key].label,slot:'consumable',enhanceLevel:0,setName:''},walletArt[j.key].model)}
                   <button
                     onClick={() => onBuyJewel(j.key, quantity)}
                     disabled={economyBusy || character.zen < j.cost * quantity}
@@ -332,7 +344,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
 
           {tab === 'chaos' && (
             <section className="space-y-4 text-sm">
-              <p>Forja alas +0 por {wingCraftCost.soul} Alma · {wingCraftCost.bless} Bendición · {wingCraftCost.life} Vida · {wingCraftCost.zen.toLocaleString()} Penya y dos piezas.</p>
+              <p>Forja alas +0 por {wingCraftCost.soul} Soul · {wingCraftCost.bless} Bless · {wingCraftCost.life} Life · {wingCraftCost.zen.toLocaleString()} Penya y dos piezas.</p>
               {([{label:'Objeto para sacrificar',selected:sacrifice,set:setSacrifice,filter:(i:MuItem)=>i.id!==catalyst && canSacrificeForWing(i,character.id)},
                 {label:'Pieza de tienda +13',selected:catalyst,set:setCatalyst,filter:(i:MuItem)=>i.id!==sacrifice && isWingForgeCatalyst(i,character.id)}]).map(group=>{
                 const choices=items.filter(group.filter);
@@ -356,6 +368,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                       <ItemPortrait item={wing} sex={character.sex} large/>
                     </div>
                     <h3 className="font-semibold text-amber-200">{name} +0</h3>
+                    {modelPreview(wing, previewModelFile(wing, character.sex))}
                     <p className="text-xs">Daño {wing.minDmg}–{wing.maxDmg} · DEF +{wing.defense} · Magia +{wing.magicPower}</p>
                     <p className="text-xs text-emerald-300">{wing.excellentOpt}</p>
                     <button className="realm-button w-full min-h-10" disabled={economyBusy ||
