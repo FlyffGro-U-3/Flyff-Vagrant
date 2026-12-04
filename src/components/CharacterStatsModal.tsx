@@ -484,7 +484,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
             <div className="space-y-2.5">
               <div className="p-3 rounded-lg bg-[#131928] border border-amber-500/40 flex items-center justify-between">
                 <div className="text-xs text-slate-200">
-                  Logros y Maestría de {character.name}: cada hito otorga Penya, Joya de Bendición y Puntos de Habilidad automáticamente.
+                  Logros y Maestría de {character.name}: cada hito otorga Penya, Bless y Puntos de Habilidad automáticamente.
                 </div>
                 <Award className="w-5 h-5 text-amber-400 shrink-0" />
               </div>
@@ -515,7 +515,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                         {item.current} / {item.def.targetValue}
                       </div>
                       <div className="text-slate-400">
-                        +{item.def.rewardZen.toLocaleString()} Penya · +{item.def.rewardBless} Bendición · +{item.def.rewardSkillPoints} SkillPt
+                        +{item.def.rewardZen.toLocaleString()} Penya · +{item.def.rewardBless} Bless · +{item.def.rewardSkillPoints} SkillPt
                       </div>
                     </div>
                   </div>

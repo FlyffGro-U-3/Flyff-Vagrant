@@ -6,7 +6,7 @@ import { drawEventPieces, formatEquipmentName } from '../data/legendarySets';
 import type { EventDrop } from '../services/eventDrops';
 import { clipDuration, TAKEOFF_DURATION } from './content/WingClip';
 import { inviteNow } from '../services/inviteClock';
-import { itemPortraitFile, itemModelFile, armorModelFile } from '../data/itemVisualAssets';
+import { itemModelFile, armorModelFile, isFullSuit } from '../data/itemVisualAssets';
 import { flightAltitude, flightTravelMultiplier, type FlightMode } from './flight';
 import { equippedGearBonuses, rollFlyffDrops } from '../data/flyffEconomy';
 import madrigalSites from '../data/madrigalSpawns.json';
@@ -41,7 +41,7 @@ import {
 import '@babylonjs/loaders';
 import { ITEM_BY_ID } from '../data/itemCatalog';
 import { actorConfig, FlyffActor, WorldContentManager } from './WorldContent';
-import { EquipmentAppearance } from './content/EquipmentAppearance';
+import { EquipmentAppearance, splitTorsoAndPantsMesh } from './content/EquipmentAppearance';
 import { computeHeroDamageStats, getEffectiveSkillMultiplier } from './combatAndProgression';
 import { damageAgainstMonster, MONSTER_POWER_ENERGY, monsterCombatStats } from './monsterCombat';
 import { MU_SKILLS, skillPresentation } from '../data/muSkillsAndClasses';
@@ -1090,6 +1090,8 @@ export class MuWorldEngine {
     }
   }
 
+  private static readonly PICKUP_RADIUS = 4;
+  private static readonly PICKUP_HEIGHT = 4.01;
   private lootGoal: ActiveLoot | null = null;
   private activeLootFilters?:LootFilterSettings;
   private lootSaving=false;
@@ -1097,13 +1099,14 @@ export class MuWorldEngine {
   private lootDescent?: number;
   public collectAutoLoot(filters: LootFilterSettings, manual = false): void {
     if (this.attackSwingTimer > 0 || this.lootSaving || this.lootGoal || this.lootDescent !== undefined || this.isComboCasting()) return;
-    this.activeLootFilters=filters;
+    // The manual button collects everything in reach. Hellpe still uses the filters.
+    this.activeLootFilters=manual ? undefined : filters;
     let best = Infinity;
     for (const loot of this.loots) {
       const d = Math.hypot(loot.info.x-this.heroX,loot.info.z-this.heroZ);
-      const height = Math.abs(this.heroY+this.hoverOffset-(loot.info.y-.35));
-      if (filters[loot.info.kind] &&
-          (!loot.info.sharedEvent || (this.sharedEventRequests.get(loot.info.id)??-1000)+800<=performance.now()) && d <= (manual ? 4 : 6) && height <= 4.01 && d < best) {
+      const height = Math.abs(this.heroY+this.hoverOffset-loot.info.y);
+      if ((!this.activeLootFilters || this.activeLootFilters[loot.info.kind]) &&
+          (!loot.info.sharedEvent || (this.sharedEventRequests.get(loot.info.id)??-1000)+800<=performance.now()) && d <= (manual ? MuWorldEngine.PICKUP_RADIUS : 6) && height <= MuWorldEngine.PICKUP_HEIGHT && d < best) {
         this.lootGoal = loot;
         best = d;
       }
@@ -1119,12 +1122,12 @@ export class MuWorldEngine {
     const filter=this.activeLootFilters;
     const batch=this.loots.filter(entry=>
       (!filter || filter[entry.info.kind]) &&
-      Math.hypot(entry.info.x-this.heroX,entry.info.z-this.heroZ)<=4 &&
-      Math.abs(this.heroY+this.hoverOffset-entry.info.y+.35)<=4.01 &&
+      Math.hypot(entry.info.x-this.heroX,entry.info.z-this.heroZ)<=MuWorldEngine.PICKUP_RADIUS &&
+      Math.abs(this.heroY+this.hoverOffset-entry.info.y)<=MuWorldEngine.PICKUP_HEIGHT &&
       (!entry.info.sharedEvent || (this.sharedEventRequests.get(entry.info.id)??-1000)+800<=performance.now()));
     if (!batch.length) { this.cancelLootApproach(); return; }
     this.attackClip = this.lootApproachClip ?? (loot.info.kind === 'equipment' ? 'pickup-low' : 'pickup-stand');
-    this.attackSwingTimer = this.flyff.actor?.playClip(this.attackClip,false) || .6;
+    this.attackSwingTimer = this.flyff.actor?.playClip(this.attackClip,false) || .52;
     this.lootGoal = null;
     this.lootApproachClip = undefined;
     soundSynth.playJewelDrop();
@@ -1270,7 +1273,8 @@ export class MuWorldEngine {
     let kind: LootDropInfo['kind'] = 'zen';
     let amount = zenAmount, label = `${amount} Penya`, color = '#fbbf24';
 
-    const y = this.flyff.world.getGroundHeight(x, z) + 0.35;
+    const terrainY = this.flyff.world.getGroundHeight(x,z);
+    const y = this.flyff.world.collision.floor(x,z,terrainY+.5,terrainY);
     const id = sharedId ?? `loot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     let catalogId: string | undefined;
     if (allowed?.length) {
@@ -1286,26 +1290,29 @@ export class MuWorldEngine {
     const item = catalogId ? ITEM_BY_ID.get(catalogId) : undefined;
     const sex = item?.sexFilter ?? this.heroStats?.sex ?? 'male';
     const walletVisual = kind in walletArt ? walletArt[kind as keyof typeof walletArt] : undefined;
-    const model = item ? itemModelFile(item) ?? armorModelFile(item,sex) : kind !== 'zen' ? walletVisual?.model : undefined;
-    const icon = item ? itemPortraitFile(item,sex) ?? (item.recovery ? 'ui/hp_potion.png' : undefined) :
-      walletVisual?.icon;
+    const model = item ? itemModelFile(item) ?? armorModelFile(item,sex) : walletVisual?.model;
     const palette: Record<string,string> = {zen:'#e6bb53',bless:'#9973ef',soul:'#ed176d',life:'#f5bb38'};
     color = item?.recovery ? item.recovery.mp && !item.recovery.hp ? '#519bed' : '#d85560' : palette[kind] ?? color;
-    const mesh = item?.recovery ? MeshBuilder.CreateLathe(id,{shape:[new Vector3(.11,0,0),new Vector3(.21,.07,0),new Vector3(.19,.26,0),new Vector3(.08,.32,0),new Vector3(.08,.41,0)],tessellation:10},this.scene) :
+    const fallback = item?.recovery ? MeshBuilder.CreateLathe(id,{shape:[new Vector3(.11,0,0),new Vector3(.21,.07,0),new Vector3(.19,.26,0),new Vector3(.08,.32,0),new Vector3(.08,.41,0)],tessellation:10},this.scene) :
       item?.id==='flyff_cannonball' ? MeshBuilder.CreateSphere(id,{diameter:.38,segments:10},this.scene) :
       item?.id==='flyff_element_card' ? MeshBuilder.CreateBox(id,{height:.45,width:.29,depth:.025},this.scene) :
       item?.id==='flyff_arrow' ? MeshBuilder.CreateCylinder(id,{height:.8,diameterTop:.025,diameterBottom:.06},this.scene) :
       kind === 'zen' ? MeshBuilder.CreateCylinder(id,{diameter:.55,height:.13,tessellation:18},this.scene) :
       MeshBuilder.CreatePolyhedron(id,{type:kind==='soul'?2:1,size:.27},this.scene);
-    mesh.position.set(x,y,z);
+    const mesh = new Mesh(id+'-botin',this.scene);
+    mesh.position.set(x,y+.85,z);
     mesh.isPickable=false;
+    fallback.computeWorldMatrix(true);
+    fallback.position.y = -fallback.getBoundingInfo().boundingBox.minimumWorld.y;
+    fallback.parent = mesh;
+    fallback.isPickable = false;
     let mat=this.lootMatCache.get(color);
     if (!mat) {
       mat=new StandardMaterial('drop-'+color,this.scene);
       mat.diffuseColor=Color3.FromHexString(color); mat.emissiveColor=mat.diffuseColor.scale(.48);
       this.lootMatCache.set(color,mat);
     }
-    mesh.material=mat;
+    fallback.material=mat;
     if(item?.legend==='event') {
       const tag=MeshBuilder.CreatePlane(id+'-nombre',{width:4.5,height:.55},this.scene);
       tag.parent=mesh; tag.position.y=1.3; tag.billboardMode=Mesh.BILLBOARDMODE_ALL;tag.isPickable=false;
@@ -1321,30 +1328,38 @@ export class MuWorldEngine {
       material.disableLighting=true;material.emissiveColor=Color3.White();tag.material=material;
       tag.onDisposeObservable.addOnce(()=>material.dispose(false,true));
     }
-    if (icon) {
-      let badge=this.lootMatCache.get(icon);
-      if (!badge) {
-        badge=new StandardMaterial('drop-'+icon,this.scene);
-        badge.diffuseTexture=new Texture('./flyff-vagrant/'+icon,this.scene);
-        badge.diffuseTexture.hasAlpha=true; badge.useAlphaFromDiffuseTexture=true;
-        badge.emissiveColor=Color3.White(); badge.backFaceCulling=false;
-        this.lootMatCache.set(icon,badge);
-      }
-      const plane=MeshBuilder.CreatePlane(id+'-icon',{size:.72},this.scene);
-      plane.parent=mesh; plane.position.y=.68; plane.billboardMode=Mesh.BILLBOARDMODE_ALL;
-      plane.material=badge; plane.isPickable=false;
-    }
     if (model) void this.getOrLoadEntityContainer(model).then(container=>{
       if (!container || mesh.isDisposed() || this.disposed) return;
-      const built=this.instantiateNormalizedModel(container,id,.85);
-      built.root.parent=mesh;
-      for (const anim of built.animations) anim.dispose();
       const part = item && ({helm:'helmet',armor:'torso',pants:'torso',boots:'feet',gloves:'hands'} as Partial<Record<ItemSlot,string>>)[item.slot];
+      const built=this.instantiateNormalizedModel(container,id,.85,Boolean(part));
+      for (const anim of built.animations) anim.dispose();
       if (part) for (const child of built.root.getChildMeshes()) {
-        if (child.getTotalVertices() && !child.name.includes('equip_'+part+'_')) child.setEnabled(false);
+        if (!child.getTotalVertices()) continue;
+        if (!child.name.includes('equip_'+part+'_')) child.setEnabled(false);
+        else if (child instanceof Mesh && part==='torso' && !isFullSuit(item)) {
+          const {torso,pants} = splitTorsoAndPantsMesh(child,this.scene);
+          const keep = item?.slot==='pants' ? pants : torso;
+          (keep === torso ? pants : torso)?.dispose();
+          if (keep) child.setEnabled(false);
+        }
       }
-      mesh.visibility=0;
-    });
+      const visible=built.root.getChildMeshes().filter(child=>child.isEnabled() && child.getTotalVertices()>0);
+      if (!visible.length) { built.root.dispose(); return; }
+      // Fit the selected piece (not the full outfit), then sit its lowest point on the floor.
+      const min=new Vector3(Infinity,Infinity,Infinity), max=new Vector3(-Infinity,-Infinity,-Infinity);
+      for (const child of visible) {
+        child.computeWorldMatrix(true);
+        const box=child.getBoundingInfo().boundingBox;
+        min.minimizeInPlace(box.minimumWorld);
+        max.maximizeInPlace(box.maximumWorld);
+      }
+      const extent=max.subtract(min);
+      const scale=.78/Math.max(.01,extent.x,extent.y,extent.z);
+      built.root.scaling.scaleInPlace(scale);
+      built.root.position.set(-(min.x+max.x)*.5*scale,-min.y*scale,-(min.z+max.z)*.5*scale);
+      built.root.parent=mesh;
+      fallback.dispose();
+    }).catch(()=>{/* Keep the solid placeholder if the model cannot be displayed. */});
 
     this.loots.push({
       info: { id, kind, catalogId, label, amount, x, y, z, sharedEvent:Boolean(sharedId) },
@@ -1955,7 +1970,7 @@ export class MuWorldEngine {
 
     const manualInput = Math.hypot(moveX, moveZ) > 0.08;
     let helperCanAttack = false;
-    if (this.autoHuntEnabled && !this.isInSafeCity()) {
+    if (this.autoHuntEnabled && !this.isPickingUpLoot() && this.lootDescent === undefined && !this.isInSafeCity()) {
       const mob = this.findNearestTarget(25);
       if (mob) {
         helperCanAttack = this.distanceToMob(mob) <= this.helperRange;
@@ -1975,16 +1990,16 @@ export class MuWorldEngine {
     if (loot && !this.loots.includes(loot)) this.cancelLootApproach();
     if (loot && this.lootGoal === loot) {
       const dx = loot.info.x-this.heroX, dz = loot.info.z-this.heroZ, d = Math.hypot(dx,dz);
-      const height = Math.abs(this.heroY+this.hoverOffset-loot.info.y+.35);
-      if (d > 6 || height > 4.01 || manualInput) this.cancelLootApproach();
-      else if (d <= 4 && height <= 1 && (!this.lootApproachClip || this.hoverOffset <= .55)) {
+      const height = Math.abs(this.heroY+this.hoverOffset-loot.info.y);
+      if (d > 6 || height > MuWorldEngine.PICKUP_HEIGHT || manualInput) this.cancelLootApproach();
+      else if (d <= MuWorldEngine.PICKUP_RADIUS && (!this.lootApproachClip || this.hoverOffset <= .55)) {
         moveX = moveZ = 0;
         this.pickupLootIndex(this.loots.indexOf(loot));
       } else {
         retrieving = true;
-        if (d <= 4 && this.lootApproachClip) {
+        if (d <= MuWorldEngine.PICKUP_RADIUS && this.lootApproachClip) {
           moveX = moveZ = 0;
-          const proposed = Math.max(.45, this.hoverOffset - 5*dt);
+          const proposed = Math.max(.45, this.hoverOffset - 7*dt);
           this.lootDescent = this.flyff.world.collision.airHeight(this.heroX,this.heroZ,this.heroY+this.hoverOffset,this.heroY+proposed)-this.heroY;
           if (this.lootDescent >= this.hoverOffset && this.lootDescent > .55) this.cancelLootApproach();
         } else if (d > .4) {
@@ -1996,6 +2011,7 @@ export class MuWorldEngine {
         }
       }
     }
+    if (this.lootDescent !== undefined) moveX = moveZ = 0;
     const len = Math.hypot(moveX, moveZ);
     const moving = len > 0.08;
 
@@ -2075,7 +2091,7 @@ export class MuWorldEngine {
     const previousHover=this.hoverOffset;
     this.hoverOffset = manualFlight ? this.altitude : this.flightMode === 'ground' ? 0 : (1.1+(flightHeight(this.wingPhase)-1.1)*this.openSky)*this.wingLift;
     if (this.lootDescent !== undefined && !this.lootGoal && this.attackSwingTimer <= 0) {
-      this.lootDescent += (this.hoverOffset - this.lootDescent)*(1-Math.exp(-dt*8));
+      this.lootDescent += (this.hoverOffset - this.lootDescent)*(1-Math.exp(-dt*11));
       if (Math.abs(this.lootDescent-this.hoverOffset)<.02) this.lootDescent = undefined;
     }
     if (this.lootDescent !== undefined && flying) this.hoverOffset = this.lootDescent;
@@ -2145,7 +2161,7 @@ export class MuWorldEngine {
     }
 
     this.stepMonsters(dt);
-    this.stepLoots(dt);
+    this.stepLoots();
 
     if (helperCanAttack && !inCity && !this.isPickingUpLoot()) {
       this.autoHuntAccum += dt;
@@ -2371,12 +2387,11 @@ export class MuWorldEngine {
     }
   }
 
-  private stepLoots(dt: number): void {
+  private stepLoots(): void {
     for (let i = this.loots.length - 1; i >= 0; i--) {
       const loot = this.loots[i];
       const age = (performance.now()-loot.createdAt)/1000;
-      loot.mesh.rotation.y += dt * 1.8;
-      loot.mesh.position.y = loot.info.y + (age < .5 ? Math.sin(age*2*Math.PI)*.7 : .09*Math.sin((age-.5)*3));
+      loot.mesh.position.y = loot.info.y + .85 * Math.max(0, 1 - (age/.32)**2);
       if (performance.now() - loot.createdAt > 45000) {
         this.sharedEventRequests.delete(loot.info.id);
         loot.mesh.dispose();

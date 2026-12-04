@@ -715,7 +715,7 @@ export async function upgradeItemWithJewel(
       maxDmg:stat(item.maxDmg,6), magicPower:stat(item.magicPower,5), defense:stat(item.defense,4) });
     const updated = await touchCharacterWithItems(current.id);
     return { success, character: updated!, items: await db.items.where('charId').equals(current.id).toArray(),
-      message: jewel === 'life' ? `${item.name}: ${options.length} opciones Vida.` :
+      message: jewel === 'life' ? `${item.name}: ${options.length} opciones Life.` :
         `${success ? 'Mejora conseguida' : 'Intento fallido'}: ${item.name} +${level}.` };
   });
 }
@@ -945,7 +945,7 @@ export async function buyJewelFromNpc(
     const updated = { ...current, zen: current.zen - cost, [jewel]: current[jewel] + quantity,
       updatedAt: Math.max(Date.now(), current.updatedAt + 1), isSynced: false };
     await db.characters.put(updated);
-    return { ok: true, character: updated, message: `Adquiriste ${quantity} × Joya de ${walletArt[jewel as 'bless'|'soul'|'life'].label} por ${cost.toLocaleString()} Penya.` };
+    return { ok: true, character: updated, message: `Adquiriste ${quantity} × ${walletArt[jewel as 'bless'|'soul'|'life'].label} por ${cost.toLocaleString()} Penya.` };
   });
 }
 

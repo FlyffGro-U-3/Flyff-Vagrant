@@ -297,7 +297,7 @@ export class FlyffActor {
         sequence[action]=[(('Ataque'+(near?'Cercano':'Lejano'))+String(slot+1).padStart(2,'0')) as WingClipName];
       }
       this.referenceSequence=sequence[action] ?? [];
-      this.referenceRate = action === 'run' ? 1.22 : action.startsWith('pickup-') ? .8 : ['wing-hover','wing-glide','wing-fast','wing-idle'].includes(action) ? .68 : action.startsWith('power_') ? 1.08 : 1;
+      this.referenceRate = action === 'run' ? 1.22 : action.startsWith('pickup-') ? .92 : ['wing-hover','wing-glide','wing-fast','wing-idle'].includes(action) ? .68 : action.startsWith('power_') ? 1.08 : 1;
       this.referenceTime=0;this.referenceClip=this.referenceSequence[0];
       this.referenceAction=action;this.referenceLoop=loop && action!=='wing-land';
     }

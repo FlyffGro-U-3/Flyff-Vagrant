@@ -94,7 +94,7 @@ const PRESET_QUESTIONS_1 = [
 const PRESET_QUESTIONS_2 = [
   '¿Color de tu primer vehículo o joya?',
   '¿Nombre de tu mejor amigo de infancia?',
-  '¿Color de la joya Joya de Bendición?',
+  '¿Color de Bless?',
   '¿Año de nacimiento de un familiar?',
 ];
 
