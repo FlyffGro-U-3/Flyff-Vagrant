@@ -62,7 +62,7 @@ function TradeItemDetails({item,sex,onClose}:{item:MuItem;sex:MuCharacter['sex']
     {stats.length>0 && <p>{stats.join(' · ')}</p>}
     {item.slot!=='consumable' && <>
       <p>Estado: {typeof item.durability==='number'?item.durability:100}%</p>
-      <p className="text-amber-200">Requiere nivel {req.level} · FUE {req.str} · AGI {req.agi} · VIT {req.vit} · ENE {req.ene} · CMD {req.cmd}
+      <p className="text-amber-200">Requiere Level {req.level} · FUE {req.str} · AGI {req.agi} · VIT {req.vit} · ENE {req.ene} · CMD {req.cmd}
         {typeof item.attributeTotal==='number' && item.attributeTotal>0 ? ' · '+item.attributeTotal.toLocaleString()+' puntos totales' : ''}
         {['weapon','shield'].includes(item.slot) && <>
           {Array.isArray(item.classFilter) && ' · '+item.classFilter.filter(value=>typeof value==='string').join('/')}

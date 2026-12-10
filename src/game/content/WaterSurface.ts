@@ -1,4 +1,4 @@
-import { Color3, Mesh, Scene, ShaderMaterial, VertexData } from '@babylonjs/core';
+import { Color3, Mesh, Scene, ShaderMaterial, Texture, VertexData } from '@babylonjs/core';
 
 export interface WaterCell {
   x: number;
@@ -6,11 +6,26 @@ export interface WaterCell {
   height: number;
   size: number;
   textureId: number;
+  depth?: number;
+  offshore?: boolean;
 }
 
-export function oceanCell(worldSize:number):WaterCell {
-  // The camera can see across the boundaries at maximum range.
-  return {x:worldSize/2,z:worldSize/2,size:worldSize+2600,height:1,textureId:3};
+// Flyff v15 uses the low two bits of byWaterTexture for the patch type.
+export function isWaterCell(cell: WaterCell): boolean {
+  return Number.isFinite(cell.height) && cell.height >= 0 && (cell.offshore === true || (cell.textureId & 3) === 2);
+}
+
+export function oceanCells(size: number): WaterCell[] {
+  const edge = 1300;
+  // Continue the horizon outside Madrigal. Inside the map only native water cells are drawn.
+  const rect = (x: number, z: number, width: number, depth: number): WaterCell =>
+    ({ x, z, size: width, depth, height: 1, textureId: 2, offshore: true });
+  return [
+    rect(size / 2, -edge / 2, size + edge * 2, edge),
+    rect(size / 2, size + edge / 2, size + edge * 2, edge),
+    rect(-edge / 2, size / 2, edge, size),
+    rect(size + edge / 2, size / 2, edge, size),
+  ];
 }
 
 export function coastalGain(size:number,x:number,y:number,z:number) {
@@ -37,6 +52,7 @@ const fragmentSource = `
   uniform float time;
   uniform vec3 eye;
   uniform vec3 sky;
+  uniform sampler2D ripples;
   varying vec3 surface;
   varying float waterKind;
   void main() {
@@ -56,6 +72,9 @@ const fragmentSource = `
     float glint = pow(max(dot(reflection, normalize(vec3(.35, .74, .55))), 0.0), 48.0);
     vec3 horizon = mix(vec3(.30, .57, .74), sky, .48);
     vec3 reflectedSky = mix(horizon, mix(vec3(.18, .46, .70), sky, .45), max(reflection.y, 0.0));
+    // Move the bundled ripple texture in two directions across the original shoreline.
+    float ripple = texture2D(ripples,p*.12 + vec2(time*.018,-time*.014)).g
+      - texture2D(ripples,p*.19 + vec2(-time*.012,time*.019)).g;
     vec3 water = mix(vec3(.025, .24, .30), vec3(.055, .38, .43), .5 + .22 * sin(a + b) + .15 * sin(c));
     water = mix(water, water * vec3(1.23, 1.0, .72), step(.5,waterKind)*(1.0-step(1.5,waterKind)));
     if (waterKind > 1.5) {
@@ -64,6 +83,7 @@ const fragmentSource = `
       water = mix(water*.8,vec3(.37,.65,.72),ridges*.55);
     }
     vec3 color = mix(water, reflectedSky, .30 + fresnel * .64) + vec3(1.0, .89, .66) * glint * .65;
+    color *= 1.0 + ripple * .24;
     float fog = smoothstep(100.0, 440.0, length(eye - surface));
     gl_FragColor = vec4(mix(color, mix(horizon,sky,.72), fog*.93), 1.0);
   }
@@ -73,8 +93,12 @@ export function createWaterMaterial(scene: Scene): ShaderMaterial {
   const mat = new ShaderMaterial('flyff-vagrant_water_mat', scene, { vertexSource, fragmentSource }, {
     attributes: ['position', 'uv'],
     uniforms: ['world', 'worldViewProjection', 'eye', 'sky', 'time'],
+    samplers: ['ripples'],
   });
   mat.backFaceCulling = false;
+  const ripple = new Texture('./flyff-vagrant/efectos/texturas/water.png', scene);
+  mat.setTexture('ripples', ripple);
+  mat.onDisposeObservable.addOnce(() => ripple.dispose());
   return mat;
 }
 
@@ -90,16 +114,18 @@ export function waterGeometry(cells: WaterCell[]): VertexData {
   const indices: number[] = [];
   const uv: number[] = [];
   const seen = new Set<string>();
-  for (const { x, z, height, size, textureId } of cells) {
-    if (![x, z, height, size].every(Number.isFinite) || height <= 0 || size <= 0) continue;
-    const key = `${x}:${z}:${height}:${size}`;
+  for (const cell of cells) {
+    const { x, z, height, size, depth = size } = cell;
+    if (!isWaterCell(cell) || ![x, z, size, depth].every(Number.isFinite) || size <= 0 || depth <= 0) continue;
+    const key = `${x}:${z}:${height}:${size}:${depth}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const r = size / 2;
-    const y = height + 0.055;
+    const d = depth / 2;
+    const y = height;
     const i = positions.length / 3;
-    positions.push(x - r, y, z - r, x - r, y, z + r, x + r, y, z + r, x + r, y, z - r);
-    const tint = textureId === 3 ? 2 : textureId === 2 ? 1 : 0;
+    positions.push(x - r, y, z - d, x - r, y, z + d, x + r, y, z + d, x + r, y, z - d);
+    const tint = cell.offshore ? 2 : 1;
     uv.push(tint, 0, tint, 0, tint, 0, tint, 0);
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }

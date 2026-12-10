@@ -166,10 +166,10 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-lg bg-[#131928] border border-amber-500/40">
                 <div>
                   <div className="text-xs text-slate-300 font-mono-tabular">
-                    {classDisplayName(character.classType)} · Nivel {character.level}/{MAX_HERO_LEVEL} · Resets: {character.resets} · Kills {character.kills}
+                    {classDisplayName(character.classType)} · Level {character.level}/{MAX_HERO_LEVEL} · Resets: {character.resets} · Kills {character.kills}
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    XP: {character.xp} / {character.xpToNext} (+{POINTS_PER_LEVEL} pts/nivel · Full a 65,000 c/u)
+                    XP: {character.xp} / {character.xpToNext} (+{POINTS_PER_LEVEL} pts/Level · Full a 65,000 c/u)
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -183,7 +183,7 @@ export const CharacterStatsModal: React.FC<CharacterStatsModalProps> = ({
                     }`}
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    {character.level >= MAX_HERO_LEVEL ? 'Hacer Reset (Nv.1)' : `Reset a Nv.${MAX_HERO_LEVEL}`}
+                    {character.level >= MAX_HERO_LEVEL ? 'Hacer Reset (Level 1)' : `Reset a Level ${MAX_HERO_LEVEL}`}
                   </button>
                   <div className="text-right">
                     <div className="text-[11px] text-slate-400">Puntos Libres</div>

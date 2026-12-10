@@ -80,7 +80,7 @@ export function generateOfflineBuildAnalysis(
   const eventReadiness =
     character.level >= 75 && wings
       ? `Listo para Cráter de Ceniza y Jefes Supremos (Mapa ideal ahora: ${recommendedMap.name}).`
-      : `Zona recomendada: ${recommendedMap.name} (Nv.${recommendedMap.minLevel}-${recommendedMap.maxLevel}). Su zona segura se extiende ${recommendedMap.cityRadius} m desde el centro.`;
+      : `Zona recomendada: ${recommendedMap.name} (Level ${recommendedMap.minLevel}-${recommendedMap.maxLevel}). Su zona segura se extiende ${recommendedMap.cityRadius} m desde el centro.`;
 
   const recommendations = [
     `Raza ${MU_CLASSES.find((c) => c.id === character.classType)?.name ?? character.classType}: combina ${tip.keySkill}.`,
@@ -113,10 +113,10 @@ export function generateOfflineOracleReply(
 
   if (q.includes('bendici') || q.includes('alma') || q.includes('bless') || q.includes('soul') || q.includes('forja') || q.includes('sub') || q.includes('joya') || q.includes('13') || q.includes('15')) {
     return [
-      `[Oráculo Offline · Flyff Vagrant] Consejo de Forja para ${playerContext.name} (${classDisplayName(playerContext.classType)} Nv.${playerContext.level}):`,
+      `[Oráculo Offline · Flyff Vagrant] Consejo de Forja para ${playerContext.name} (${classDisplayName(playerContext.classType)} Level ${playerContext.level}):`,
       `• Tienes ${playerContext.bless} Bless y ${playerContext.soul} Soul.`,
       `• +0 a +6: usa Bless.`,
-      `• +7 a +9: usa Soul (añade brillo de aura por nivel).`,
+      `• +7 a +9: usa Soul (añade brillo de aura por Level).`,
       `• +10 a +13: combina Bless, Soul y Life en tu mochila.`,
       `• Prioriza tu arma equipada antes que guantes o botas.`,
     ].join('\n');
@@ -131,10 +131,10 @@ export function generateOfflineOracleReply(
     ].join('\n');
   }
 
-  if (q.includes('mapa') || q.includes('subir') || q.includes('nivel') || q.includes('monstruo') || q.includes('ciudad') || q.includes('500')) {
+  if (q.includes('mapa') || q.includes('subir') || (q.includes('nivel') || q.includes('level')) || q.includes('monstruo') || q.includes('ciudad') || q.includes('500')) {
     return [
       `[Oráculo Offline · Flyff Vagrant] Guía de Mundo Abierto:`,
-      `• Tu nivel (${playerContext.level}) encaja mejor en: ${recommendedMap.name} (Nv.${recommendedMap.minLevel}–${recommendedMap.maxLevel}).`,
+      `• Tu Level (${playerContext.level}) encaja mejor en: ${recommendedMap.name} (Level ${recommendedMap.minLevel}–${recommendedMap.maxLevel}).`,
       `• Dentro de las capitales estás a salvo: ningún monstruo entra y no hay combate adentro.`,
       `• En ${recommendedMap.name}, sal de su radio seguro de ${recommendedMap.cityRadius} m para cazar y recoger joyas.`,
     ].join('\n');
@@ -159,7 +159,7 @@ export function generateOfflineOracleReply(
   }
 
   return [
-    `[Oráculo Offline · Flyff Vagrant] Saludos, ${playerContext.name} (${classDisplayName(playerContext.classType)} Nv.${playerContext.level}).`,
+    `[Oráculo Offline · Flyff Vagrant] Saludos, ${playerContext.name} (${classDisplayName(playerContext.classType)} Level ${playerContext.level}).`,
     `• Equipo activo: ${playerContext.equippedItems.slice(0, 4).join(', ') || 'Equipo inicial'}.`,
     `• Zona recomendada ahora: ${recommendedMap.name} · Rol: ${tip.role}.`,
     `• Habilidad recomendada: ${tip.keySkill}.`,

@@ -13,7 +13,7 @@ import madrigalSites from '../data/madrigalSpawns.json';
 import { capitalPortals, CRATER_NPC_SAFE_RADIUS, inProtectedArea, nearestRegion } from './worldRegions';
 import creatureModels from '../data/creatureModels.json' with {type:'json'};
 import { flightHeight } from './content/WingRig';
-import { invasionCombat, invasionSites, invasionWindow, type Invasion } from '../data/worldInvasions';
+import { invasionCombat, invasionLevel, invasionSites, invasionWindow, type Invasion } from '../data/worldInvasions';
 import { applyMonsterRule, canonicalMap, modelMonsters, positionsAt } from '../data/liveWorld';
 import { getLiveWorld, refreshLiveWorld, worldInvasions } from '../services/liveWorldService';
 import { CAMP_SIZE, CAMP_RESPAWN_SECONDS, MONSTER_WANDER_RADIUS, populateRegionalCamps, reachableHuntingLand, regionalTemplate, SpawnGrid, type CampMember } from './encounters';
@@ -41,7 +41,7 @@ import {
 import '@babylonjs/loaders';
 import { ITEM_BY_ID } from '../data/itemCatalog';
 import { actorConfig, FlyffActor, WorldContentManager } from './WorldContent';
-import { EquipmentAppearance, splitTorsoAndPantsMesh } from './content/EquipmentAppearance';
+import { EquipmentAppearance, cloneMeshMaterial, splitTorsoAndPantsMesh } from './content/EquipmentAppearance';
 import { computeHeroDamageStats, getEffectiveSkillMultiplier } from './combatAndProgression';
 import { damageAgainstMonster, MONSTER_POWER_ENERGY, monsterCombatStats } from './monsterCombat';
 import { MU_SKILLS, skillPresentation } from '../data/muSkillsAndClasses';
@@ -1515,6 +1515,7 @@ export class MuWorldEngine {
     if (this.lastNearbyNpcId !== null) this.callbacks.onNearbyNpcChange?.(null);
     this.lastNearbyNpcId = null;
     this.loots = [];
+    this.sharedEventRequests.clear();
   }
 
   private async rebuildMapEntities(): Promise<void> {
@@ -1609,7 +1610,7 @@ export class MuWorldEngine {
       const key = map.id === 'puerto_bruma' ? 'puerto' : map.id === 'crater_ceniza' ? 'ceniza' : map.id;
       return {
         id: map.id,
-        groupSize:map.id==='crater_ceniza'?10:CAMP_SIZE,
+        groupSize:CAMP_SIZE,
         doubleCamps: map.id !== 'crater_ceniza',
         count: Math.max(1, Math.min(5000, Math.ceil(adminCfg['world-rules'].maps[key].targetMonsterCount / CAMP_SIZE))),
         contains: (x, z) => nearestRegion(MU_MAPS, x, z).id === map.id,
@@ -1705,7 +1706,7 @@ export class MuWorldEngine {
       });
     }
 
-    const groupSize = map.id==='crater_ceniza' ? 10 : CAMP_SIZE;
+    const groupSize = CAMP_SIZE;
     const regional = templates.filter(t => !t.def.isBoss && t.def.level >= map.minLevel && t.def.level <= map.maxLevel);
     const choices = regional.map(t => ({ level: t.def.level, template: t }));
     const campTemplates = new Map<number, Template>();
@@ -1737,6 +1738,31 @@ export class MuWorldEngine {
     templates.filter(entry => entry.def.isBoss).forEach((entry, i) => {
       if (farCamps[i]) farCamps[i].entry = entry;
     });
+
+    // Native sites can cluster around a few Levels. Fill gaps using existing camps
+    // while keeping each native species and its original position.
+    const levelCounts = new Map<number, number>();
+    const regularCamps = placements.filter((_, index) => index % groupSize === 0 && !placements[index].entry.def.isBoss);
+    const campLevel = (p: typeof placements[number]) => Math.max(map.minLevel, Math.min(map.maxLevel,p.entry.def.level));
+    for (const p of regularCamps) {
+      const level = campLevel(p);
+      levelCounts.set(level, (levelCounts.get(level) ?? 0) + 1);
+    }
+    const adjustedLevels = new Map<number,number>();
+    for (let level = map.minLevel; level <= map.maxLevel; level++) {
+      if (levelCounts.has(level)) continue;
+      const candidate = regularCamps.filter(p => p.camp !== undefined && !adjustedLevels.has(p.camp) && (levelCounts.get(campLevel(p)) ?? 0) > 1)
+        .reduce<typeof placements[number] | undefined>((best,p) =>
+          !best || Math.abs(campLevel(p)-level) < Math.abs(campLevel(best)-level) ? p : best,undefined);
+      if (!candidate || candidate.camp === undefined) continue;
+      levelCounts.set(campLevel(candidate), levelCounts.get(campLevel(candidate))! - 1);
+      levelCounts.set(level,1);
+      adjustedLevels.set(candidate.camp,level);
+    }
+    for (const p of placements) {
+      const level = p.camp === undefined ? undefined : adjustedLevels.get(p.camp);
+      if (level !== undefined && !p.entry.def.isBoss) p.entry = {...p.entry,def:{...p.entry.def,level}};
+    }
 
     const extraGroups = live.groups.filter(group => group.map === map.id);
     const groups = [...(Array.isArray(adminCfg.monsters?.groups) ? adminCfg.monsters.groups.slice(0, 40) : []), ...extraGroups];
@@ -1842,18 +1868,19 @@ export class MuWorldEngine {
     this.eventKey = key; this.eventMobs = [];
     const level99 = getAdminConfigSync().monsters?.extraCatalog?.find((m:{level:number})=>m.level===99);
     for (const {e,w} of active) {
-      const sites = invasionSites(e,w.start,this.currentMap.worldSize || 3072,(x,z)=>!this.flyff.world.isHuntingLand(x,z) || this.isSafePoint(x,z,45) || nearestRegion(MU_MAPS,x,z).id !== e.map);
+      const map = getMapById(e.map);
+      const sites = invasionSites(e,w.start,map.worldSize || 3072,(x,z)=>!this.flyff.world.isHuntingLand(x,z) || this.isSafePoint(x,z,45) || nearestRegion(MU_MAPS,x,z).id !== e.map);
       const {hp,attack} = invasionCombat(e,level99);
-      const maxEnergy = monsterCombatStats(99, true).maxEnergy;
       sites.forEach(({x,z},i)=>{
-        if (!this.flyff.world.isHuntingLand(x,z) || this.isSafePoint(x,z,45)) return;
+        const level = invasionLevel(map.minLevel,map.maxLevel,i,e.count);
+        const maxEnergy = monsterCombatStats(level, true).maxEnergy;
         const id = ['invasion',this.heroStats!.id,e.id,i].join(':');
         if (localStorage.getItem(id) === String(w.start)) return;
         const old = retained.get(id);
         if (old && old.invasionStart === w.start) { this.eventMobs.push(old); retained.delete(id); return; }
-        this.eventMobs.push({id, invasion:e, def:{id,name:e.name,type:'boss',level:getMapById(e.map).maxLevel,maxHp:hp,attack,defense:99,
+        this.eventMobs.push({id, invasion:e, def:{id,name:e.name,type:'boss',level,maxHp:hp,attack,defense:99,
           xpReward:0,zenMin:e.zen,zenMax:e.zen,scale:2,colorHex:e.color,isBoss:true,roamRadius:30},
-          glbFile:e.model,attackFx:'sfx_sklmerfury01',scaledLevel:getMapById(e.map).maxLevel,maxHp:hp,hp,attack,defense:99,maxEnergy,energy:maxEnergy,
+          glbFile:e.model,attackFx:'sfx_sklmerfury01',scaledLevel:level,maxHp:hp,hp,attack,defense:99,maxEnergy,energy:maxEnergy,
           x,z,homeX:x,homeZ:z,rotY:0,animations:[],activeAnim:'',hitCooldown:1,powerCooldown:3,actionTime:0,invasionStart:w.start,respawnAt:w.start,alive:true});
       });
     }
@@ -2230,12 +2257,19 @@ export class MuWorldEngine {
           if (!container) { mob.retryAt = performance.now() + 10000; return; }
           const built = this.instantiateNormalizedModel(container, mob.id, mob.def.isBoss ? 3.2 : 1.75 * (mob.def.scale || 1), !!mob.invasion);
           mob.model = built.root;
+          mob.model.parent = root;
+          mob.animations = built.animations;
           if (mob.invasion) {
             built.root.scaling.scaleInPlace(5);
+            const surfaces = built.root.getChildMeshes();
             const tint = Color3.FromHexString(mob.invasion.color);
             const halo = MeshBuilder.CreateGround('event-aura',{width:13,height:13},this.scene);
+            halo.parent=built.root;
+            halo.scaling.setAll(.2);
             const mat = new StandardMaterial('event-light',this.scene);
+            halo.onDisposeObservable.addOnce(()=>mat.dispose(false,false));
             const tex = new DynamicTexture('event-gradient',128,this.scene,false);
+            halo.onDisposeObservable.addOnce(()=>tex.dispose());
             const ctx = tex.getContext();
             const gradient = ctx.createRadialGradient(64,64,0,64,64,64);
             const accent:Record<string,string> = {red:'#ff3b13',gold:'#ffee84',kundum:'#6731a8',selupan:'#b5f8ff',medusa:'#e54124'};
@@ -2244,21 +2278,26 @@ export class MuWorldEngine {
             ctx.fillStyle=gradient;ctx.fillRect(0,0,128,128);tex.update();tex.hasAlpha=true;
             mat.diffuseTexture=tex;mat.useAlphaFromDiffuseTexture=true;mat.disableLighting=true;
             mat.emissiveColor=Color3.White();mat.alpha=.62;mat.zOffset=-2;
-            halo.material=mat;halo.isPickable=false;halo.parent=root;halo.position.y=.12-this.mobFlight(mob);
-            halo.onDisposeObservable.addOnce(()=>mat.dispose(false,true));
-            for (const m of built.root.getChildMeshes()) {
-              const material = m.material?.clone(mob.id+'-surface');
+            halo.material=mat;halo.isPickable=false;halo.position.y=(.12-this.mobFlight(mob))*.2;
+            for (const m of surfaces) {
+              const material = cloneMeshMaterial(m, mob.id+'-surface-'+m.uniqueId);
               if (!material) continue;
               if (material instanceof PBRMaterial) material.albedoColor.multiplyInPlace(Color3.Lerp(Color3.White(),tint,.65));
               if (material instanceof StandardMaterial) material.diffuseColor.multiplyInPlace(Color3.Lerp(Color3.White(),tint,.65));
               if (material instanceof PBRMaterial || material instanceof StandardMaterial) material.emissiveColor=tint.scale(.22);
-              m.material = material; m.onDisposeObservable.addOnce(()=>material.dispose(false,false));
+              m.material = material;
             }
           }
-          mob.model.parent = root;
-          mob.animations = built.animations;
           mob.activeAnim = '';
           this.playMonsterAnim(mob, 'stand');
+        }).catch(error => {
+          if (mob.root !== root || this.disposed) return;
+          console.warn('No se pudo preparar el modelo del monstruo', mob.glbFile, error);
+          for (const group of mob.animations) group.dispose();
+          mob.model?.dispose();
+          mob.model = undefined;
+          mob.animations = [];
+          mob.retryAt = performance.now() + 10000;
         }).finally(() => { if (mob.root === root) mob.modelPending = false; });
       }
       if (root.isEnabled() !== (d <= radius)) root.setEnabled(d <= radius);
@@ -2551,6 +2590,7 @@ export class MuWorldEngine {
     this.eventMobs = []; this.eventKey = '';
     this.npcs = [];
     this.loots = [];
+    this.sharedEventRequests.clear();
     this.remotePeers.clear();
     this.flyff.dispose();
     this.scene.dispose();

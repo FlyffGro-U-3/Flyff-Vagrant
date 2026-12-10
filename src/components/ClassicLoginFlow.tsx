@@ -778,7 +778,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
               <p className="realm-kicker">PERSONAJE SELECCIONADO</p>
               {active ? <>
                 <h2>{active.name}</h2>
-                <p>{activeClass?.name ?? active.classType} · Nv. {active.level}</p>
+                <p>{activeClass?.name ?? active.classType} · Level {active.level}</p>
                 <button type="button" className="realm-enter-primary" disabled={busy || Boolean(deleting)} onClick={onEnterWorld}>
                   <Play size={16} /> Ingresar al juego
                 </button>
@@ -808,7 +808,7 @@ export const ClassicLoginFlow: React.FC<ClassicLoginFlowProps> = ({
                   return <button key={ch.id} type="button" aria-pressed={ch.id === selectedCharId} disabled={busy}
                     onClick={() => { setConfirmDelete(null); void runRosterAction(() => onSelectCharacter(ch.id)); }}>
                     <img alt="" src={look ? `./flyff-vagrant/${heroAppearancePath(look.id,ch.sex)}.png` : `./flyff-vagrant/ui/roster/${ch.classType}_${ch.sex}.webp`} />
-                    <span><strong>{ch.name}</strong><small>{look ? heroAppearanceName(look,ch.sex) : cls?.name ?? ch.classType} · Nv. {ch.level}</small></span>
+                    <span><strong>{ch.name}</strong><small>{look ? heroAppearanceName(look,ch.sex) : cls?.name ?? ch.classType} · Level {ch.level}</small></span>
                   </button>;
                 })}
                 {characters.length < 10 && <button type="button" className="realm-new-character" disabled={busy} onClick={() => {

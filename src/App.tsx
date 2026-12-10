@@ -1030,9 +1030,9 @@ export default function App() {
           leveledUp = true;
           if (nextLevel >= MAX_HERO_LEVEL) {
             nextXp = 0;
-            pushBanner(`¡Nivel Máximo ${MAX_HERO_LEVEL} alcanzado! Haz RESET en Atributos (C)`, '#f43f5e');
+            pushBanner(`¡Level Máximo ${MAX_HERO_LEVEL} alcanzado! Haz RESET en Atributos (C)`, '#f43f5e');
           } else if (!invasion) {
-            pushBanner(`¡Subiste a Nivel ${nextLevel}! (+${POINTS_PER_LEVEL} Pts Atributo & +1 SkillPt)`, '#fbbf24');
+            pushBanner(`¡Subiste a Level ${nextLevel}! (+${POINTS_PER_LEVEL} Pts Atributo & +1 SkillPt)`, '#fbbf24');
           }
         }
         if (nextLevel >= MAX_HERO_LEVEL) {
@@ -1061,7 +1061,7 @@ export default function App() {
           zen: c.zen + zen,
           kills: c.kills + 1,
         }, itemsRef.current);
-        if (invasion) pushBanner(`${invasion.name}: +${zen.toLocaleString()} Penya · +${nextLevel-c.level} niveles · +${invasion.points} puntos`, '#fbcf69');
+        if (invasion) pushBanner(`${invasion.name}: +${zen.toLocaleString()} Penya · +${nextLevel-c.level} Levels · +${invasion.points} puntos`, '#fbcf69');
         charRef.current = updated;
         setCharacter(updated);
         const saved = normalizeCharacterRecord(await updateCharacter(updated,zen));
@@ -1536,7 +1536,7 @@ export default function App() {
     const engine = engineRef.current;
     if (!character || !engine || worldLoadRef.current) return;
     const mapCfg = getMapById(mapId);
-    if (character.level<unlockLevel[mapId]) {pushBanner('Se abre en el nivel '+unlockLevel[mapId], '#fbbf24');return;}
+    if (character.level<unlockLevel[mapId]) {pushBanner('Se abre en el Level '+unlockLevel[mapId], '#fbbf24');return;}
     if (character.zen < mapCfg.warpZen) {
       pushBanner(`Necesitas ${mapCfg.warpZen.toLocaleString()} Penya para viajar a ${mapCfg.name}`, '#f87171'); return;
     }
@@ -1556,7 +1556,7 @@ export default function App() {
         lastRotY: pose?.rotY,
       });
       setCharacter(saved); setActiveDrawer('none');
-      pushBanner(`Teletransportado a ${mapCfg.name} (Nv.${mapCfg.minLevel}–${mapCfg.maxLevel})`, '#38bdf8');
+      pushBanner(`Teletransportado a ${mapCfg.name} (Level ${mapCfg.minLevel}–${mapCfg.maxLevel})`, '#38bdf8');
     } catch(error) {
       pushBanner(`No se pudo viajar: ${String(error)}`, '#f87171');
       try { await engine.loadMap(character.currentMapId, true); }

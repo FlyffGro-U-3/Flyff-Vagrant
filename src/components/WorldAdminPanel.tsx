@@ -12,7 +12,7 @@ const labels: Record<string, string> = {
   hp: 'Vida', xp: 'Experiencia', damage: 'Daño base', zen: 'Penya', strength: 'Fuerza',
   agility: 'Agilidad', vitality: 'Vitalidad', energy: 'Energía', roamRadius: 'Radio de movimiento (m)',
   respawnSeconds: 'Reaparición (segundos)', count: 'Cantidad', attack: 'Multiplicador de daño',
-  levels: 'Niveles', points: 'Puntos', pieces: 'Piezas de equipo', x: 'Coordenada X', z: 'Coordenada Z',
+  levels: 'Levels', points: 'Puntos', pieces: 'Piezas de equipo', x: 'Coordenada X', z: 'Coordenada Z',
 };
 const fieldClass = 'block w-full p-2 rounded bg-slate-950 border border-slate-600 text-white';
 const buttonClass = 'px-3 py-2 rounded border border-amber-600 text-amber-100';

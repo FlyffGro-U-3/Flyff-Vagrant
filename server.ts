@@ -268,7 +268,7 @@ async function startServer() {
 
       const ai = createGeminiClient();
       const contextSummary = playerContext
-        ? `Héroe actual en IndexedDB: ${playerContext.name} (Clase: ${playerContext.classType}, Nivel ${playerContext.level}). Zen: ${playerContext.zen}, Bless: ${playerContext.bless}, Soul: ${playerContext.soul}. Equipo: ${playerContext.equippedItems.join(', ') || 'Básico'}. Ítems compartidos en historial: ${playerContext.sharedCount}.`
+        ? `Héroe actual en IndexedDB: ${playerContext.name} (Clase: ${playerContext.classType}, Level ${playerContext.level}). Zen: ${playerContext.zen}, Bless: ${playerContext.bless}, Soul: ${playerContext.soul}. Equipo: ${playerContext.equippedItems.join(', ') || 'Básico'}. Ítems compartidos en historial: ${playerContext.sharedCount}.`
         : 'Sin contexto de héroe cargado.';
 
       const systemInstruction =
@@ -342,7 +342,7 @@ Registros en historial compartido Wi-Fi/Bluetooth: ${ledgerCount || 0}`;
               },
               eventReadiness: {
                 type: Type.STRING,
-                description: 'Evaluación para mapas de alto nivel y jefes',
+                description: 'Evaluación para mapas de alto Level y jefes',
               },
               recommendations: {
                 type: Type.ARRAY,

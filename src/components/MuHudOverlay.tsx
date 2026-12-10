@@ -1001,7 +1001,7 @@ export const MuHudOverlay: React.FC<MuHudOverlayProps> = ({
       )}
 
       {wrapButton('vitals', <div className="flyff-vitals forged-vitals">
-        <strong>{character.name} · Nv. {character.level}<small>{measuredFps} FPS</small></strong>
+        <strong>{character.name} · Level {character.level}<small>{measuredFps} FPS</small></strong>
         <aside>{MU_CLASSES.find(c=>c.id===character.classType)?.name}</aside>
         <div className="flyff-gauge"><b>HP</b><span><i style={{width:hpPct+'%',backgroundColor:'#be302f'}}/><em>{character.hp}/{character.maxHp}</em></span></div>
         <div className="flyff-gauge"><b>MP</b><span><i style={{width:mpPct+'%',backgroundColor:'#387dca'}}/><em>{character.mp}/{character.maxMp}</em></span></div>
