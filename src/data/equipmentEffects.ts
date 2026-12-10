@@ -9,6 +9,13 @@ const elements: Record<string, readonly [number, number, number]> = {
   Aurora: [0x7cebd9, 1.8, 0.28], Crepúsculo: [0xffab82, 1.2, 0.19],
 };
 
+export const GEAR_GLOW_LEVELS = [6,7,8,9,10,11,12,13] as const;
+
+export function gearGlowStrength(level: number): number {
+  if (!Number.isFinite(level) || level < 6) return 0;
+  return [0.20,0.30,0.40,0.50,0.60,0.70,0.80,1][Math.min(13,Math.floor(level))-6];
+}
+
 const patterns = ['ray','crystal','mote'] as const;
 
 function mixPalette(a: number,b: number) {

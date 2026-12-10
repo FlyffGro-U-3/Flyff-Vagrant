@@ -201,3 +201,11 @@ test('all vendor offers in every region have a portrait and an available 3D asse
   }
   assert.deepEqual([walletArt.bless.label,walletArt.soul.label,walletArt.life.label],['Bless','Soul','Life']);
 });
+
+test('equipment light ramps from +6 through the requested percentages and caps at +13', async () => {
+  const { gearGlowStrength, GEAR_GLOW_LEVELS } = await import('../src/data/equipmentEffects');
+  assert.deepEqual(GEAR_GLOW_LEVELS.map(gearGlowStrength), [.2,.3,.4,.5,.6,.7,.8,1]);
+  assert.equal(gearGlowStrength(5),0);
+  assert.equal(gearGlowStrength(15),1);
+  assert.equal(gearGlowStrength(NaN),0);
+});
