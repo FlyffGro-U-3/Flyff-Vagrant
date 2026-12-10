@@ -6,13 +6,13 @@ from PIL import Image
 base = 'public/flyff-vagrant/'
 m = json.load(open(base+'mundo/mundo.json'))
 h = array('f',open(base+'mundo/heightmap.f32','rb').read())
-water = {(int(w['x']//32),int(w['z']//32)): w['height'] for t in m['tiles'] for w in t['water']}
+water = {(int(w['x']//32),int(w['z']//32)): w['height'] for t in m['tiles'] for w in t['water'] if w['textureId'] & 3 == 2}
 size = m['sizeMeters']//8
 im = Image.new('RGB',(size,size))
 for z in range(size):
     for x in range(size):
         i = 2*z*m['heightResolution']+2*x
-        if h[i] <= max(1,water.get((x//4,z//4),0))+.3:
+        if h[i] <= water.get((x//4,z//4),1)+.3:
             color = (15,65,85)
         else:
             shade = max(-25,min(25,(h[i+1]-h[i+m['heightResolution']])*1.5))

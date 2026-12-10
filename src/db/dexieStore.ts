@@ -703,7 +703,7 @@ export async function upgradeItemWithJewel(
     const item = await db.items.get(itemId);
     const result = current && item?.charId === current.id && forge({...item,lifeOptions:equipmentLifeOptions(item)}, current, jewel);
     if (!result || !item || !current) return { success: false, character: current ?? character,
-      items: await db.items.where('charId').equals(character.id).toArray(), message: 'Revisa el equipo, el nivel y las joyas de la receta.' };
+      items: await db.items.where('charId').equals(character.id).toArray(), message: 'Revisa el equipo, el Level y las joyas de la receta.' };
     const { cost, level, options, success } = result;
     await db.characters.update(current.id, { bless: current.bless-cost.bless, soul: current.soul-cost.soul,
       life: current.life-cost.life, harmony: current.harmony-cost.harmony });
@@ -1041,7 +1041,7 @@ export async function performHeroReset(
       return {
         ok: false,
         character,
-        message: `Necesitas Nivel ${MAX_HERO_LEVEL} para hacer Reset (actual: Nv.${character.level}).`,
+        message: `Necesitas Level ${MAX_HERO_LEVEL} para hacer Reset (actual: Level ${character.level}).`,
       };
     }
     const nextResets = character.resets + 1;
@@ -1084,7 +1084,7 @@ export async function upgradeSkillRank(
     }
     const cost = getSkillUpgradeCost(currentRank);
     if ((character.skillPoints ?? 0) < cost.skillPoints) {
-      return { ok: false, character, message: 'No tienes suficientes Puntos de Skill (sube de nivel).' };
+      return { ok: false, character, message: 'No tienes suficientes Puntos de Skill (sube de Level).' };
     }
     if (character.zen < cost.zenCost) {
       return { ok: false, character, message: `Necesitas ${cost.zenCost.toLocaleString()} Penya para mejorar este poder.` };

@@ -32,7 +32,7 @@ export const MapWarpModal: React.FC<MapWarpModalProps> = ({
                 Teletransporte · 4 capitales de Madrigal (9,44 km²)
               </h2>
               <p className="text-[11px] text-slate-400 font-mono-tabular">
-                Nivel actual: {character.level}/99 (Resets: {character.resets}) · Penya disponible: {character.zen.toLocaleString()}
+                Level actual: {character.level}/99 (Resets: {character.resets}) · Penya disponible: {character.zen.toLocaleString()}
               </p>
             </div>
           </div>
@@ -73,7 +73,7 @@ export const MapWarpModal: React.FC<MapWarpModalProps> = ({
                     <div className="text-[11px] text-slate-400 mt-0.5">{m.subtitle}</div>
                   </div>
                   <span className="text-[10px] font-mono-tabular px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 shrink-0">
-                    Nv.{m.minLevel}–{m.maxLevel}
+                    Level {m.minLevel}–{m.maxLevel}
                   </span>
                 </div>
 
@@ -90,7 +90,7 @@ export const MapWarpModal: React.FC<MapWarpModalProps> = ({
                 <div className="flex items-center justify-between text-[11px] font-mono-tabular pt-1 border-t border-slate-800/80">
                   <span className="text-sky-300 inline-flex items-center gap-1">
                     <Sparkles className="w-3 h-3" />
-                    {m.npcs.length} NPCs · Nv.{m.minLevel}–{m.maxLevel}
+                    {m.npcs.length} NPCs · Level {m.minLevel}–{m.maxLevel}
                   </span>
                   {boss && (
                     <span className="text-rose-300 inline-flex items-center gap-1 truncate max-w-[150px]">
@@ -105,7 +105,7 @@ export const MapWarpModal: React.FC<MapWarpModalProps> = ({
                     {m.warpZen === 0 ? 'Gratis' : `${m.warpZen.toLocaleString()} Penya`}
                   </span>
                   <span className="font-bold text-emerald-300">
-                    {character.level < unlockLevel[m.id] ? 'Se abre en Nv. '+unlockLevel[m.id] : isCurrent ? 'Volver a la capital' : 'Viajar →'}
+                    {character.level < unlockLevel[m.id] ? 'Se abre en Level '+unlockLevel[m.id] : isCurrent ? 'Volver a la capital' : 'Viajar →'}
                   </span>
                 </div>
               </button>

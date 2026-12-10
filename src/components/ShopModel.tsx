@@ -1,14 +1,15 @@
+import { equipmentEffect } from '../data/equipmentEffects';
 import { useEffect, useRef, useState } from 'react';
 import { ArcRotateCamera, Color3, Color4, DirectionalLight, Engine, Mesh, HemisphericLight, Scene, SceneLoader, Vector3 } from '@babylonjs/core';
 import '@babylonjs/loaders';
 import { buildArtisanWeapon } from '../game/content/ArtisanWeapon';
 import { applyEnhanceGlow, splitTorsoAndPantsMesh } from '../game/content/EquipmentAppearance';
 import { isFullSuit } from '../data/itemVisualAssets';
-import { artisanWeapon, artisanArmor } from '../data/artisanEquipment';
+import { artisanWeapon } from '../data/artisanEquipment';
 import { FramePacer } from '../game/FramePacer';
 import type { MuItem } from '../types/game';
 
-export function ShopModel({item,file,fallbackMessage}:{item:Pick<MuItem, 'id' | 'name' | 'slot' | 'setName' | 'enhanceLevel'>;file?:string;fallbackMessage?:string}) {
+export function ShopModel({item,file,fallbackMessage}:{item:Pick<MuItem, 'id' | 'name' | 'slot' | 'setName' | 'enhanceLevel' | 'element'>;file?:string;fallbackMessage?:string}) {
   const ref=useRef<HTMLCanvasElement>(null), [failed,setFailed]=useState(false);
   useEffect(()=>{
     const canvas=ref.current;
@@ -45,7 +46,10 @@ export function ShopModel({item,file,fallbackMessage}:{item:Pick<MuItem, 'id' | 
         if (!spec) throw Error('Modelo no disponible');
         buildArtisanWeapon(scene,spec);
       }
-      for (const mesh of scene.meshes) if(mesh.isEnabled() && mesh.getTotalVertices()) applyEnhanceGlow(mesh,item.enhanceLevel,artisanArmor(item.setName)?.color ?? artisanWeapon(item.name)?.trim);
+      const effect = equipmentEffect(item);
+      for (const mesh of scene.meshes) if(mesh.isEnabled() && mesh.getTotalVertices()) {
+        applyEnhanceGlow(mesh,item.enhanceLevel,effect.finish,undefined,effect);
+      }
       if (!scene.meshes.some(mesh => mesh.isEnabled() && mesh.getTotalVertices())) throw Error('Modelo vacío');
       const {min,max}=scene.getWorldExtends(mesh=>mesh.isEnabled() && mesh.getTotalVertices()>0);
       const radius=Math.max(.01,Vector3.Distance(min,max)*1.65);
@@ -60,7 +64,7 @@ export function ShopModel({item,file,fallbackMessage}:{item:Pick<MuItem, 'id' | 
     };
     void setup().catch(()=>{if(!scene.isDisposed)setFailed(true)});
     return ()=>{scene.dispose();engine.dispose()};
-  },[file,item.id,item.name,item.slot,item.setName,item.enhanceLevel]);
+  },[file,item.id,item.name,item.slot,item.setName,item.enhanceLevel,item.element]);
   return failed ? <p className="text-xs text-slate-300">{fallbackMessage ?? 'La vista 3D requiere WebGL. El retrato del objeto sigue disponible.'}</p> :
     <canvas data-madrigal-art="" aria-label={'Vista 3D de '+item.name} ref={ref} className="w-full h-40 touch-none rounded" />;
 }

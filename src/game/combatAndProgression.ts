@@ -434,7 +434,7 @@ export function createSkillBuffEffect(skill: SkillDef, rank: number): ActiveEffe
     skill.support === 'guard' ? {guard:strength} : skill.support === 'magic' ? {magic:strength} :
     skill.support === 'haste' ? {speed:Math.min(10,strength)} : skill.support === 'heal' ? {} : {attack:strength};
   return {
-    id: `buff-${skill.id}`, name: `${skill.shortName} Nv.${rank}`,kind:'buff', bonus,
+    id: `buff-${skill.id}`, name: `${skill.shortName} Level ${rank}`,kind:'buff', bonus,
     statHint:technique?.description ?? (bonus?.guard ? `+${strength}% protección` : bonus?.magic ? `+${strength}% magia y PM` :
       bonus?.attack ? `+${strength}% ataque` : bonus?.speed ? `+${bonus.speed}% velocidad` : 'Recupera vida y escudo'),
     color: skill.colorHex,
@@ -488,8 +488,8 @@ export const MU_ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ach_level_25',
-    title: 'Veterano Nivel 25',
-    description: 'Alcanza el nivel 25 con tu héroe',
+    title: 'Veterano Level 25',
+    description: 'Alcanza el Level 25 con tu héroe',
     targetValue: 25,
     rewardZen: 5000,
     rewardBless: 2,
@@ -530,7 +530,7 @@ export const MU_ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'ach_first_reset',
     title: 'Renacimiento (1er Reset)',
-    description: 'Completa un Reset al alcanzar el nivel 99',
+    description: 'Completa un Reset al alcanzar el Level 99',
     targetValue: 1,
     rewardZen: 15000,
     rewardBless: 4,
@@ -659,8 +659,8 @@ export function resolveAsyncDuel(
     rewardZen,
     transport,
     summary: won
-      ? `Victoria contra ${opponent.challengerName} (${classDisplayName(opponent.classType)} Nv.${opponent.level}) en ${rounds} rondas`
-      : `Derrota cerrada ante ${opponent.challengerName} (${classDisplayName(opponent.classType)} Nv.${opponent.level}) tras ${rounds} rondas`,
+      ? `Victoria contra ${opponent.challengerName} (${classDisplayName(opponent.classType)} Level ${opponent.level}) en ${rounds} rondas`
+      : `Derrota cerrada ante ${opponent.challengerName} (${classDisplayName(opponent.classType)} Level ${opponent.level}) tras ${rounds} rondas`,
     createdAt: new Date().toISOString(),
   };
 }

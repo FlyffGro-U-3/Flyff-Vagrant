@@ -282,7 +282,13 @@ Referencias para el desarrollo: [FlyffWeb](https://github.com/marciobremer/Flyff
 | Puerto de Bruma | 49–76 | 250 m |
 | Cráter de Ceniza | 77–99 | 100 m |
 
-Los cuatro territorios comparten el mismo mapa. Los campamentos de cinco monstruos tienen sus centros separados al menos 100 m y ocupan suelo apto para cazar. En Cráter de Ceniza cada NPC tiene además una zona segura de 20 m. Los monstruos de campamento reaparecen en su punto original a los 4 segundos por defecto. Las invasiones y las reglas publicadas por administración conservan su configuración propia.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2ede2a344421b9fc194cf4db6e65cf8aaf898f6f60a481f082dbb35d964d9b21 -->
+
+Los cuatro territorios comparten el mismo mapa. Los campamentos de diez monstruos tienen sus centros separados al menos 100 m y ocupan suelo apto para cazar. En Cráter de Ceniza cada NPC tiene además una zona segura de 20 m. Los monstruos de campamento reaparecen en su punto original a los 4 segundos por defecto. Las invasiones aparecen en ventanas de 35 minutos con diez jefes de distintos Levels por evento. Las reglas publicadas por administración conservan su configuración propia.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Los HP, la fuerza, la energía y la defensa aumentan con el nivel. La energía se consume en los ataques especiales. Los monstruos de nivel muy superior reciben menos daño hasta que el héroe gana niveles o resets. La tarjeta de objetivo muestra sus valores activos.
 

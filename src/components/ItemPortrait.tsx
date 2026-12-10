@@ -1,5 +1,5 @@
 import { companionPortrait } from '../data/companionGear';
-import { artisanArmor } from '../data/artisanEquipment';
+import { equipmentEffect } from '../data/equipmentEffects';
 import { armorModelFile, itemPortraitFile } from '../data/itemVisualAssets';
 import { getAdminConfigSync } from '../services/adminConfigService';
 import type { ItemSlot } from '../types/game';
@@ -7,8 +7,8 @@ import { useState, type CSSProperties } from 'react';
 import { Gem, Sword, Shield, Shirt, HardHat, Hand, Footprints } from 'lucide-react';
 
 const hex = (v:number) => '#'+v.toString(16).padStart(6,'0');
-export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:ItemSlot;setName?:string;enhanceLevel?:number}; sex:'male'|'female';large?:boolean}) {
-  const slot=item.slot, finish=artisanArmor(item.setName);
+export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:ItemSlot;setName?:string;enhanceLevel?:number;element?:string}; sex:'male'|'female';large?:boolean}) {
+  const slot=item.slot, effect=equipmentEffect(item), finish=effect.finish;
   const config=getAdminConfigSync();
   const armor = armorModelFile(item,sex);
   const original = itemPortraitFile(item,sex);
@@ -17,12 +17,12 @@ export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:Ite
   const size = large ? 'w-20 h-20' : 'w-9 h-9';
   const level=item.enhanceLevel ?? 0;
   const tier=config['item-options'].glowByEnhanceLevel.find((t:{minLevel:number;maxLevel:number})=>t.minLevel<=level && level<=t.maxLevel);
-  const color=finish ? hex(finish.color) : slot==='pendant' ? '#ff9766' : '#8bdfff';
+  const color=finish !== undefined ? hex(finish) : slot==='pendant' ? '#ff9766' : '#8bdfff';
   const Icon=slot==='weapon'?Sword:slot==='shield'?Shield:slot==='helm'?HardHat:
     slot==='armor'||slot==='pants'?Shirt:slot==='gloves'?Hand:slot==='boots'?Footprints:Gem;
-  return <span role="img" aria-label={item.name} style={{'--shine':tier?.color,'--finish':color,
+  return <span role="img" aria-label={item.name} style={{'--shine':level>=13 ? hex(effect.color ?? 0xd6e4ed) : tier?.color,'--finish':color,
       '--sparkle':`url("./flyff-vagrant/${level>=9?config['item-options'].itemParticleTexture:config['item-options'].itemSparkleTexture}")`,
-      '--sparkle-period':`${Math.max(1,4-(tier?.sparkleRate ?? 0)/10)}s`} as CSSProperties}
+      '--sparkle-period':`${level>=13 ? 2 / effect.rate : Math.max(1,4-(tier?.sparkleRate ?? 0)/10)}s`} as CSSProperties}
     className={size+' shrink-0 item-portrait '+(level>=6?'item-upgraded':'')}>
     {src && missing!==src ? <><img loading="lazy" alt="" onError={()=>setMissing(src)} src={src}/>
       {armor && finish && <i className="absolute inset-0" style={{backgroundColor:color, mixBlendMode:'multiply', opacity:.65,

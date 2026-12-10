@@ -1,4 +1,4 @@
-export const CAMP_SIZE = 5;
+export const CAMP_SIZE = 10;
 export const CAMP_MIN_SPACING = 100;
 export const EXTRA_CAMP_MIN_SPACING = 45;
 export const CAMP_RESPAWN_SECONDS = 4;
@@ -70,7 +70,7 @@ export function populateRegionalCamps(size: number, regions: readonly HuntingReg
   for (const site of sites) native.add(site.x, site.z, site);
   const pitch = CAMP_MIN_SPACING;
   const rowSpacing = pitch * Math.sqrt(3) / 2;
-  const edge = MARGIN + CAMP_MEMBER_STEP * Math.sqrt(CAMP_SIZE - 1);
+  const edge = MARGIN + CAMP_MEMBER_STEP * Math.sqrt(Math.max(CAMP_SIZE, ...regions.map(r=>r.groupSize ?? CAMP_SIZE)) - 1);
   const limits = new Map<string, number>();
   const place = (x: number, z: number, extra = false, preferred?: HuntingRegion) => {
     const region = regions.find(candidate => candidate.contains(x, z));

@@ -5,7 +5,7 @@ import { craterMaterial } from './content/CraterSurface';
 import { findHeroAppearance, heroAppearanceName, heroAppearancePath } from '../data/heroAppearances';
 import { HeroMotion } from './content/HeroMotion';
 import { MU_SKILLS, skillPresentation } from '../data/muSkillsAndClasses';
-import { createWaterMaterial, createWaterMesh, oceanCell, coastalGain, updateWaterMaterial } from './content/WaterSurface';
+import { createWaterMaterial, createWaterMesh, oceanCells, isWaterCell, coastalGain, updateWaterMaterial } from './content/WaterSurface';
 import type { WingRig } from './content/WingRig';
 import {
   AbstractMesh,
@@ -516,10 +516,10 @@ export class FlyffWorldStreamer {
     this.heightmap = new Float32Array(buf);
     if (!this.scene.isDisposed) {
       // One continuous sea beneath the land, independent of tile eviction.
-      this.ocean = createWaterMesh('madrigal-ocean',this.scene,[oceanCell(manifest.sizeMeters)]);
+      this.ocean = createWaterMesh('madrigal-ocean',this.scene,oceanCells(manifest.sizeMeters));
       if (this.ocean) this.ocean.material = this.ensureWaterMaterial();
     }
-    for (const tile of this.manifest.tiles) for (const w of tile.water ?? [])
+    for (const tile of this.manifest.tiles) for (const w of tile.water ?? []) if (isWaterCell(w))
       this.waterLevels.set(Math.floor(w.z / 32)*1024 + Math.floor(w.x / 32), w.height);
     return this.manifest;
   }
@@ -528,9 +528,9 @@ export class FlyffWorldStreamer {
 
   public isHuntingLand(x:number,z:number): boolean {
     if (!this.manifest || x < 0 || z < 0 || x >= this.manifest.sizeMeters || z >= this.manifest.sizeMeters) return false;
-    const water = this.waterLevels.get(Math.floor(z/32)*1024 + Math.floor(x/32)) ?? 0;
+    const water = this.waterLevels.get(Math.floor(z/32)*1024 + Math.floor(x/32));
     const ground = this.getGroundHeight(x,z);
-    return ground > Math.max(1,water) + .3;
+    return ground > (water ?? 1) + .3;
   }
 
   public getGroundHeight(x: number, z: number): number {
@@ -557,7 +557,7 @@ export class FlyffWorldStreamer {
     let nearest = 24;
     for (let iz=sz-1; iz<=sz+1; iz++) for(let ix=sx-1; ix<=sx+1; ix++) {
       const water = this.waterLevels.get(iz*1024+ix);
-      if (!water || Math.abs(water-y)>8) continue;
+      if (water === undefined || Math.abs(water-y)>8) continue;
       nearest = Math.min(nearest,Math.hypot(Math.max(0,Math.abs(x-(ix+.5)*32)-16),
         Math.max(0,Math.abs(z-(iz+.5)*32)-16)));
     }

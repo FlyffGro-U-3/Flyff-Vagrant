@@ -1,7 +1,8 @@
+import { equipmentEffect } from '../../data/equipmentEffects';
 import { armorModelFile, isFullSuit, itemModelFile } from '../../data/itemVisualAssets';
 import { isFittedGauntlet } from '../../data/classIdentity';
 import { WingRig } from './WingRig';
-import { artisanArmor, artisanWeapon } from '../../data/artisanEquipment';
+import { artisanWeapon } from '../../data/artisanEquipment';
 import { buildArtisanWeapon } from './ArtisanWeapon';
 import {
   AbstractMesh,
@@ -153,23 +154,54 @@ function getEnhanceVisualSpec(enhanceLevel: number): {
   return { emissive: 0.02, specular: 0.15, sparkleRate: 0, color: Color3.FromHexString('#cbd5e1') };
 }
 
-export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color?: number, strength?: number): void {
+// Babylon may duplicate texture objects when cloning a material. Only dispose
+// those copies; the source material and other instances still use their textures.
+export function cloneMeshMaterial(mesh: AbstractMesh, name: string): Material | null {
+  const original = mesh.material;
+  const clone = original?.clone(name);
+  if (!original || !clone || clone === original) return null;
+  const shared = new Set(original.getActiveTextures());
+  const owned = new Set(clone.getActiveTextures().filter(texture => !shared.has(texture)));
+  mesh.onDisposeObservable.addOnce(() => {
+    clone.dispose(false, false);
+    for (const texture of owned) texture.dispose();
+  });
+  return clone;
+}
+
+export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color?: number, strength?: number, effect?: ReturnType<typeof equipmentEffect>): void {
   if ((enhanceLevel < 3 && color === undefined && strength === undefined) || !mesh.material) return;
   const spec = getEnhanceVisualSpec(enhanceLevel);
   const applyToMat = (mat: Material): Material => {
-    const cloned = mat.clone(`${mat.name}_enh_${enhanceLevel}_${Math.random().toString(36).slice(2, 6)}`);
+    const cloned = cloneMeshMaterial(mesh, `${mat.name}_enh_${enhanceLevel}_${mesh.uniqueId}`);
     if (!cloned) return mat;
     // Keep leather, steel and feathers distinct underneath the upgrade shimmer.
-    const highlight = color === undefined ? spec.color
-      : Color3.FromHexString('#' + color.toString(16).padStart(6, '0'));
+    const base = mat instanceof PBRMaterial ? mat.albedoColor : mat instanceof StandardMaterial ? mat.diffuseColor : Color3.White();
+    const hue = enhanceLevel >= 13 ? (effect?.color ?? color) : color;
+    const highlight = hue === undefined
+      ? (enhanceLevel >= 13 ? Color3.Lerp(base, Color3.White(), .32) : spec.color)
+      : Color3.FromInts((hue >> 16) & 255, (hue >> 8) & 255, hue & 255);
     if (color !== undefined) {
       const tint = Color3.FromHexString('#' + color.toString(16).padStart(6, '0'));
       if (cloned instanceof PBRMaterial) cloned.albedoColor = cloned.albedoColor.multiply(Color3.Lerp(Color3.White(), tint, 0.65));
       if (cloned instanceof StandardMaterial) cloned.diffuseColor = cloned.diffuseColor.multiply(Color3.Lerp(Color3.White(), tint, 0.65));
     }
-    mesh.onDisposeObservable.addOnce(() => cloned.dispose(false, false));
     if ('emissiveColor' in cloned) {
-      (cloned as StandardMaterial).emissiveColor = (cloned as StandardMaterial).emissiveColor.add(Color3.Lerp(highlight, spec.color, 0.15).scale((strength ?? spec.emissive) * 0.24));
+      const material = cloned as StandardMaterial | PBRMaterial;
+      const baseEmission = material.emissiveColor.clone();
+      const amount = (strength ?? spec.emissive) * .24;
+      material.emissiveColor = baseEmission.add(highlight.scale(amount));
+      if (enhanceLevel >= 13 && effect) {
+        const scene = mesh.getScene();
+        let phase = 0;
+        const shimmer = new Color3();
+        const observer = scene.onBeforeRenderObservable.add(() => {
+          phase = (phase + Math.min(100, scene.getEngine().getDeltaTime()) * .001 * effect.rate * 2 * Math.PI) % (2 * Math.PI);
+          highlight.scaleToRef(amount * (.78 + .22 * Math.sin(phase)), shimmer);
+          baseEmission.addToRef(shimmer, material.emissiveColor);
+        });
+        mesh.onDisposeObservable.addOnce(() => scene.onBeforeRenderObservable.remove(observer));
+      }
     }
     if ('specularColor' in cloned) {
       (cloned as StandardMaterial).specularColor = highlight.scale(strength === undefined ? spec.specular * .6 : .035);
@@ -379,6 +411,11 @@ export class EquipmentAppearance {
       actor.outfit.nodes.find((n) => n.name === name) || null;
 
     const headNode = findNode('Bip02 Head') || outfitRoot;
+    const upgrade = (mesh: AbstractMesh, item?: MuItem) => {
+      if (!item) return;
+      const effect = equipmentEffect(item);
+      applyEnhanceGlow(mesh, item.enhanceLevel, effect.finish, undefined, effect);
+    };
     const rightSocket = findNode('socket_rightHand') || findNode('Bip02 R Hand') || outfitRoot;
     const shieldSocket = findNode('socket_shield') || findNode('socket_leftHand') || findNode('Bip02 L ForeArm') || outfitRoot;
     const leftSocket = findNode('socket_leftHand') || shieldSocket;
@@ -413,13 +450,11 @@ export class EquipmentAppearance {
         if (rawMesh.name.startsWith('equip_torso_')) {
           if ((wantTorso || wantPants) && rawMesh instanceof Mesh) {
             const { torso, pants } = wantTorso && fullSuit ? { torso: rawMesh, pants: null } : splitTorsoAndPantsMesh(rawMesh, this.scene, 0.85);
-            const torsoEnh = slotItems.get('torso')?.enhanceLevel ?? 0;
-            const pantsEnh = slotItems.get('pants')?.enhanceLevel ?? 0;
             if (torso && wantTorso) {
               torso.name = `equip_torso_set:${file}`;
               torso.parent = outfitRoot;
               torso.skeleton = outfitSkeleton;
-              applyEnhanceGlow(torso, torsoEnh, artisanArmor(slotItems.get('torso')?.setName)?.color);
+              upgrade(torso, slotItems.get('torso'));
               torso.metadata = { ...(torso.metadata || {}), equipmentFile: file, dynamicGear: true, gearSlot: 'torso' };
               torso.setEnabled(true);
               actor.outfit.meshes.push(torso);
@@ -433,7 +468,7 @@ export class EquipmentAppearance {
               pants.name = `equip_pants_set:${file}`;
               pants.parent = outfitRoot;
               pants.skeleton = outfitSkeleton;
-              applyEnhanceGlow(pants, pantsEnh, artisanArmor(slotItems.get('pants')?.setName)?.color);
+              upgrade(pants, slotItems.get('pants'));
               pants.metadata = { ...(pants.metadata || {}), equipmentFile: file, dynamicGear: true, gearSlot: 'pants' };
               pants.setEnabled(true);
               actor.outfit.meshes.push(pants);
@@ -462,9 +497,8 @@ export class EquipmentAppearance {
           continue;
         }
 
-        const slotEnh = slotItems.get(targetSlot)?.enhanceLevel ?? 0;
         rawMesh.name = `equip_${targetSlot}_set:${file}`;
-        if (targetSlot === 'helmet') {
+        if (targetSlot === 'helmet' && !rawMesh.skeleton) {
           rawMesh.parent = headNode;
           rawMesh.position.set(0, 0, 0);
           rawMesh.rotationQuaternion = null;
@@ -472,10 +506,11 @@ export class EquipmentAppearance {
           rawMesh.scaling.set(1, 1, 1);
           rawMesh.skeleton = null;
         } else {
+          // Weighted caps are authored in body space, just like the torso.
           rawMesh.parent = outfitRoot;
           rawMesh.skeleton = outfitSkeleton;
         }
-        applyEnhanceGlow(rawMesh, slotEnh, artisanArmor(slotItems.get(targetSlot)?.setName)?.color);
+        upgrade(rawMesh, slotItems.get(targetSlot));
         rawMesh.metadata = { ...(rawMesh.metadata || {}), equipmentFile: file, dynamicGear: true, gearSlot: targetSlot };
         rawMesh.isPickable = false;
         rawMesh.setEnabled(true);
@@ -502,7 +537,7 @@ export class EquipmentAppearance {
       const material = mesh.material;
       mesh.onDisposeObservable.addOnce(() => material?.dispose());
       mesh.metadata = { dynamicGear: true, gearSlot: 'weapon' };
-      applyEnhanceGlow(mesh, weaponItem?.enhanceLevel ?? 0);
+      upgrade(mesh, weaponItem);
       actor.outfit.meshes.push(mesh);
       actor.gear.weapon.meshes.push(mesh);
       actor.gear.weapon.equipped = true;
@@ -527,17 +562,17 @@ export class EquipmentAppearance {
       const tag = `weapon:${weaponFile}`;
       for (const mesh of weaponContainer.meshes) {
         mesh.isPickable = false;
-        if (mesh.getTotalVertices()) applyEnhanceGlow(mesh,weaponItem?.enhanceLevel ?? 0);
+        if (mesh.getTotalVertices()) upgrade(mesh, weaponItem);
       }
       for (const mesh of leftGlove?.getChildMeshes() ?? []) {
         mesh.isPickable = false;
-        if (mesh.getTotalVertices()) applyEnhanceGlow(mesh,weaponItem?.enhanceLevel ?? 0);
+        if (mesh.getTotalVertices()) upgrade(mesh, weaponItem);
       }
       if (hand instanceof TransformNode && (weaponItem?.enhanceLevel ?? 0) >= 6) {
-        this.attachItemSparkles(actor,hand,weaponItem!.enhanceLevel);
+        this.attachItemSparkles(actor,hand,weaponItem!.enhanceLevel,weaponItem);
       }
       if (leftHand instanceof TransformNode && (weaponItem?.enhanceLevel ?? 0) >= 6) {
-        this.attachItemSparkles(actor,leftHand,weaponItem!.enhanceLevel);
+        this.attachItemSparkles(actor,leftHand,weaponItem!.enhanceLevel,weaponItem);
       }
       const meshes = leftGlove ? [...weaponContainer.meshes,leftGlove,...leftGlove.getChildMeshes()] : weaponContainer.meshes;
       Object.assign(actor.gear.weapon,{ file:tag, equipped:true, meshes, containers:[weaponContainer], itemName:weaponItem?.name });
@@ -564,7 +599,7 @@ export class EquipmentAppearance {
         m.rotation.set(0, 0, 0);
         m.scaling.set(1, 1, 1);
         m.skeleton = null;
-        applyEnhanceGlow(m, enh, artisanArmor(weaponItem?.setName)?.color ?? artisanWeapon(weaponItem?.name)?.trim);
+        upgrade(m, weaponItem);
         m.isPickable = false;
         m.metadata = { ...(m.metadata || {}), equipmentFile: tag, dynamicGear: true, gearSlot: 'weapon' };
         m.setEnabled(true);
@@ -574,7 +609,7 @@ export class EquipmentAppearance {
       }
 
       if (primaryMesh && enh >= 6) {
-        if (weaponAlign instanceof TransformNode) this.attachItemSparkles(actor, weaponAlign, enh);
+        if (weaponAlign instanceof TransformNode) this.attachItemSparkles(actor, weaponAlign, enh, weaponItem);
       }
 
       actor.gear.weapon.equipped = true;
@@ -595,7 +630,6 @@ export class EquipmentAppearance {
       const container: AssetContainer = offhandContainer;
       container.addAllToScene();
       const tag = `offhand:${offhandFile}`;
-      const enh = offhandItem?.enhanceLevel ?? 0;
       const isLeftWeapon = /Izq|Espada|Daga/i.test(offhandItem?.name || '');
       const targetSocket = isLeftWeapon ? leftSocket : shieldSocket;
       for (const m of container.meshes) {
@@ -610,7 +644,7 @@ export class EquipmentAppearance {
         m.rotation.set(0, 0, 0);
         m.scaling.set(1, 1, 1);
         m.skeleton = null;
-        applyEnhanceGlow(m, enh, artisanArmor(offhandItem?.setName)?.color);
+        upgrade(m, offhandItem);
         m.isPickable = false;
         m.metadata = { ...(m.metadata || {}), equipmentFile: tag, dynamicGear: true, gearSlot: 'offhand' };
         m.setEnabled(true);
@@ -756,17 +790,20 @@ export class EquipmentAppearance {
       if(item.slot==='pendant') root.position.z=.12;
       for(const mesh of container.meshes) {
         mesh.isPickable=false;
-        if(mesh.getTotalVertices()) applyEnhanceGlow(mesh,item.enhanceLevel,artisanArmor(item.setName)?.color);
+        if(mesh.getTotalVertices()) upgrade(mesh, item);
       }
       Object.assign(actor.gear[item.slot],{equipped:true,containers:[container],meshes:container.meshes,itemName:item.name});
     });
     for (const [slot,node] of [['ring1',rightSocket],['ring2',leftSocket],['pendant',upperSpine],['shield',shieldSocket]] as const) {
-      const level=equippedItems.find(i=>i.isEquipped && i.slot===slot)?.enhanceLevel ?? 0;
-      if (level>=6 && node instanceof TransformNode) this.attachItemSparkles(actor,node,level);
+      const item=equippedItems.find(i=>i.isEquipped && i.slot===slot);
+      if (item && item.enhanceLevel >= 6 && node instanceof TransformNode) this.attachItemSparkles(actor,node,item.enhanceLevel,item);
     }
 
-    const armorTier = Math.max(...ARMOR_SLOTS.map(slot => (actor.config.costume || actor.gear[slot]?.equipped) ? slotItems.get(slot)?.enhanceLevel ?? 0 : 0));
-    if (upperSpine instanceof TransformNode && armorTier >= 6) this.attachItemSparkles(actor, upperSpine, armorTier);
+    const strongest = ARMOR_SLOTS.map(slot => (actor.config.costume || actor.gear[slot]?.equipped) ? slotItems.get(slot) : undefined)
+      .filter((item): item is MuItem => !!item).sort((a,b)=>b.enhanceLevel-a.enhanceLevel)[0];
+    if (upperSpine instanceof TransformNode && strongest && strongest.enhanceLevel >= 6) {
+      this.attachItemSparkles(actor, upperSpine, strongest.enhanceLevel, strongest);
+    }
 
     // Synchronize underlying body meshes
     for (const [slot, bodyPrefixes] of Object.entries(BODY_MESH_MAP)) {
@@ -835,11 +872,16 @@ export class EquipmentAppearance {
     }
   }
 
-  private attachItemSparkles(actor: FlyffActorLike, node: TransformNode, enhanceLevel: number): void {
+  private attachItemSparkles(actor: FlyffActorLike, node: TransformNode, enhanceLevel: number, item?: MuItem): void {
     const spec = getEnhanceVisualSpec(enhanceLevel);
     if (spec.sparkleRate <= 0) return;
+    const effect = item && equipmentEffect(item);
+    const hue = enhanceLevel >= 13 ? effect?.color : undefined;
+    const color = hue === undefined ? (enhanceLevel >= 13 ? Color3.FromHexString('#d6e4ed') : spec.color)
+      : Color3.FromInts((hue >> 16) & 255, (hue >> 8) & 255, hue & 255);
+    let ps: ParticleSystem | undefined;
     try {
-      const ps = new ParticleSystem(`item_shine_${Date.now()}`, 24, this.scene);
+      ps = new ParticleSystem(`item_shine_${Date.now()}`, 24, this.scene);
       const opts = getAdminConfigSync()['item-options'];
       const tex = new Texture('./flyff-vagrant/'+(enhanceLevel >= 9 ? opts.itemParticleTexture : opts.itemSparkleTexture), this.scene, false, true);
       tex.hasAlpha = true;
@@ -847,11 +889,12 @@ export class EquipmentAppearance {
       ps.emitter = node as unknown as AbstractMesh;
       ps.minEmitBox = new Vector3(-0.12, -0.1, -0.12);
       ps.maxEmitBox = new Vector3(0.55, 0.25, 0.12);
-      ps.color1 = new Color4(spec.color.r, spec.color.g, spec.color.b, 0.9);
+      ps.color1 = new Color4(color.r, color.g, color.b, 0.9);
       ps.color2 = new Color4(1, 1, 1, 0.6);
-      ps.colorDead = new Color4(spec.color.r, spec.color.g, spec.color.b, 0);
+      ps.colorDead = new Color4(color.r, color.g, color.b, 0);
       ps.minSize = 0.09;
       ps.maxSize = 0.24;
+      ps.gravity.y = enhanceLevel >= 13 ? (effect?.drift ?? .22) : 0;
       ps.minLifeTime = 0.35;
       ps.maxLifeTime = 0.75;
       ps.emitRate = spec.sparkleRate;
@@ -859,7 +902,7 @@ export class EquipmentAppearance {
       ps.start();
       actor.enhanceParticles.push(ps);
     } catch {
-      // ignore in headless
+      ps?.dispose();
     }
   }
 

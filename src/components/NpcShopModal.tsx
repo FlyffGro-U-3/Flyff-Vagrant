@@ -100,7 +100,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
     { key: 'life', cost: jewelPrices.life, desc: 'Añade opciones o pierde una al azar', color: 'text-amber-300' },
   ];
 
-  const modelPreview = (item: Pick<MuItem, 'id' | 'name' | 'slot' | 'setName' | 'enhanceLevel'>, file?: string) => (
+  const modelPreview = (item: Pick<MuItem, 'id' | 'name' | 'slot' | 'setName' | 'enhanceLevel' | 'element'>, file?: string) => (
     <>
       <button type="button" className="block text-xs text-sky-300 py-1" aria-expanded={preview===item.id}
         aria-label={(preview===item.id ? 'Cerrar vista 3D de ' : 'Ver modelo 3D de ') + item.name}
@@ -200,7 +200,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
               </div>
               <div className="rounded border border-violet-500/60 p-3 text-sm">
                 <h3 className="legend-npc font-bold">{featured.name} +0</h3>
-                <p>Nv. {featured.pieces[0].requiredLevel} · {featured.pieces[0].attributeTotal.toLocaleString()} puntos de atributos · {featured.pieces[0].element}</p>
+                <p>Level {featured.pieces[0].requiredLevel} · {featured.pieces[0].attributeTotal.toLocaleString()} puntos de atributos · {featured.pieces[0].element}</p>
                 <ul className="my-2 text-xs text-emerald-300">{featured.pieces[0].excellentOpt.split(' · ').map(opt=><li key={opt}>{opt}</li>)}</ul>
                 <ul className="mb-2 text-xs">{featured.pieces.map(p=><li key={p.id} className="flex justify-between gap-2 py-1">
                   <div className="min-w-0 flex-1">
@@ -248,7 +248,7 @@ export const NpcShopModal: React.FC<NpcShopModalProps> = ({
                       {s.defense > 0 && `Def +${s.defense}`}
                     </div>
                     {itemAssets(s.name)?.appearance && <div className="text-[11px] text-slate-300">Apariencia: {itemAssets(s.name)?.appearance}</div>}
-                    {s.slot !== 'consumable' && <div className="text-[11px] text-amber-200">Requiere: {s.attributeTotal ? s.attributeTotal.toLocaleString()+' puntos totales · ' : ''}{Object.entries(equipmentRequirements(s)).map(([key,n])=>({level:'Nv.',str:'FUE',agi:'AGI',vit:'VIT',ene:'ENE',cmd:'CMD'}[key]+' '+n)).join(' · ')}</div>}
+                    {s.slot !== 'consumable' && <div className="text-[11px] text-amber-200">Requiere: {s.attributeTotal ? s.attributeTotal.toLocaleString()+' puntos totales · ' : ''}{Object.entries(equipmentRequirements(s)).map(([key,n])=>({level:'Level',str:'FUE',agi:'AGI',vit:'VIT',ene:'ENE',cmd:'CMD'}[key]+' '+n)).join(' · ')}</div>}
                     {s.setName && <div className="mt-1 text-[11px] text-slate-300">Conjunto: {s.setName}</div>}
                     {['weapon','shield'].includes(s.slot) && s.classFilter?.length ? <div className="mt-1 text-[11px] text-slate-300">Clases: {s.classFilter.map(cls=>classIdentity[cls].title).join(', ')}</div> : null}
                     {s.luck && <div className="text-[11px] text-amber-300">Suerte</div>}

@@ -194,7 +194,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
         <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-[#231912] via-[#191d2b] to-[#121622] border-b border-amber-700/60">
           <div>
             <h2 className="font-display text-sm sm:text-base font-bold text-amber-300">
-              Inventario (V) · {character.name} ({classDisplayName(character.classType)} Nv.{character.level})
+              Inventario (V) · {character.name} ({classDisplayName(character.classType)} Level {character.level})
             </h2>
           </div>
           <button type="button" onClick={onOpenStats} className="ml-auto text-xs text-amber-200 p-2">
@@ -365,7 +365,7 @@ export const MuInventoryModal: React.FC<MuInventoryModalProps> = ({
                   <span>Set: {selectedItem.setName} · Estado: {selectedItem.durability ?? 100}%</span>
                 </div>
 
-                {req && selectedItem.slot !== 'consumable' && <div className="text-xs text-amber-200">Requiere: Nv. {req.level}{selectedItem.attributeTotal ? ' · Total '+selectedItem.attributeTotal.toLocaleString()+' puntos' : ''} · FUE {req.str} · AGI {req.agi} · VIT {req.vit} · ENE {req.ene} · CMD {req.cmd}
+                {req && selectedItem.slot !== 'consumable' && <div className="text-xs text-amber-200">Requiere: Level {req.level}{selectedItem.attributeTotal ? ' · Total '+selectedItem.attributeTotal.toLocaleString()+' puntos' : ''} · FUE {req.str} · AGI {req.agi} · VIT {req.vit} · ENE {req.ene} · CMD {req.cmd}
                   {['weapon','shield'].includes(selectedItem.slot) && selectedItem.classFilter && ' · '+selectedItem.classFilter.join('/')} {['weapon','shield'].includes(selectedItem.slot) && selectedItem.sexFilter && (selectedItem.sexFilter==='male'?' · Masculino':' · Femenino')}</div>}
                 <div className="text-xs text-emerald-300">
                   {selectedItem.luck ? 'Suerte (crítico)' : 'Sin Suerte'}

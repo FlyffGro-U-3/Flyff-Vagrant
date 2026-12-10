@@ -8,11 +8,11 @@ import { damageAgainstMonster, MONSTER_POWER_ENERGY, monsterCombatStats } from '
 import { flightHeight } from '../src/game/content/WingRig.ts';
 import { waterGeometry } from '../src/game/content/WaterSurface.ts';
 
-test('regions have repeatable camps of five or ten, with global separation and coverage', () => {
+test('regions have repeatable camps of ten, with global separation and coverage', () => {
   const ids = ['flaris', 'robledal', 'puerto_bruma', 'crater_ceniza'];
   const sites = [{ x: 80, z: 140, model: 'aibatt', name: 'Aibatt', level: 1 }];
   const regions = ids.map((id, i) => ({
-    id, count: 100, groupSize:i===3?10:5, contains: (x: number, z: number) => (x >= 480 ? 1 : 0) + (z >= 480 ? 2 : 0) === i,
+    id, count: 100, groupSize:CAMP_SIZE, contains: (x: number, z: number) => (x >= 480 ? 1 : 0) + (z >= 480 ? 2 : 0) === i,
     allows: (x: number, z: number) => z >= 120 && (x < 290 || x > 390),
   }));
   const create = () => populateRegionalCamps(960, regions, sites);
@@ -54,10 +54,11 @@ test('regional monster levels rise with distance from the protected capital', ()
 });
 
 test('water cells share edges and invalid or duplicate cells emit no extra faces', () => {
-  const cell = { x: 16, z: 16, height: 80, size: 32, textureId: 1 };
-  const data = waterGeometry([cell, cell, { ...cell, x: 48 }, { ...cell, height: 0 }]);
+  const cell = { x: 16, z: 16, height: 80, size: 32, textureId: 2 };
+  const data = waterGeometry([cell, cell, { ...cell, x: 48 }, { ...cell, height: -1 }, { ...cell, textureId: 1 }]);
   assert.equal(data.indices?.length, 12);
   const positions = Array.from(data.positions!);
+  assert.ok(positions.filter((_,i)=>i%3===1).every(y=>y===80));
   assert.deepEqual(positions.slice(9, 12), positions.slice(12, 15));
   assert.deepEqual(positions.slice(6, 9), positions.slice(15, 18));
 });
@@ -169,10 +170,14 @@ test('ground speed ignores Agility and caps stacked temporary speed effects',asy
 });
 
 test('continuous ocean covers the four edges without depending on sector loading',async()=>{
-  const {oceanCell,coastalGain}=await import('../src/game/content/WaterSurface.ts');
-  const size=3072, sea=waterGeometry([oceanCell(size)]);
-  assert.equal(sea.positions?.length,12);
-  assert.equal(sea.indices?.length,6);
+  const {oceanCells,coastalGain}=await import('../src/game/content/WaterSurface.ts');
+  const size=3072, cells=oceanCells(size), sea=waterGeometry(cells);
+  assert.equal(sea.positions?.length,48);
+  assert.equal(sea.indices?.length,24);
+  for (const cell of cells) {
+    const r=cell.size/2, d=(cell.depth ?? cell.size)/2;
+    assert.ok(cell.x+r<=0 || cell.x-r>=size || cell.z+d<=0 || cell.z-d>=size);
+  }
   assert.ok(Math.min(...sea.positions!.filter((_,i)=>i%3!==1))<-950);
   assert.ok(Math.max(...sea.positions!.filter((_,i)=>i%3!==1))>size+950);
   for(const [x,z] of [[20,1500],[3052,1500],[1500,20],[1500,3052]]) assert.equal(coastalGain(size,x,1,z),1);
