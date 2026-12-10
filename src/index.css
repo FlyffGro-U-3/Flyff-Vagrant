@@ -99,8 +99,8 @@
 .item-portrait > img, .item-portrait > svg { width:100%; height:100%; object-fit:contain; }
 .item-upgraded > * { filter:drop-shadow(0 0 2px var(--shine)); }
 @media (prefers-reduced-motion:no-preference) {
-  .item-upgraded::after { content:''; position:absolute; right:11%; top:10%; width:32%; height:32%; background:var(--sparkle) center/contain no-repeat; mix-blend-mode:screen; filter:drop-shadow(0 0 2px var(--shine)); animation:mu-item-sparkle var(--sparkle-period) ease-in-out infinite; }
-  @keyframes mu-item-sparkle { 0%,65%,100% {opacity:0; transform:scale(.4)} 83% {opacity:1; transform:scale(1)} }
+  .item-upgraded::after { content:''; position:absolute; right:11%; top:10%; width:32%; height:32%; opacity:var(--glint-opacity,1); background:var(--sparkle) center/contain no-repeat; mix-blend-mode:screen; filter:drop-shadow(0 0 2px var(--shine)); animation:mu-item-sparkle var(--sparkle-period) ease-in-out infinite; }
+  @keyframes mu-item-sparkle { 0%,65%,100% {opacity:0; transform:scale(.4)} 83% {opacity:var(--glint-opacity,1); transform:scale(1)} }
 }
 
 .flyff-vitals { width:190px; background-size:100% 100%;border:0; border-radius:6px; color:#34283a; padding:4px 10px 6px; font: bold 10px/1.2 system-ui; box-shadow:1px 2px 5px #23172088; }

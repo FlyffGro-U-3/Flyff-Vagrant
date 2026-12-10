@@ -1,5 +1,5 @@
 import { companionPortrait } from '../data/companionGear';
-import { equipmentEffect } from '../data/equipmentEffects';
+import { equipmentEffect, gearGlowStrength } from '../data/equipmentEffects';
 import { armorModelFile, itemPortraitFile } from '../data/itemVisualAssets';
 import { getAdminConfigSync } from '../services/adminConfigService';
 import type { ItemSlot } from '../types/game';
@@ -20,7 +20,7 @@ export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:Ite
   const color=finish !== undefined ? hex(finish) : slot==='pendant' ? '#ff9766' : '#8bdfff';
   const Icon=slot==='weapon'?Sword:slot==='shield'?Shield:slot==='helm'?HardHat:
     slot==='armor'||slot==='pants'?Shirt:slot==='gloves'?Hand:slot==='boots'?Footprints:Gem;
-  return <span role="img" aria-label={item.name} style={{'--shine':level>=6 ? hex(effect.color) : tier?.color,'--finish':color,
+  return <span role="img" aria-label={item.name} style={{'--shine':level>=6 ? hex(effect.color) : tier?.color,'--finish':color,'--glint-opacity':.38 + gearGlowStrength(level)*.62,
       '--sparkle':`url("./flyff-vagrant/${effect.texture}")`,
       '--sparkle-period':`${level>=13 ? 2 / effect.rate : Math.max(1,4-(tier?.sparkleRate ?? 0)/10)}s`} as CSSProperties}
     className={size+' shrink-0 item-portrait '+(level>=6?'item-upgraded':'')}>

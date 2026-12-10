@@ -1,4 +1,4 @@
-import { equipmentEffect } from '../../data/equipmentEffects';
+import { equipmentEffect, gearGlowStrength } from '../../data/equipmentEffects';
 import { armorModelFile, isFullSuit, itemModelFile } from '../../data/itemVisualAssets';
 import { isFittedGauntlet } from '../../data/classIdentity';
 import { WingRig } from './WingRig';
@@ -172,6 +172,7 @@ export function cloneMeshMaterial(mesh: AbstractMesh, name: string): Material | 
 export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color?: number, strength?: number, effect?: ReturnType<typeof equipmentEffect>): void {
   if ((enhanceLevel < 3 && color === undefined && strength === undefined) || !mesh.material) return;
   const spec = getEnhanceVisualSpec(enhanceLevel);
+  const intensity = effect ? gearGlowStrength(enhanceLevel) : 0;
   const applyToMat = (mat: Material): Material => {
     const cloned = cloneMeshMaterial(mesh, `${mat.name}_enh_${enhanceLevel}_${mesh.uniqueId}`);
     if (!cloned) return mat;
@@ -189,9 +190,9 @@ export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color
     if ('emissiveColor' in cloned) {
       const material = cloned as StandardMaterial | PBRMaterial;
       const baseEmission = material.emissiveColor.clone();
-      const amount = (strength ?? spec.emissive) * (effect ? .082 : .24);
+      const amount = effect ? intensity * .38 : (strength ?? spec.emissive) * .24;
       material.emissiveColor = baseEmission.add(highlight.scale(amount));
-      if (enhanceLevel >= 13 && effect) {
+      if (intensity > 0 && effect) {
         const scene = mesh.getScene();
         let phase = effect.phase;
         const shimmer = new Color3();
@@ -199,7 +200,7 @@ export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color
           phase = (phase + Math.min(100, scene.getEngine().getDeltaTime()) * .001 * effect.rate * 2 * Math.PI) % (2 * Math.PI);
           const wave = .5 + .5 * Math.sin(phase);
           const pulse = effect.pattern==='ray' ? wave**3 : effect.pattern==='crystal' ? wave**2 : wave;
-          highlight.scaleToRef(amount * (.42 + .58 * pulse), shimmer);
+          highlight.scaleToRef(amount * (.56 + .44 * pulse), shimmer);
           baseEmission.addToRef(shimmer, material.emissiveColor);
         });
         mesh.onDisposeObservable.addOnce(() => scene.onBeforeRenderObservable.remove(observer));
@@ -207,6 +208,13 @@ export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color
     }
     if ('specularColor' in cloned) {
       (cloned as StandardMaterial).specularColor = highlight.scale(strength === undefined ? spec.specular * .6 : .035);
+    }
+    if (intensity > 0 && cloned instanceof PBRMaterial && !cloned.unlit) {
+      // Grazing reflections leave the painted texture readable under direct light.
+      cloned.sheen.isEnabled = true;
+      cloned.sheen.color = highlight;
+      cloned.sheen.intensity = intensity * .48;
+      cloned.sheen.roughness = .42;
     }
     if (strength !== undefined && cloned instanceof PBRMaterial) {
       // Leave the model's source textures intact and keep highlights below the painted detail.
@@ -543,6 +551,9 @@ export class EquipmentAppearance {
       actor.outfit.meshes.push(mesh);
       actor.gear.weapon.meshes.push(mesh);
       actor.gear.weapon.equipped = true;
+      if (mesh.parent instanceof TransformNode && weaponItem) {
+        this.attachItemSparkles(actor,mesh.parent,weaponItem.enhanceLevel,weaponItem);
+      }
     }
 
     // Attach weapon cleanly with calibrated grip offset/angle so staves/swords/bows point forward-up and never pierce legs
@@ -796,15 +807,24 @@ export class EquipmentAppearance {
       }
       Object.assign(actor.gear[item.slot],{equipped:true,containers:[container],meshes:container.meshes,itemName:item.name});
     });
-    for (const [slot,node] of [['shield',shieldSocket]] as const) {
-      const item=equippedItems.find(i=>i.isEquipped && i.slot===slot);
-      if (item && item.enhanceLevel >= 6 && node instanceof TransformNode) this.attachItemSparkles(actor,node,item.enhanceLevel,item);
+    const attachGlints = (item: MuItem | undefined, ...anchors: (Node | null)[]) => {
+      if (!item || !gearGlowStrength(item.enhanceLevel)) return;
+      for (const node of anchors) if (node instanceof TransformNode) {
+        this.attachItemSparkles(actor,node,item.enhanceLevel,item,anchors.length);
+      }
+    };
+    if (actor.gear.offhand.equipped) attachGlints(offhandItem, actor.gear.offhand.meshes[0]?.parent ?? shieldSocket);
+    for (const [slot,anchors] of [
+      ['helmet',[headNode]], ['torso',[upperSpine]], ['pants',[findNode('Bip02 Pelvis')]],
+      ['hands',[findNode('Bip02 R Hand'),findNode('Bip02 L Hand')]],
+      ['feet',[findNode('Bip02 R Foot'),findNode('Bip02 L Foot')]],
+    ] as const) {
+      if (actor.gear[slot]?.equipped) attachGlints(slotItems.get(slot),...anchors);
     }
-
-    const strongest = ARMOR_SLOTS.map(slot => (actor.config.costume || actor.gear[slot]?.equipped) ? slotItems.get(slot) : undefined)
-      .filter((item): item is MuItem => !!item).sort((a,b)=>b.enhanceLevel-a.enhanceLevel)[0];
-    if (upperSpine instanceof TransformNode && strongest && strongest.enhanceLevel >= 6) {
-      this.attachItemSparkles(actor, upperSpine, strongest.enhanceLevel, strongest);
+    for (const item of jewels) {
+      if (actor.gear[item.slot]?.equipped) {
+        attachGlints(item, item.slot==='pendant' ? upperSpine : item.slot==='ring1' ? rightSocket : leftSocket);
+      }
     }
 
     // Synchronize underlying body meshes
@@ -874,16 +894,17 @@ export class EquipmentAppearance {
     }
   }
 
-  private attachItemSparkles(actor: FlyffActorLike, node: TransformNode, enhanceLevel: number, item?: MuItem): void {
+  private attachItemSparkles(actor: FlyffActorLike, node: TransformNode, enhanceLevel: number, item?: MuItem, anchors = 1): void {
     const spec = getEnhanceVisualSpec(enhanceLevel);
-    if (spec.sparkleRate <= 0) return;
     const effect = item && equipmentEffect(item);
+    const intensity = effect ? gearGlowStrength(enhanceLevel) : 0;
+    if (effect ? intensity === 0 : spec.sparkleRate <= 0) return;
     const hue = effect?.color;
     const color = hue === undefined ? (enhanceLevel >= 13 ? Color3.FromHexString('#d6e4ed') : spec.color)
       : Color3.FromInts((hue >> 16) & 255, (hue >> 8) & 255, hue & 255);
     let ps: ParticleSystem | undefined;
     try {
-      ps = new ParticleSystem(`item_shine_${Date.now()}`, 24, this.scene);
+      ps = new ParticleSystem(`item_shine_${item?.slot ?? "pet"}_${node.uniqueId}`, 12, this.scene);
       const opts = getAdminConfigSync()['item-options'];
       const tex = new Texture('./flyff-vagrant/'+(effect?.texture ?? opts.itemSparkleTexture), this.scene, false, true);
       tex.hasAlpha = true;
@@ -891,15 +912,20 @@ export class EquipmentAppearance {
       ps.emitter = node as unknown as AbstractMesh;
       ps.minEmitBox = new Vector3(-.18,-.1,-.11);
       ps.maxEmitBox = new Vector3(.21,.26,.11);
-      ps.color1 = new Color4(color.r, color.g, color.b, .56);
-      ps.color2 = new Color4(color.r, color.g, color.b, .28);
+      const lit = Color3.Lerp(color,Color3.White(),.26);
+      const opacity = effect ? .58 + intensity * .32 : .56;
+      ps.color1 = new Color4(lit.r, lit.g, lit.b, opacity);
+      ps.color2 = new Color4(color.r, color.g, color.b, opacity*.55);
       ps.colorDead = new Color4(color.r, color.g, color.b, 0);
-      ps.minSize = .028;
-      ps.maxSize = effect?.pattern==='ray' ? .088 : .063;
+      const size = effect ? .066 + intensity * .09 : .063;
+      ps.minSize = size * .5;
+      ps.maxSize = size;
+      ps.minAngularSpeed = -.8;
+      ps.maxAngularSpeed = .8;
       ps.gravity.y = enhanceLevel >= 13 ? (effect?.drift ?? .22) : 0;
       ps.minLifeTime = 0.35;
       ps.maxLifeTime = 0.75;
-      ps.emitRate = Math.min(9, spec.sparkleRate*.34);
+      ps.emitRate = effect ? (3 + 7 * intensity) / Math.sqrt(anchors) : Math.min(9,spec.sparkleRate*.34);
       ps.direction1.set(-.12,.06,-.06);
       ps.direction2.set(.12,effect?.drift ?? .25,.06);
       ps.blendMode = ParticleSystem.BLENDMODE_ADD;
