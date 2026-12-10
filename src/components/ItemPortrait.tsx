@@ -20,12 +20,12 @@ export function ItemPortrait({item,sex,large=false}: {item:{name:string;slot:Ite
   const color=finish !== undefined ? hex(finish) : slot==='pendant' ? '#ff9766' : '#8bdfff';
   const Icon=slot==='weapon'?Sword:slot==='shield'?Shield:slot==='helm'?HardHat:
     slot==='armor'||slot==='pants'?Shirt:slot==='gloves'?Hand:slot==='boots'?Footprints:Gem;
-  return <span role="img" aria-label={item.name} style={{'--shine':level>=13 ? hex(effect.color ?? 0xd6e4ed) : tier?.color,'--finish':color,
-      '--sparkle':`url("./flyff-vagrant/${level>=9?config['item-options'].itemParticleTexture:config['item-options'].itemSparkleTexture}")`,
+  return <span role="img" aria-label={item.name} style={{'--shine':level>=6 ? hex(effect.color) : tier?.color,'--finish':color,
+      '--sparkle':`url("./flyff-vagrant/${effect.texture}")`,
       '--sparkle-period':`${level>=13 ? 2 / effect.rate : Math.max(1,4-(tier?.sparkleRate ?? 0)/10)}s`} as CSSProperties}
     className={size+' shrink-0 item-portrait '+(level>=6?'item-upgraded':'')}>
     {src && missing!==src ? <><img loading="lazy" alt="" onError={()=>setMissing(src)} src={src}/>
-      {armor && finish && <i className="absolute inset-0" style={{backgroundColor:color, mixBlendMode:'multiply', opacity:.65,
+      {armor && finish && <i className="absolute inset-0" style={{backgroundColor:color, mixBlendMode:'multiply', opacity:.24,
         mask:`url("${src}") center / contain no-repeat`}}/>}</>
       : slot==='ring1' || slot==='ring2' || slot==='pendant' || slot==='pet' ?
       <svg aria-hidden="true" viewBox="0 0 64 64">

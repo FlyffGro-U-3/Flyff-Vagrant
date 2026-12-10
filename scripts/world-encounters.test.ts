@@ -170,7 +170,7 @@ test('ground speed ignores Agility and caps stacked temporary speed effects',asy
 });
 
 test('continuous ocean covers the four edges without depending on sector loading',async()=>{
-  const {oceanCells,coastalGain}=await import('../src/game/content/WaterSurface.ts');
+  const {oceanCells,SEA_LEVEL}=await import('../src/game/content/WaterSurface.ts');
   const size=3072, cells=oceanCells(size), sea=waterGeometry(cells);
   assert.equal(sea.positions?.length,48);
   assert.equal(sea.indices?.length,24);
@@ -180,8 +180,7 @@ test('continuous ocean covers the four edges without depending on sector loading
   }
   assert.ok(Math.min(...sea.positions!.filter((_,i)=>i%3!==1))<-950);
   assert.ok(Math.max(...sea.positions!.filter((_,i)=>i%3!==1))>size+950);
-  for(const [x,z] of [[20,1500],[3052,1500],[1500,20],[1500,3052]]) assert.equal(coastalGain(size,x,1,z),1);
-  assert.equal(coastalGain(size,1500,1,1500),0);
+  assert.ok(sea.positions!.filter((_,i)=>i%3===1).every(y=>y===SEA_LEVEL));
 });
 
 test('display pacing respects 30 and 45 FPS on a jittery 60 Hz display and resumes after suspension', () => {
@@ -203,4 +202,29 @@ test('character preview stands apart from the Flaris arrival beside an NPC', () 
   const spawn=flarisArrival([{id:'first',x:1337,z:1192},npc]);
   assert.equal(Math.hypot(spawn.x-npc.x,spawn.z-npc.z),3);
   assert.notDeepEqual(spawn,FLARIS_PREVIEW);
+});
+
+test('coastal sea fills the bay in the Flaris screenshots without replacing native water', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { buildCoastalSea, isWaterCell, SEA_LEVEL } = await import('../src/game/content/WaterSurface.ts');
+  const data = new URL('../public/flyff-vagrant/mundo/', import.meta.url);
+  const manifest = JSON.parse(readFileSync(new URL('mundo.json',data),'utf8'));
+  const raw = readFileSync(new URL('heightmap.f32',data));
+  const water = new Set<string>();
+  for (const tile of manifest.tiles) for (const cell of tile.water ?? []) {
+    if (isWaterCell(cell)) water.add(`${Math.floor(cell.x/32)}:${Math.floor(cell.z/32)}`);
+  }
+  const native = (x:number,z:number) => water.has(`${Math.floor(x/32)}:${Math.floor(z/32)}`);
+  const coast = buildCoastalSea(manifest.sizeMeters,(x,z)=>raw.readFloatLE((z/4*manifest.heightResolution+x/4)*4),native);
+  assert.ok(coast.contains(1557,848));
+  assert.ok(coast.contains(1540,800));
+  assert.ok(!coast.contains(1518,908)); // high shore shown in the first screenshot
+  assert.ok(!coast.contains(1328,1175)); // Flaris market
+  for (const key of water) {
+    const [x,z]=key.split(':').map(Number);
+    assert.ok(!coast.contains(x*32+16,z*32+16));
+  }
+  assert.ok(coast.cells.length>4 && coast.cells.every(cell=>cell.height===SEA_LEVEL));
+  const isolated = buildCoastalSea(64,(x,z)=>x>=24&&x<=40&&z>=24&&z<=40?0:50,()=>false);
+  assert.ok(!isolated.contains(32,32));
 });

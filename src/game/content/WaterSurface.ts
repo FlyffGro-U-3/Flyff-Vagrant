@@ -15,11 +15,14 @@ export function isWaterCell(cell: WaterCell): boolean {
   return Number.isFinite(cell.height) && cell.height >= 0 && (cell.offshore === true || (cell.textureId & 3) === 2);
 }
 
+export const SEA_LEVEL = 24;
+export const SEA_GRID = 8;
+
 export function oceanCells(size: number): WaterCell[] {
   const edge = 1300;
-  // Continue the horizon outside Madrigal. Inside the map only native water cells are drawn.
+  // Continue the sea past the last tile to the camera horizon.
   const rect = (x: number, z: number, width: number, depth: number): WaterCell =>
-    ({ x, z, size: width, depth, height: 1, textureId: 2, offshore: true });
+    ({ x, z, size: width, depth, height: SEA_LEVEL, textureId: 2, offshore: true });
   return [
     rect(size / 2, -edge / 2, size + edge * 2, edge),
     rect(size / 2, size + edge / 2, size + edge * 2, edge),
@@ -28,9 +31,44 @@ export function oceanCells(size: number): WaterCell[] {
   ];
 }
 
-export function coastalGain(size:number,x:number,y:number,z:number) {
-  const edge=Math.min(x,z,size-x,size-z);
-  return Math.max(0,Math.min(1,(78-edge)/58))*Math.max(0,1-Math.abs(y-1)/26);
+/** Flood from the world boundary so enclosed valleys never turn into ocean. */
+export function buildCoastalSea(size: number, heightAt: (x: number,z: number) => number,
+  hasNativeWater: (x: number,z: number) => boolean) {
+  const width = Math.round(size / SEA_GRID);
+  const state = new Uint8Array(width * width);
+  const queue = new Int32Array(state.length);
+  let head = 0, tail = 0;
+  for (let z=0;z<width;z++) for (let x=0;x<width;x++) {
+    const l=x*SEA_GRID, t=z*SEA_GRID;
+    if (!hasNativeWater(l+SEA_GRID/2,t+SEA_GRID/2) &&
+      Math.min(heightAt(l,t),heightAt(l+SEA_GRID,t),heightAt(l,t+SEA_GRID),heightAt(l+SEA_GRID,t+SEA_GRID)) < SEA_LEVEL) {
+      state[z*width+x] = 1;
+    }
+  }
+  const connect = (i: number) => { if (state[i] === 1) { state[i]=2; queue[tail++]=i; } };
+  for (let i=0;i<width;i++) {
+    connect(i); connect((width-1)*width+i);
+    connect(i*width); connect(i*width+width-1);
+  }
+  while (head<tail) {
+    const i=queue[head++], x=i%width;
+    if (x>0) connect(i-1);
+    if (x<width-1) connect(i+1);
+    connect(i-width); connect(i+width);
+  }
+  const contains = (x: number,z: number) => x>=0 && z>=0 && x<size && z<size &&
+    state[Math.floor(z/SEA_GRID)*width+Math.floor(x/SEA_GRID)]===2;
+  const cells = oceanCells(size);
+  for (let z=0;z<width;z++) {
+    for (let x=0;x<width;) {
+      if (state[z*width+x]!==2) { x++; continue; }
+      const start=x;
+      while (x<width && state[z*width+x]===2) x++;
+      cells.push({ x:(start+x)*SEA_GRID/2, z:(z+.5)*SEA_GRID, size:(x-start)*SEA_GRID,
+        depth:SEA_GRID, height:SEA_LEVEL, textureId:2, offshore:true });
+    }
+  }
+  return { cells, contains };
 }
 
 const vertexSource = `
@@ -80,12 +118,12 @@ const fragmentSource = `
     if (waterKind > 1.5) {
       float swell = sin(dot(p,vec2(.15,.12))-time*.85);
       float ridges = smoothstep(.82,.98,swell*.74 + sin(b*.8+c*.3)*.24);
-      water = mix(water*.8,vec3(.37,.65,.72),ridges*.55);
+      water = mix(water * vec3(.62,1.05,1.32),vec3(.55,.78,.84),ridges*.57);
     }
     vec3 color = mix(water, reflectedSky, .30 + fresnel * .64) + vec3(1.0, .89, .66) * glint * .65;
     color *= 1.0 + ripple * .24;
-    float fog = smoothstep(100.0, 440.0, length(eye - surface));
-    gl_FragColor = vec4(mix(color, mix(horizon,sky,.72), fog*.93), 1.0);
+    float fog = smoothstep(180.0, 820.0, length(eye - surface));
+    gl_FragColor = vec4(mix(color, mix(horizon,sky,.55), fog*.78), 1.0);
   }
 `;
 

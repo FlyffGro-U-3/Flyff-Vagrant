@@ -9,10 +9,25 @@ const elements: Record<string, readonly [number, number, number]> = {
   Aurora: [0x7cebd9, 1.8, 0.28], Crepúsculo: [0xffab82, 1.2, 0.19],
 };
 
-export function equipmentEffect(item: { name: string; setName?: string; element?: string }) {
+const patterns = ['ray','crystal','mote'] as const;
+
+function mixPalette(a: number,b: number) {
+  return [16,8,0].reduce((rgb,shift)=>
+    rgb | (Math.round(((a>>shift)&255)*.62 + ((b>>shift)&255)*.38)<<shift),0);
+}
+
+export function equipmentEffect(item: { name: string; setName?: string; element?: string; slot?: string }) {
   const weapon = artisanWeapon(item.name);
   const finish = artisanArmor(item.setName)?.color ?? weapon?.trim;
   const element = item.element && Object.hasOwn(elements, item.element) ? elements[item.element] : undefined;
-  return { finish, color: element?.[0] ?? finish, rate: element?.[1] ?? (weapon ? 1.25 + weapon.style * .28 : 1.2),
-    drift: element?.[2] ?? .22 };
+  const family = item.setName || item.name;
+  let signature = 2166136261;
+  for (const ch of family) signature = Math.imul(signature ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const accent = element?.[0] ?? finish ?? 0xc8e3f2;
+  const color = finish === undefined ? accent : mixPalette(finish, accent);
+  const pattern = patterns[signature % patterns.length];
+  const baseRate = element?.[1] ?? 1.2;
+  const phase = ((signature % 173) / 173 + (item.slot?.charCodeAt(0) ?? 0) / 17) * Math.PI * 2;
+  return { finish, color, rate: Math.min(2.2,baseRate*.54 + (signature%31)*.018),
+    drift: element?.[2] ?? .22, phase, pattern, texture: `ui/glints/${pattern}.svg` };
 }

@@ -1260,6 +1260,7 @@ export default function App() {
     if (c.mp < attackCost('mpCost') || c.ag < attackCost('agCost')) {
       if (!helper) pushBanner('MP/AG bajo · Ataque básico', '#fbbf24');
       attacks = tempo.readyAt[classSkills[0].id] ? [] : [classSkills[0]];
+      if (c.mp < attackCost('mpCost') || c.ag < attackCost('agCost')) attacks = [];
     }
     let reserve = tempo.reserve - attacks.reduce((sum,s)=>sum+powerCost(s),0);
     if (reserve < 0) {
@@ -1304,8 +1305,7 @@ export default function App() {
       }
     }
     const power = computeBonusStatPower(c);
-    if (inCombo) engine.executeComboAttack(attacks, supports, power);
-    else engine.executeSkill((attacks[0] ?? supports[0])!, 1, power);
+    engine.executeComboAttack(attacks, supports, power, inCombo);
   }, [comboArmed, comboConfig, pushBanner, updatePowerDisplay]);
 
   pressAttackRef.current = handlePressAttack;

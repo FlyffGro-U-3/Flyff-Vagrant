@@ -177,27 +177,29 @@ export function applyEnhanceGlow(mesh: AbstractMesh, enhanceLevel: number, color
     if (!cloned) return mat;
     // Keep leather, steel and feathers distinct underneath the upgrade shimmer.
     const base = mat instanceof PBRMaterial ? mat.albedoColor : mat instanceof StandardMaterial ? mat.diffuseColor : Color3.White();
-    const hue = enhanceLevel >= 13 ? (effect?.color ?? color) : color;
+    const hue = effect?.color ?? color;
     const highlight = hue === undefined
       ? (enhanceLevel >= 13 ? Color3.Lerp(base, Color3.White(), .32) : spec.color)
       : Color3.FromInts((hue >> 16) & 255, (hue >> 8) & 255, hue & 255);
     if (color !== undefined) {
       const tint = Color3.FromHexString('#' + color.toString(16).padStart(6, '0'));
-      if (cloned instanceof PBRMaterial) cloned.albedoColor = cloned.albedoColor.multiply(Color3.Lerp(Color3.White(), tint, 0.65));
-      if (cloned instanceof StandardMaterial) cloned.diffuseColor = cloned.diffuseColor.multiply(Color3.Lerp(Color3.White(), tint, 0.65));
+      if (cloned instanceof PBRMaterial) cloned.albedoColor = cloned.albedoColor.multiply(Color3.Lerp(Color3.White(), tint, effect ? .21 : .65));
+      if (cloned instanceof StandardMaterial) cloned.diffuseColor = cloned.diffuseColor.multiply(Color3.Lerp(Color3.White(), tint, effect ? .21 : .65));
     }
     if ('emissiveColor' in cloned) {
       const material = cloned as StandardMaterial | PBRMaterial;
       const baseEmission = material.emissiveColor.clone();
-      const amount = (strength ?? spec.emissive) * .24;
+      const amount = (strength ?? spec.emissive) * (effect ? .082 : .24);
       material.emissiveColor = baseEmission.add(highlight.scale(amount));
       if (enhanceLevel >= 13 && effect) {
         const scene = mesh.getScene();
-        let phase = 0;
+        let phase = effect.phase;
         const shimmer = new Color3();
         const observer = scene.onBeforeRenderObservable.add(() => {
           phase = (phase + Math.min(100, scene.getEngine().getDeltaTime()) * .001 * effect.rate * 2 * Math.PI) % (2 * Math.PI);
-          highlight.scaleToRef(amount * (.78 + .22 * Math.sin(phase)), shimmer);
+          const wave = .5 + .5 * Math.sin(phase);
+          const pulse = effect.pattern==='ray' ? wave**3 : effect.pattern==='crystal' ? wave**2 : wave;
+          highlight.scaleToRef(amount * (.42 + .58 * pulse), shimmer);
           baseEmission.addToRef(shimmer, material.emissiveColor);
         });
         mesh.onDisposeObservable.addOnce(() => scene.onBeforeRenderObservable.remove(observer));
@@ -794,7 +796,7 @@ export class EquipmentAppearance {
       }
       Object.assign(actor.gear[item.slot],{equipped:true,containers:[container],meshes:container.meshes,itemName:item.name});
     });
-    for (const [slot,node] of [['ring1',rightSocket],['ring2',leftSocket],['pendant',upperSpine],['shield',shieldSocket]] as const) {
+    for (const [slot,node] of [['shield',shieldSocket]] as const) {
       const item=equippedItems.find(i=>i.isEquipped && i.slot===slot);
       if (item && item.enhanceLevel >= 6 && node instanceof TransformNode) this.attachItemSparkles(actor,node,item.enhanceLevel,item);
     }
@@ -876,28 +878,30 @@ export class EquipmentAppearance {
     const spec = getEnhanceVisualSpec(enhanceLevel);
     if (spec.sparkleRate <= 0) return;
     const effect = item && equipmentEffect(item);
-    const hue = enhanceLevel >= 13 ? effect?.color : undefined;
+    const hue = effect?.color;
     const color = hue === undefined ? (enhanceLevel >= 13 ? Color3.FromHexString('#d6e4ed') : spec.color)
       : Color3.FromInts((hue >> 16) & 255, (hue >> 8) & 255, hue & 255);
     let ps: ParticleSystem | undefined;
     try {
       ps = new ParticleSystem(`item_shine_${Date.now()}`, 24, this.scene);
       const opts = getAdminConfigSync()['item-options'];
-      const tex = new Texture('./flyff-vagrant/'+(enhanceLevel >= 9 ? opts.itemParticleTexture : opts.itemSparkleTexture), this.scene, false, true);
+      const tex = new Texture('./flyff-vagrant/'+(effect?.texture ?? opts.itemSparkleTexture), this.scene, false, true);
       tex.hasAlpha = true;
       ps.particleTexture = tex;
       ps.emitter = node as unknown as AbstractMesh;
-      ps.minEmitBox = new Vector3(-0.12, -0.1, -0.12);
-      ps.maxEmitBox = new Vector3(0.55, 0.25, 0.12);
-      ps.color1 = new Color4(color.r, color.g, color.b, 0.9);
-      ps.color2 = new Color4(1, 1, 1, 0.6);
+      ps.minEmitBox = new Vector3(-.18,-.1,-.11);
+      ps.maxEmitBox = new Vector3(.21,.26,.11);
+      ps.color1 = new Color4(color.r, color.g, color.b, .56);
+      ps.color2 = new Color4(color.r, color.g, color.b, .28);
       ps.colorDead = new Color4(color.r, color.g, color.b, 0);
-      ps.minSize = 0.09;
-      ps.maxSize = 0.24;
+      ps.minSize = .028;
+      ps.maxSize = effect?.pattern==='ray' ? .088 : .063;
       ps.gravity.y = enhanceLevel >= 13 ? (effect?.drift ?? .22) : 0;
       ps.minLifeTime = 0.35;
       ps.maxLifeTime = 0.75;
-      ps.emitRate = spec.sparkleRate;
+      ps.emitRate = Math.min(9, spec.sparkleRate*.34);
+      ps.direction1.set(-.12,.06,-.06);
+      ps.direction2.set(.12,effect?.drift ?? .25,.06);
       ps.blendMode = ParticleSystem.BLENDMODE_ADD;
       ps.start();
       actor.enhanceParticles.push(ps);
