@@ -1,3 +1,4 @@
+import { attackBurst, burstDamageShare, ATTACK_CLIP_LIMIT } from './attackBurst';
 import { walletArt } from '../data/walletArt';
 import { FLARIS_PREVIEW, PREVIEW_CAMERA_DISTANCE, PREVIEW_HOVER_HEIGHT, flarisArrival } from './heroPreview';
 import { FramePacer } from './FramePacer';
@@ -619,7 +620,7 @@ export class MuWorldEngine {
     const version = ++this.mapVersion;
     const { x, z } = FLARIS_PREVIEW;
     this.heroX=x; this.heroZ=z;
-    this.heroY=this.flyff.world.getGroundHeight(x,z);
+    this.heroY=this.flyff.world.getTravelHeight(x,z);
     this.heroRoot.position.set(x,this.heroY,z);
     this.facePreviewCamera();
     this.mount.dataset.previewLoading='loading';
@@ -627,7 +628,7 @@ export class MuWorldEngine {
     try {
       await this.flyff.world.stream(x,z,0,450,()=>{
         if(!current())return;
-        this.heroY=this.flyff.world.getGroundHeight(x,z);
+        this.heroY=this.flyff.world.getTravelHeight(x,z);
         this.heroRoot.position.set(x,this.heroY,z);
         this.camera.target.set(x,this.heroY+.94,z);
         delete this.mount.dataset.previewLoading;
@@ -696,7 +697,7 @@ export class MuWorldEngine {
     this.streamAccum = 0;
     await this.flyff.world.stream(this.heroX, this.heroZ, 0, 450);
     if (version !== this.mapVersion || this.disposed) return;
-    this.heroY = this.flyff.world.getGroundHeight(this.heroX, this.heroZ);
+    this.heroY = this.flyff.world.getTravelHeight(this.heroX, this.heroZ);
     this.heroRoot.position.set(this.heroX, this.heroY, this.heroZ);
     if (this.flyff.actor) {
       this.flyff.actor.root.rotation.y = this.heroRotY;
@@ -831,7 +832,7 @@ export class MuWorldEngine {
     this.resetFlight();
     this.heroX = this.currentMap.spawn.x;
     this.heroZ = this.currentMap.spawn.z;
-    this.heroY = this.flyff.world.getGroundHeight(this.heroX, this.heroZ);
+    this.heroY = this.flyff.world.getTravelHeight(this.heroX, this.heroZ);
     this.heroRotY = Math.PI;
     this.heroRoot.position.set(this.heroX, this.heroY + this.hoverOffset, this.heroZ);
     return this.getHeroPose();
@@ -920,11 +921,16 @@ export class MuWorldEngine {
         void entry.appearance?.apply(actor,gear).catch(()=>{});
       }
       const flying = (peer.altitude ?? 0) > .65;
-      const oneShot = /^(attack|cast_release|power_(?:[0-9]|1[01])|wing-land|pickup-(low|stand|air|dive))$/.test(peer.action);
+      const clipAction = peer.action.replace(/^(power_\d{1,2})~[0-2]$/, '$1');
+      const oneShot = /^(attack|cast_release|power_(?:[0-9]|1[01])|wing-land|pickup-(low|stand|air|dive))$/.test(clipAction);
       const authoredFlight = /^wing-(takeoff|hover|glide|fast|down)$/.test(peer.action);
       const moving = peer.action === 'run' || peer.action === 'walk';
-      const clip = oneShot || authoredFlight || /^jump_(rise|fall)$/.test(peer.action) ? peer.action : flying ? (moving ? 'wing-glide' : 'wing-hover') : moving ? peer.action : 'idle';
-      if (clip !== entry.clip) { actor.playClip(clip, !oneShot); entry.clip = clip; }
+      const clip = oneShot || authoredFlight || /^jump_(rise|fall)$/.test(peer.action) ? clipAction : flying ? (moving ? 'wing-glide' : 'wing-hover') : moving ? peer.action : 'idle';
+      const cue = oneShot ? peer.action : clip;
+      if (cue !== entry.clip) {
+        actor.playClip(clip, !oneShot, clipAction !== peer.action ? ATTACK_CLIP_LIMIT : Infinity);
+        entry.clip = cue;
+      }
       actor.wingPhase = (this.flyff.worldClock / 2) % 1;
       actor.playWingAnimation(clip === 'wing-land' || clip === 'wing-down' ? 'landing' : flying || authoredFlight ? 'walk' : 'stand');
       actor.update(dt,{height:y});
@@ -936,16 +942,7 @@ export class MuWorldEngine {
   }
 
   public executeSkill(skill: SkillDef, _comboStep = 1, baseStatPower = 40): void {
-    if (this.mode !== 'playing') return;
-    if (!skill.isBuff && this.isInSafeCity()) return;
-    const clipName = this.attackClip = this.resolveHeroSkillClip(skill);
-    this.attackSwingTimer = this.flyff.actor?.playClip(clipName, false) || 0.48;
-
-    const version=this.mapVersion, actorId=this.heroStats?.id;
-    window.setTimeout(()=>{
-      if (this.disposed || this.mode!=='playing' || version!==this.mapVersion || actorId!==this.heroStats?.id || (!skill.isBuff && this.isInSafeCity())) return;
-      this.resolveImpact(skill,baseStatPower);
-    }, Math.min(155,this.attackSwingTimer*300));
+    this.executeComboAttack(skill.isBuff ? [] : [skill], skill.isBuff ? [skill] : [], baseStatPower, false);
   }
 
   public playPartyMana(classType:HeroClass, skill:SkillDef): void {
@@ -956,12 +953,16 @@ export class MuWorldEngine {
     soundSynth.playSkill(sound);
   }
 
-  private resolveImpact(skill: SkillDef, baseStatPower: number, chain?: { hit: boolean }) {
+  private resolveImpact(skill: SkillDef, baseStatPower: number, chain?: { hit: boolean; target?: ActiveMonster | null }, split?: {part:number;parts:number}) {
     const {style,effect,sound,ranged,slot,element}=skillPresentation(this.heroStats?.classType ?? 'DK',skill);
     const origin = new Vector3(this.heroX, this.heroY + this.hoverOffset + 0.9, this.heroZ);
     const forward = new Vector3(Math.sin(this.heroRotY), 0, Math.cos(this.heroRotY));
     const reach = skill.range;
-    const targetMob = skill.isBuff ? null : this.findNearestTarget(reach,1,ranged);
+    const locked = chain?.target;
+    const lockedDistance = locked ? this.distanceToMob(locked) : Infinity;
+    const targetMob = skill.isBuff ? null : locked?.alive && lockedDistance >= 1 && lockedDistance <= reach &&
+      !this.isSafePoint(locked.x,locked.z) ? locked : this.findNearestTarget(reach,1,ranged);
+    if (chain && !skill.isBuff) chain.target = targetMob;
 
     if (targetMob && !this.isInSafeCity()) {
       this.heroRotY = Math.atan2(targetMob.x - this.heroX, targetMob.z - this.heroZ);
@@ -1021,8 +1022,9 @@ export class MuWorldEngine {
       const isCrit = Math.random() * 100 < critChance;
       const rawDmg = baseStatPower * mult * atkBonus * (isCrit ? 1.55 + (gear.critDamagePct ?? 0) / 100 : 0.92 + Math.random() * 0.16);
       const effectiveDefense = mob.defense * (1 - (gear.ignoreDefensePct ?? 0) / 100);
-      const finalDmg = this.damageToMonster(mob, rawDmg, effectiveDefense);
-
+      const damage = this.damageToMonster(mob, rawDmg, effectiveDefense);
+      const finalDmg = split ? burstDamageShare(damage,split.part,split.parts) : damage;
+      if (finalDmg === 0) continue;
       this.applyHeroHit(mob, finalDmg, isCrit);
       if (chain) chain.hit = true;
     }
@@ -1050,17 +1052,19 @@ export class MuWorldEngine {
     }
   }
 
-  private comboCast?: object;
+  private comboCast?: { beat: number };
   public isComboCasting(): boolean { return !!this.comboCast; }
   public isPickingUpLoot(): boolean {
     return !!this.lootGoal || (this.attackSwingTimer > 0 && this.attackClip.startsWith('pickup-'));
   }
 
-  public executeComboAttack(attacks: SkillDef[], supports: SkillDef[], baseStatPower = 40): void {
-    if (this.comboCast || (!attacks.length && !supports.length) || this.mode !== 'playing') return;
-    const cast = this.comboCast = {};
+  public executeComboAttack(attacks: SkillDef[], supports: SkillDef[], baseStatPower = 40, combo = true): void {
+    if (this.comboCast || this.mode !== 'playing') return;
+    const strikes = this.isInSafeCity() ? [] : attackBurst(attacks,combo);
+    if (!strikes.length && !supports.length) return;
+    const cast = this.comboCast = {beat:0};
     const version = this.mapVersion, actorId = this.heroStats?.id;
-    const chain = {hit: false};
+    const chain: {hit: boolean; target?: ActiveMonster | null} = {hit: false};
     const current = () => this.comboCast === cast && !this.disposed && this.mode === 'playing' &&
       version === this.mapVersion && actorId === this.heroStats?.id && (this.heroStats?.hp ?? 1) > 0;
     const currentWorld = () => !this.disposed && version === this.mapVersion && actorId === this.heroStats?.id;
@@ -1071,18 +1075,21 @@ export class MuWorldEngine {
     };
     for (const support of supports) this.resolveImpact(support, baseStatPower);
     const castStep = (i: number) => {
-      if (!current() || this.isInSafeCity() || i >= attacks.length) { finish(); return; }
-      const skill = attacks[i];
+      if (!current() || this.isInSafeCity() || i >= strikes.length) { finish(); return; }
+      const strike = strikes[i], {skill,multiplier} = strike;
+      cast.beat = i;
       this.attackClip = this.resolveHeroSkillClip(skill);
-      this.attackSwingTimer = this.flyff.actor?.playClip(this.attackClip, false, .46) || .34;
+      this.attackSwingTimer = Math.max(.22,this.flyff.actor?.playClip(this.attackClip, false, ATTACK_CLIP_LIMIT) || ATTACK_CLIP_LIMIT);
+      // Send the beat even if the next strike uses the same power animation.
+      this.callbacks.onHeroMoveSync?.(this.heroX,this.heroZ,this.heroRotY,`${this.attackClip}~${i}`);
       const duration = this.attackSwingTimer * 1000;
       window.setTimeout(() => {
         if (!current() || this.isInSafeCity()) { finish(); return; }
-        this.resolveImpact(skill, baseStatPower * (1 + i * .08), chain);
+        this.resolveImpact(skill, baseStatPower * multiplier, chain, strike);
         window.setTimeout(() => castStep(i + 1), duration * .68);
       }, duration * .32);
     };
-    if (attacks.length) castStep(0);
+    if (strikes.length) castStep(0);
     else {
       this.comboCast = undefined;
       this.attackClip = this.resolveHeroSkillClip(supports[0]);
@@ -2058,7 +2065,7 @@ export class MuWorldEngine {
         nextX,
         nextZ,
         this.heroY + this.altitude,
-        (x: number, z: number) => this.flyff.world.getGroundHeight(x, z),
+        (x: number, z: number) => this.flyff.world.getTravelHeight(x, z),
         (x: number, z: number) => this.flyff.world.isPointLoaded(x, z),
         this.altitude > 0,
       );
@@ -2129,7 +2136,7 @@ export class MuWorldEngine {
       this.heroX,
       this.heroZ,
       this.heroY + 0.5,
-      this.flyff.world.getGroundHeight(this.heroX, this.heroZ),
+      this.flyff.world.getTravelHeight(this.heroX, this.heroZ),
     );
     if (!this.isGrounded || this.heroY > groundY + 0.02) {
       this.heroVelY -= 19.6 * dt;
@@ -2156,7 +2163,7 @@ export class MuWorldEngine {
     let pitch = this.camera.beta;
     for (let i=1;i<=samples;i++) {
       const d=radius*i/samples;
-      const ground=this.flyff.world.getGroundHeight(this.heroX+Math.cos(this.camera.alpha)*d*sin,
+      const ground=this.flyff.world.getTravelHeight(this.heroX+Math.cos(this.camera.alpha)*d*sin,
         this.heroZ+Math.sin(this.camera.alpha)*d*sin);
       pitch=Math.min(pitch,Math.acos(Math.min(1,Math.max(-1,(ground+.3-this.camera.target.y)/d))));
     }
@@ -2164,9 +2171,10 @@ export class MuWorldEngine {
     this.camera.radius=radius;
     const movementClip = !this.isGrounded ? (this.heroVelY > 0 ? 'jump_rise' : 'jump_fall') : airborneClip ?? (
       moving ? (len < .5 ? 'walk' : 'run') : 'idle');
-    const action = this.attackSwingTimer > 0 ? this.attackClip : movementClip;
+    const action = this.attackSwingTimer > 0 || this.comboCast ?
+      this.attackClip + (this.comboCast ? `~${this.comboCast.beat}` : '') : movementClip;
     if (this.attackSwingTimer > 0) this.attackSwingTimer = Math.max(0, this.attackSwingTimer - dt);
-    else this.flyff.actor?.playClip(movementClip, true);
+    else if (!this.comboCast) this.flyff.actor?.playClip(movementClip, true);
 
     const wingMode = this.flightMode === 'landing' || airborneClip === 'wing-land' ? 'landing' : flying ? 'walk' : 'stand';
     this.flyff.update(dt, this.heroY, wingMode, this.heroX, this.heroZ);

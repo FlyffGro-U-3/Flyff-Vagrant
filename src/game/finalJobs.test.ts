@@ -85,3 +85,21 @@ test('only powered travel above the hover band gets a 40 percent speed increase'
   assert.equal(flightTravelMultiplier('flight', true, 8, true), 1);
   assert.equal(flightTravelMultiplier('flight', true, 8, false), 1.4);
 });
+
+
+test('attack bursts play three consecutive strikes without tripling a single power or support', async()=>{
+  const {attackBurst,burstDamageShare}=await import('./attackBurst.ts');
+  const [first,second,third]=MU_SKILLS.DW.filter(skill=>!skill.isBuff);
+  const support=MU_SKILLS.DW.find(skill=>skill.isBuff)!;
+  for(const powers of [[first],[first,second],[first,second,third]]){
+    const strikes=attackBurst([...powers,support],true);
+    assert.equal(strikes.length,3);
+    for(const skill of powers){
+      const hits=strikes.filter(strike=>strike.skill===skill);
+      for(const damage of [1,2,173]){
+        assert.equal(hits.reduce((sum,hit)=>sum+burstDamageShare(damage,hit.part,hit.parts),0),damage);
+      }
+    }
+  }
+  assert.deepEqual(attackBurst([support],false),[]);
+});

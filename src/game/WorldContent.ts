@@ -5,7 +5,7 @@ import { craterMaterial } from './content/CraterSurface';
 import { findHeroAppearance, heroAppearanceName, heroAppearancePath } from '../data/heroAppearances';
 import { HeroMotion } from './content/HeroMotion';
 import { MU_SKILLS, skillPresentation } from '../data/muSkillsAndClasses';
-import { createWaterMaterial, createWaterMesh, oceanCells, isWaterCell, coastalGain, updateWaterMaterial } from './content/WaterSurface';
+import { createWaterMaterial, createWaterMesh, buildCoastalSea, isWaterCell, SEA_LEVEL, updateWaterMaterial } from './content/WaterSurface';
 import type { WingRig } from './content/WingRig';
 import {
   AbstractMesh,
@@ -514,14 +514,22 @@ export class FlyffWorldStreamer {
     const [manifest, buf] = await Promise.all([mRes.json() as Promise<MundoManifest>, hRes.arrayBuffer()]);
     this.manifest = manifest;
     this.heightmap = new Float32Array(buf);
+    for (const tile of manifest.tiles) for (const w of tile.water ?? []) if (isWaterCell(w))
+      this.waterLevels.set(Math.floor(w.z / 32)*1024 + Math.floor(w.x / 32), w.height);
+    const coast = buildCoastalSea(manifest.sizeMeters, (x,z)=>this.getGroundHeight(x,z),
+      (x,z)=>this.waterLevels.has(Math.floor(z/32)*1024+Math.floor(x/32)));
+    this.isCoastalSea = coast.contains;
     if (!this.scene.isDisposed) {
-      // One continuous sea beneath the land, independent of tile eviction.
-      this.ocean = createWaterMesh('madrigal-ocean',this.scene,oceanCells(manifest.sizeMeters));
+      this.ocean = createWaterMesh('madrigal-ocean',this.scene,coast.cells);
       if (this.ocean) this.ocean.material = this.ensureWaterMaterial();
     }
-    for (const tile of this.manifest.tiles) for (const w of tile.water ?? []) if (isWaterCell(w))
-      this.waterLevels.set(Math.floor(w.z / 32)*1024 + Math.floor(w.x / 32), w.height);
     return this.manifest;
+  }
+
+  private isCoastalSea: (x: number,z: number) => boolean = () => false;
+  public getTravelHeight(x: number,z: number): number {
+    const ground = this.getGroundHeight(x,z);
+    return this.isCoastalSea(x,z) ? Math.max(ground,SEA_LEVEL) : ground;
   }
 
   private waterLevels = new Map<number,number>();
@@ -530,7 +538,7 @@ export class FlyffWorldStreamer {
     if (!this.manifest || x < 0 || z < 0 || x >= this.manifest.sizeMeters || z >= this.manifest.sizeMeters) return false;
     const water = this.waterLevels.get(Math.floor(z/32)*1024 + Math.floor(x/32));
     const ground = this.getGroundHeight(x,z);
-    return ground > (water ?? 1) + .3;
+    return ground > (water ?? (this.isCoastalSea(x,z) ? SEA_LEVEL : 1)) + .3;
   }
 
   public getGroundHeight(x: number, z: number): number {
@@ -561,7 +569,12 @@ export class FlyffWorldStreamer {
       nearest = Math.min(nearest,Math.hypot(Math.max(0,Math.abs(x-(ix+.5)*32)-16),
         Math.max(0,Math.abs(z-(iz+.5)*32)-16)));
     }
-    const ocean = this.manifest ? coastalGain(this.manifest.sizeMeters,x,y,z) : 0;
+    let ocean = 0;
+    if (Math.abs(y-SEA_LEVEL)<26) {
+      for (const [dx,dz] of [[0,0],[8,0],[-8,0],[0,8],[0,-8]]) {
+        if (this.isCoastalSea(x+dx,z+dz)) ocean = 1-Math.abs(y-SEA_LEVEL)/26;
+      }
+    }
     return Math.max(ocean,1-nearest/24);
   }
 
